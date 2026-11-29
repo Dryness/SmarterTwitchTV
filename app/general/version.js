@@ -24,8 +24,16 @@ var version = {
     publishVersionCode: 405, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
     ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/405/SmarterPurpleTV_3_0_405.apk',
     WebVersion: 'November 29 2026',
-    WebTag: 811, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    WebTag: 812, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'November 29 2026 (Web 812)',
+            changes: [
+                'Improvement: holding Left/Right on a VOD now scrubs smoothly and speeds up the longer you hold; the step badge shows the live rate, and the seek step settings and Up-arrow step lock still apply (#54, thanks jarvis-98)',
+                'Improvement: seek previews load faster — sheets near where you seek load first, are cached, and the seek bar and single preview glide between steps (turned off with app animations)',
+                'Fix: after closing the feed or the controls dialog, a quick Left/Right tap no longer starts a hold scrub instead of a step'
+            ]
+        },
         {
             title: 'November 29 2026 (Web 811)',
             changes: [
