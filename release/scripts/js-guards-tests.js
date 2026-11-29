@@ -262,4 +262,55 @@ function extract(files, wantedSet) {
     check(s.texts.backup_body === 'fail', 'GDriveBackupAndSyncValidate shows restore-fail message on malformed JSON');
 }
 
+/* 7. PlayVod JSON & stale VOD ID guards */
+{
+    let lastVodErr = 0,
+        noSubCalls = 0,
+        clearedImgs = 0,
+        updatedPanels = 0;
+    const s = {
+        PlayVod_isOn: true,
+        PlayVod_LastVodLoading: true,
+        PlayVod_loadDataId: 55,
+        PlayVod_previewsId: 77,
+        Main_values: {ChannelVod_vodId: 'vod-new'},
+        PlayVod_OpenLastVodError: () => {
+            s.PlayVod_LastVodLoading = false;
+            lastVodErr++;
+        },
+        PlayVodNoSub_Try: () => noSubCalls++,
+        PlayVod_NotSub: () => {},
+        PlayVod_previews_clear_img: () => clearedImgs++,
+        PlayVod_updateVodInfoPanel: () => updatedPanels++,
+        PlayVod_ProcessChapters: () => {},
+        PlayVod_UpdateGameInfoLabels: () => {},
+        PlayVod_previews_pre_start: () => {}
+    };
+    vm.createContext(s);
+    vm.runInContext(
+        extract(
+            ['app/specific/Main.js', 'app/specific/PlayVod.js'],
+            new Set([
+                'Main_SafeJsonParse',
+                'PlayVod_OpenLastVodSuccess',
+                'PlayVod_loadDataResult',
+                'PlayVod_loadDataResultSub',
+                'PlayVod_get_vod_infoResult',
+                'PlayVod_previews_success'
+            ])
+        ),
+        s
+    );
+    s.PlayVod_OpenLastVodSuccess('<html>502</html>');
+    check(lastVodErr === 1 && !s.PlayVod_LastVodLoading, 'PlayVod_OpenLastVodSuccess resets loading flag on malformed JSON');
+    s.PlayVod_loadDataResult('not-json');
+    s.PlayVod_loadDataResultSub('not-json');
+    check(noSubCalls === 1, 'PlayVod_loadDataResultSub falls back cleanly on malformed JSON');
+    s.PlayVod_get_vod_infoResult({status: 200, responseText: '<html>502</html>'});
+    s.PlayVod_get_vod_infoResult({status: 200, responseText: JSON.stringify({data: {video: {id: 'vod-old'}}})});
+    check(updatedPanels === 0, 'PlayVod_get_vod_infoResult drops malformed JSON and stale VOD IDs');
+    s.PlayVod_previews_success({status: 200, responseText: 'not-json'}, 0, 77);
+    check(clearedImgs === 1, 'PlayVod_previews_success clears previews on malformed JSON');
+}
+
 console.log(checks + ' JS guard checks passed');

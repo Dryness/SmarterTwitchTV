@@ -88,9 +88,9 @@ function PlayVod_OpenLastVod(Channel_id) {
 }
 
 function PlayVod_OpenLastVodSuccess(response) {
-    var obj = JSON.parse(response);
+    var obj = Main_SafeJsonParse(response, null);
 
-    if (obj.data && obj.data.length) PlayVod_OpenLastVodEnd(ScreensObj_VodCellArray(obj.data[0], false, '', ''));
+    if (obj && obj.data && obj.data.length) PlayVod_OpenLastVodEnd(ScreensObj_VodCellArray(obj.data[0], false, '', ''));
     else PlayVod_OpenLastVodError();
 }
 
@@ -462,9 +462,9 @@ function PlayVod_loadData() {
 
 function PlayVod_loadDataResult(response) {
     if (PlayVod_isOn && response) {
-        var responseObj = JSON.parse(response);
+        var responseObj = Main_SafeJsonParse(response, null);
 
-        if (responseObj.checkResult > 0 && responseObj.checkResult === PlayVod_loadDataId) {
+        if (responseObj && responseObj.checkResult > 0 && responseObj.checkResult === PlayVod_loadDataId) {
             if (responseObj.status === 200) {
                 PlayVod_autoUrl = responseObj.url;
                 PlayVod_loadDataSuccessEnd(responseObj.responseText);
@@ -531,7 +531,11 @@ function PlayVod_loadDataResultSub(response) {
         return;
     }
 
-    var responseObj = JSON.parse(response);
+    var responseObj = Main_SafeJsonParse(response, null);
+    if (!responseObj) {
+        PlayVodNoSub_Try(PlayVod_NotSub);
+        return;
+    }
 
     if (responseObj.checkResult > 0 && responseObj.checkResult === PlayVod_loadDataId) {
         if (responseObj.status === 200) {
@@ -1857,8 +1861,8 @@ function PlayVod_get_vod_info() {
 function PlayVod_get_vod_infoResult(responseObj) {
     if (PlayVod_isOn) {
         if (responseObj.status === 200) {
-            var obj = JSON.parse(responseObj.responseText);
-            if (obj.data && obj.data.video) {
+            var obj = Main_SafeJsonParse(responseObj.responseText, null);
+            if (obj && obj.data && obj.data.video && (!obj.data.video.id || obj.data.video.id === Main_values.ChannelVod_vodId)) {
                 if (obj.data.video.seekPreviewsURL) {
                     PlayVod_previews_pre_start(obj.data.video.seekPreviewsURL);
                 }
@@ -1961,14 +1965,16 @@ var PlayVod_previewsId;
 function PlayVod_previews_success(resultObj, key, id) {
     if (PlayVod_isOn && PlayVod_previewsId === id) {
         if (resultObj.status === 200) {
-            resultObj = JSON.parse(resultObj.responseText);
+            resultObj = Main_SafeJsonParse(resultObj.responseText, null);
 
-            if (resultObj.length) {
+            if (resultObj && resultObj.length) {
                 PlayVod_previews_obj = resultObj[resultObj.length - 1];
 
                 if (PlayVod_previews_obj.images.length && Main_A_includes_B(PlayVod_previews_obj.images[0], Main_values.ChannelVod_vodId)) {
                     PlayVod_previews_success_end();
                 } else PlayVod_previews_clear();
+            } else {
+                PlayVod_previews_clear_img();
             }
         } else {
             PlayVod_previews_clear_img();
