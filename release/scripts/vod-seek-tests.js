@@ -10,7 +10,7 @@ const UglifyJS = require('uglify-js');
 const NAMES = /^PlayVod_(handleKeyDown|FastBackForward|jumpStart|jumpSteps|SizeClear|jump)$/;
 const SHOWPANEL_NAMES = /^PlayVod_showPanel$/;
 const UIFOCUS_NAMES = /^UIFocus_(Push|Pop|Dispatch|Listener)$/;
-const PREVIEW_NAMES = /^PlayVod_(jumpTime|ClearProgressJumptime|previews_(success_end|can_preload|preload_sheet|next_preload_index|tmp_images_load|tmp_images_next|clear|clear_img|move|set_background|carousel_load_img|carousel_hide|carousel_show))$/;
+const PREVIEW_NAMES = /^PlayVod_(jumpTime|ClearProgressJumptime|previews_(success_end|can_preload|apply_pending_sheet|preload_sheet|next_preload_index|tmp_images_load|tmp_images_next|clear|clear_img|move|set_background|carousel_load_img|carousel_hide|carousel_show))$/;
 const definitions = [];
 const integrationDefs = [];
 const previewDefs = [];
@@ -443,7 +443,15 @@ vm.createContext(previewCtx);
 vm.runInContext(definitions.concat(previewDefs).join('\n'), previewCtx);
 
 /* 1. Scrub base time anchors on first press; playback advancing underneath does not drift TimeToJump */
+let rectFlushes = 0;
+previewCtx.Play_ProgresBarrElm.style.transition = 'none';
+previewCtx.Play_ProgresBarrElm.getBoundingClientRect = () => {
+    rectFlushes++;
+};
+previewCtx.PlayVod_jumpStart(1, 0);
+check(getTimeCalls === 0 && !previewCtx.PlayVod_IsJumping, 'zero duration does not start a NaN scrub');
 previewCtx.PlayVod_jumpStart(1, 3600);
+check(rectFlushes === 1, 'transition=none flushes layout once before applying smooth seek glide');
 check(getTimeCalls === 1, 'first scrub press reads player position once');
 check(previewCtx.PlayVod_TimeToJump === 610, 'initial scrub lands at 610s');
 check(
@@ -466,18 +474,25 @@ carouselLoadLog.length = 0;
 preloadLog.length = 0;
 previewCtx.PlayVod_previews_move(0.6, '2160'); // offset 60 -> sheet 1
 check(Array.isArray(previewCtx.seek_previews_carousel_images_pos), 'seek_previews_carousel_images_pos remains an array');
+const sheet1Requests = preloadLog.filter(entry => entry.url === 'https://cdn.example/vod123-1.jpg');
 check(
-    preloadLog.some(entry => entry.url === 'https://cdn.example/vod123-1.jpg'),
-    'scrubbing to sheet 1 immediately prioritizes loading sheet 1 without waiting for 300ms queue'
+    sheet1Requests.length === 1 && carouselLoadLog.length === 0,
+    'cold sheet 1 issues exactly one deduplicated Image request across all 7 carousel tiles'
 );
 
-const firstWave = carouselLoadLog.slice();
-firstWave.forEach(entry => entry.img.onload && entry.img.onload());
-check(tiles.every(t => !t.classList.contains('hideimp')), 'all 7 carousel tiles appear once sheet 1 loads');
+sheet1Requests[0].img.onload();
+check(tiles.every(t => !t.classList.contains('hideimp')), 'all 7 carousel tiles appear together once sheet 1 loads');
+
+/* Crossing onto cold sheet 0 hides tiles immediately instead of leaving stale sheet 1 frames frozen */
+previewCtx.PlayVod_previews_move(0.1, '360'); // offset 10 -> cold sheet 0
+check(tiles.every(t => t.classList.contains('hideimp')), 'tiles hide while crossing onto an unloaded sprite sheet');
+preloadLog.find(entry => entry.url === 'https://cdn.example/vod123-0.jpg');
+previewCtx.PlayVod_previews_tmp_images[0].onload();
+check(tiles.every(t => !t.classList.contains('hideimp')), 'tiles reveal together once cold sheet 0 finishes loading');
 
 carouselLoadLog.length = 0;
-previewCtx.PlayVod_previews_move(0.61, '2196'); // still inside sheet 1
-check(carouselLoadLog.length === 0, 'scrubbing within loaded sheet 1 triggers zero image reloads');
+previewCtx.PlayVod_previews_move(0.61, '2196'); // back to cached sheet 1
+check(carouselLoadLog.length === 0, 'scrubbing onto loaded sheet 1 triggers zero image reloads');
 
 /* Re-opening scrub on the same VOD after clear_img displays cached sprites immediately */
 previewCtx.PlayVod_previews_clear_img();

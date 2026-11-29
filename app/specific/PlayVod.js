@@ -803,7 +803,9 @@ function PlayVod_ProgressBarrUpdateNoAnimation(current_time_seconds, duration_se
         PlayVod_ProgressBarrUpdate(current_time_seconds > 1.5 ? current_time_seconds - 1.5 : 0, duration_seconds, update_bar);
 
         Main_setTimeout(function () {
-            Play_ProgresBarrElm.style.transition = '';
+            if (!PlayVod_IsJumping) {
+                Play_ProgresBarrElm.style.transition = '';
+            }
             Play_ProgresBarrBufferElm.style.transition = '';
 
             //This will update PlayVod_ProgressBarrUpdate with animation to the correct value
@@ -998,6 +1000,9 @@ function PlayVod_jumpStepsIncrease() {
 }
 
 function PlayVod_jumpTime(position) {
+    if (isNaN(position) || position < 0) position = 0;
+    else if (position > 1) position = 1;
+
     var time_to_jump_string = Play_timeS(PlayVod_TimeToJump);
 
     Main_textContentWithEle(
@@ -1007,6 +1012,11 @@ function PlayVod_jumpTime(position) {
 
     var offset_X_position = Math.min(PlayVod_ProgresMaxSize + position * 100, PlayVod_ProgresMinSize);
 
+    //Flush a prior 'none' transform (e.g. clean-screen panel show) before enabling the 90ms seek glide
+    if (Play_ProgresBarrElm.style.transition === 'none' && typeof Play_ProgresBarrElm.getBoundingClientRect === 'function') {
+        Play_ProgresBarrElm.getBoundingClientRect();
+    }
+
     Play_ProgresBarrElm.style.transition =
         typeof PlayVod_SeekTransition !== 'undefined' ? PlayVod_SeekTransition : 'transform 90ms cubic-bezier(0.22, 1, 0.36, 1)';
     Play_ProgresBarrElm.style.transform = 'translate(' + offset_X_position + PlayVod_ProgresYoffset;
@@ -1015,6 +1025,8 @@ function PlayVod_jumpTime(position) {
 }
 
 function PlayVod_jumpStart(multiplier, duration_seconds) {
+    if (!duration_seconds || duration_seconds <= 0) return;
+
     if (!PlayVod_IsJumping || typeof PlayVod_JumpBaseTime !== 'number' || PlayVod_JumpBaseTime < 0) {
         PlayVod_JumpBaseTime = OSInterface_gettime() / 1000;
         if (isNaN(PlayVod_JumpBaseTime) || PlayVod_JumpBaseTime < 0) PlayVod_JumpBaseTime = 0;
@@ -1753,6 +1765,24 @@ function PlayVod_previews_can_preload(index) {
     );
 }
 
+function PlayVod_previews_apply_pending_sheet(index, url, succeeded) {
+    var i = 0,
+        len = seek_previews_carousel_array ? seek_previews_carousel_array.length : 0;
+
+    for (i = 0; i < len; i++) {
+        if (seek_previews_carousel_pending_url[i] !== url) continue;
+        if (succeeded) {
+            seek_previews_carousel_array[i].style.backgroundImage = "url('" + url + "')";
+            seek_previews_carousel_array[i].style.backgroundPosition = seek_previews_carousel_pending_pos[i];
+            seek_previews_carousel_images_url[i] = url;
+            seek_previews_carousel_images_pos[i] = index;
+            PlayVod_previews_carousel_show(i);
+        } else {
+            PlayVod_previews_carousel_hide(i);
+        }
+    }
+}
+
 function PlayVod_previews_preload_sheet(index) {
     if (!PlayVod_previews_can_preload(index)) return false;
 
@@ -1764,12 +1794,14 @@ function PlayVod_previews_preload_sheet(index) {
         this.onload = null;
         if (PlayVod_previews_obj.images[index] === url) {
             PlayVod_previews_tmp_images_loaded[index] = true;
+            PlayVod_previews_apply_pending_sheet(index, url, true);
         }
     };
     img.onerror = function () {
         this.onerror = null;
         if (PlayVod_previews_obj.images[index] === url) {
             PlayVod_previews_tmp_images_requested[index] = false;
+            PlayVod_previews_apply_pending_sheet(index, url, false);
         }
     };
     img.src = url;
@@ -1965,9 +1997,18 @@ function PlayVod_previews_carousel_load_img(i, imagePos, bgPos) {
         return;
     }
 
+    if (seek_previews_carousel_images_load[i]) {
+        PlayVod_previews_carousel_hide(i);
+    }
+
     seek_previews_carousel_images_pos[i] = imagePos;
     seek_previews_carousel_pending_url[i] = imgUrl;
     seek_previews_carousel_pending_pos[i] = bgPos;
+
+    if (PlayVod_previews_tmp_images && PlayVod_previews_tmp_images[imagePos]) {
+        PlayVod_previews_preload_sheet(imagePos);
+        return;
+    }
 
     if (seek_previews_carousel_loading_url[i] === imgUrl) {
         return;
