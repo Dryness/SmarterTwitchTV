@@ -8765,9 +8765,15 @@
         VersionBase: '3.0',
         publishVersionCode: 405, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
         ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/405/SmarterPurpleTV_3_0_405.apk',
-        WebVersion: 'November 28 2026',
-        WebTag: 810, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebVersion: 'November 29 2026',
+        WebTag: 811, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'November 29 2026 (Web 811)',
+                changes: [
+                    'Fix: while watching a VOD with nothing on screen, Left/Right now seeks right away and keeps the seek bar focused instead of opening the control bar on Pause; quick presses and holding the key grow the seek step (#52, thanks jarvis-98)'
+                ]
+            },
             {
                 title: 'November 28 2026 (Web 810)',
                 changes: [
@@ -38250,7 +38256,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         if (!Main_A_includes_B(PlayVod_qualityPlaying, 'Auto')) PlayVod_SetHtmlQuality(Play_info_quality);
     }
 
-    function PlayVod_showPanel(autoHide) {
+    function PlayVod_showPanel(autoHide, skipPlayerUI) {
         if (Play_getQualitiesFail) Play_getQualities(2, true);
 
         Play_LiveSeekBarSync();
@@ -38265,7 +38271,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
         Play_ForceShowPannel();
         if (PlayVod_muted_segments_warn && autoHide) PlayVod_muted_WarningDialog();
-        if (autoHide) PlayerUI_Show(2);
+        if (autoHide && !skipPlayerUI) PlayerUI_Show(2);
     }
 
     function PlayVod_RefreshProgressBarrStart(showVideoQuality, who_called) {
@@ -39096,7 +39102,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     function PlayVod_FastBackForward(position) {
-        if (!Play_isPanelShowing()) PlayVod_showPanel(true);
+        if (!Play_isPanelShowing()) PlayVod_showPanel(true, true);
         Play_clearHidePanel();
         PlayVod_PanelY = 0;
         Play_BottomIconsFocus();

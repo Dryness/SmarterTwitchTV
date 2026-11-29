@@ -23,9 +23,15 @@ var version = {
     VersionBase: '3.0',
     publishVersionCode: 405, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
     ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/405/SmarterPurpleTV_3_0_405.apk',
-    WebVersion: 'November 28 2026',
-    WebTag: 810, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    WebVersion: 'November 29 2026',
+    WebTag: 811, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'November 29 2026 (Web 811)',
+            changes: [
+                'Fix: while watching a VOD with nothing on screen, Left/Right now seeks right away and keeps the seek bar focused instead of opening the control bar on Pause; quick presses and holding the key grow the seek step (#52, thanks jarvis-98)'
+            ]
+        },
         {
             title: 'November 28 2026 (Web 810)',
             changes: [
