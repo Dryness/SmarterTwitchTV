@@ -1164,14 +1164,8 @@ function PlayVod_ScrubHoldTick() {
     var rate = PlayVod_ScrubHoldRate(elapsedHoldSec);
 
     PlayVod_TimeToJump += PlayVod_HoldDir * rate * dtSec;
-    var atEdge = false;
-    if (PlayVod_TimeToJump >= Play_DurationSeconds - 1) {
-        PlayVod_TimeToJump = Play_DurationSeconds - 1;
-        atEdge = PlayVod_HoldDir > 0;
-    } else if (PlayVod_TimeToJump <= 0) {
-        PlayVod_TimeToJump = 0;
-        atEdge = PlayVod_HoldDir < 0;
-    }
+    if (PlayVod_TimeToJump >= Play_DurationSeconds - 1) PlayVod_TimeToJump = Play_DurationSeconds - 1;
+    else if (PlayVod_TimeToJump <= 0) PlayVod_TimeToJump = 0;
 
     PlayVod_addToJump = PlayVod_TimeToJump - PlayVod_JumpBaseTime;
     PlayVod_jumpTime(PlayVod_TimeToJump / Play_DurationSeconds);
@@ -1186,11 +1180,8 @@ function PlayVod_ScrubHoldTick() {
         );
     }
 
-    if (atEdge) {
-        PlayVod_HoldRafId = 0;
-        return;
-    }
-
+    //Keep ticking at the edge too (the target stays clamped): the watchdog above must still end
+    //the hold if the keyup is lost, or the panel would stay up with its hide timer cleared
     PlayVod_HoldRafId = PlayVod_RequestFrame(PlayVod_ScrubHoldTick);
 }
 
@@ -1228,6 +1219,13 @@ function PlayVod_ScrubHoldStop(fromKeyUp) {
         Play_clearHidePanel();
         PlayVod_setHidePanel();
     }
+}
+
+//Hold detection reads PlayVod_PressedKeyCode, which only the keyup clears. Paths that restore just the
+//keydown handler (Play_handleKeyUpEndClear, Play_HideControlsDialog) drop the keyup one, and the next tap
+//would then count as a held key. Main_addEventListener removes the old copy first, so re-arming is safe
+function PlayVod_ArmKeyUp() {
+    Main_addEventListener('keyup', PlayVod_handleKeyUp);
 }
 
 function PlayVod_handleKeyUp(e) {
@@ -1450,6 +1448,7 @@ function PlayVod_handleSeekKey(e, dir) {
         PlayVod_ScrubHoldStop(false);
     }
     PlayVod_PressedKeyCode = PlayVod_isOn ? keyCode : 0;
+    PlayVod_ArmKeyUp();
     PlayVod_jumpStart(dir, Play_DurationSeconds);
     PlayVod_ProgressBaroffset = 2500;
     return false;
@@ -1832,6 +1831,7 @@ function PlayVod_FastBackForward(position) {
 
     if (PlayVod_isOn) {
         PlayVod_PressedKeyCode = position < 0 ? KEY_LEFT : KEY_RIGHT;
+        PlayVod_ArmKeyUp();
     }
     PlayVod_jumpStart(position, Play_DurationSeconds);
     PlayVod_ProgressBaroffset = 2500;

@@ -7,7 +7,7 @@ const fs = require('fs');
 const vm = require('vm');
 const UglifyJS = require('uglify-js');
 
-const NAMES = /^PlayVod_(handleKeyDown|handleKeyUp|handleSeekKey|FastBackForward|jumpStart|jumpSteps|SizeClear|jump|RequestFrame|CancelFrame|ScrubHoldBlur|ScrubHoldStart|ScrubHoldRate|ScrubHoldTick|ScrubHoldStop)$/;
+const NAMES = /^PlayVod_(handleKeyDown|handleKeyUp|handleSeekKey|FastBackForward|jumpStart|jumpSteps|SizeClear|jump|RequestFrame|CancelFrame|ScrubHoldBlur|ScrubHoldStart|ScrubHoldRate|ScrubHoldTick|ScrubHoldStop|ArmKeyUp)$/;
 const SHOWPANEL_NAMES = /^PlayVod_showPanel$/;
 const UIFOCUS_NAMES = /^UIFocus_(Push|Pop|Dispatch|Listener)$/;
 const PREVIEW_NAMES = /^PlayVod_(jumpTime|ClearProgressJumptime|ProgressBarrUpdateNoAnimation|previews_(success_end|can_preload|apply_pending_sheet|preload_sheet|next_preload_index|sheet_index|tmp_images_load|tmp_images_next|clear|clear_img|move|set_background|carousel_load_img|carousel_hide|carousel_show))$/;
@@ -721,7 +721,22 @@ for (let f = 0; f < 20; f++) {
     advancePreview(50);
 }
 check(previewCtx.PlayVod_TimeToJump === 0, 'reverse hold clamps cleanly at 0');
+/* A hold resting at the edge still ends on the watchdog when the keyup is lost */
+advancePreview(600);
+check(!previewCtx.PlayVod_HoldActive, 'watchdog still ends a hold clamped at the edge when the keyup is lost');
 previewCtx.PlayVod_handleKeyUp({keyCode: previewCtx.KEY_LEFT});
+
+/* A tap re-arms the keyup listener: Play_handleKeyUpEndClear / Play_HideControlsDialog restore only keydown,
+ * and without the keyup the next tap would be read as a held key */
+const keyupArms = [];
+const savedAddListener = previewCtx.Main_addEventListener;
+previewCtx.Main_addEventListener = (type, fun) => {
+    if (type === 'keyup' && fun === previewCtx.PlayVod_handleKeyUp) keyupArms.push(1);
+};
+previewCtx.PlayVod_handleKeyDown({keyCode: previewCtx.KEY_RIGHT, repeat: false, preventDefault: () => {}});
+check(keyupArms.length === 1 && !previewCtx.PlayVod_HoldActive, 'a tap re-arms the keyup listener');
+previewCtx.Main_addEventListener = savedAddListener;
+previewCtx.PlayVod_handleKeyUp({keyCode: previewCtx.KEY_RIGHT});
 
 /* User settings + step lock govern continuous hold rate */
 previewCtx.Play_DurationSeconds = 3600;
