@@ -10,8 +10,10 @@ const UglifyJS = require('uglify-js');
 const NAMES = /^PlayVod_(handleKeyDown|FastBackForward|jumpStart|jumpSteps|SizeClear|jump)$/;
 const SHOWPANEL_NAMES = /^PlayVod_showPanel$/;
 const UIFOCUS_NAMES = /^UIFocus_(Push|Pop|Dispatch|Listener)$/;
+const PREVIEW_NAMES = /^PlayVod_(jumpTime|ClearProgressJumptime|previews_(success_end|can_preload|preload_sheet|next_preload_index|tmp_images_load|tmp_images_next|clear|clear_img|move|set_background|carousel_load_img|carousel_hide|carousel_show))$/;
 const definitions = [];
 const integrationDefs = [];
+const previewDefs = [];
 
 if (process.argv.includes('--built')) {
     const ast = UglifyJS.parse(fs.readFileSync('release/githubio/js/main_uncompressed.js', 'utf8'));
@@ -22,10 +24,11 @@ if (process.argv.includes('--built')) {
                 if (SHOWPANEL_NAMES.test(node.name.name) || UIFOCUS_NAMES.test(node.name.name)) {
                     integrationDefs.push(node.print_to_string());
                 }
+                if (PREVIEW_NAMES.test(node.name.name)) previewDefs.push(node.print_to_string());
             }
         })
     );
-    if (definitions.length < 6 || integrationDefs.length < 5) {
+    if (definitions.length < 6 || integrationDefs.length < 5 || previewDefs.length < 10) {
         throw new Error('Rebuild first: PlayVod/UIFocus seek definitions missing from generated source');
     }
 } else {
@@ -35,6 +38,7 @@ if (process.argv.includes('--built')) {
             if (node instanceof UglifyJS.AST_Defun) {
                 if (NAMES.test(node.name.name)) definitions.push(node.print_to_string());
                 if (SHOWPANEL_NAMES.test(node.name.name)) integrationDefs.push(node.print_to_string());
+                if (PREVIEW_NAMES.test(node.name.name)) previewDefs.push(node.print_to_string());
             }
         })
     );
@@ -44,7 +48,7 @@ if (process.argv.includes('--built')) {
             if (node instanceof UglifyJS.AST_Defun && UIFOCUS_NAMES.test(node.name.name)) integrationDefs.push(node.print_to_string());
         })
     );
-    if (definitions.length < 6 || integrationDefs.length < 5) {
+    if (definitions.length < 6 || integrationDefs.length < 5 || previewDefs.length < 10) {
         throw new Error('PlayVod/UIFocus seek definitions missing from app source');
     }
 }
@@ -339,5 +343,161 @@ resetInt();
 sendIntKey('keydown', intContext.KEY_ENTER);
 sendIntKey('keyup', intContext.KEY_ENTER);
 check(intPlayerUiCalls.length === 1 && intPlayerUiCalls[0] === 2, 'Enter from clean screen still opens PlayerUI');
+
+/* Option 1 fluidity checks: scrub anchoring, smooth CSS transition, sprite cache, bounds, priority preload */
+function makeCarouselTile() {
+    const classes = new Set(['hideimp']);
+    return {
+        style: {},
+        classList: {
+            add: c => classes.add(c),
+            remove: c => classes.delete(c),
+            contains: c => classes.has(c)
+        }
+    };
+}
+function makeFakeImage(loadLog) {
+    return {
+        _src: '',
+        onload: null,
+        onerror: null,
+        set src(val) {
+            this._src = val;
+            if (val) loadLog.push({img: this, url: val});
+        },
+        get src() {
+            return this._src;
+        }
+    };
+}
+
+let fakePlayerTimeMs = 600000;
+let getTimeCalls = 0;
+const carouselLoadLog = [];
+const preloadLog = [];
+const tiles = Array.from({length: 7}, makeCarouselTile);
+const carouselImgs = Array.from({length: 7}, () => makeFakeImage(carouselLoadLog));
+const previewCtx = Object.assign({}, s, {
+    PlayVod_IsJumping: false,
+    PlayVod_PanelY: 0,
+    PlayVod_ProgressBaroffset: 0,
+    PlayVod_addToJump: 0,
+    PlayVod_TimeToJump: 0,
+    PlayVod_OldTime: 0,
+    PlayVod_jumpCount: 1,
+    PlayVod_jumpStepsIncreaseLock: false,
+    PlayVod_JumpBaseTime: -1,
+    PlayVod_SeekTransition: 'transform 90ms cubic-bezier(0.22, 1, 0.36, 1)',
+    PlayVod_PreviewType: 2,
+    PlayVod_ProgresMaxSize: -98.9,
+    PlayVod_ProgresMinSize: -0.5,
+    PlayVod_ProgresYoffset: '%, -27%)',
+    PlayVod_RefreshProgressBarrID: undefined,
+    PlayVod_previews_tmp_imagesId: undefined,
+    PlayVod_previews_tmp_images_pos: 0,
+    PlayVod_previews_preload_anchor: 0,
+    PlayVod_previews_images_pos: -1,
+    PlayVod_previews_tmp_images: [],
+    PlayVod_previews_tmp_images_loaded: [],
+    PlayVod_previews_tmp_images_requested: [],
+    PlayVod_previews_scale: 1,
+    scaleFactor: 1,
+    Main_vodOffset: 0,
+    Main_values: {ChannelVod_vodId: 'vod123'},
+    PlayVod_previews_url: 'https://cdn.example/vod123/storyboards/info.json',
+    PlayVod_previews_obj: {
+        count: 100,
+        width: 220,
+        height: 124,
+        cols: 5,
+        rows: 10,
+        images: ['vod123-0.jpg', 'vod123-1.jpg']
+    },
+    seek_previews_carousel_array: tiles,
+    seek_previews_carousel_img: carouselImgs,
+    seek_previews_carousel_offset: [-3, -2, -1, 0, 1, 2, 3],
+    seek_previews_carousel_images_load: [],
+    seek_previews_carousel_images_pos: [],
+    seek_previews_carousel_images_url: [],
+    seek_previews_carousel_pending_url: [],
+    seek_previews_carousel_pending_pos: [],
+    seek_previews_carousel_loading_url: [],
+    Play_seek_previews_holder: element(),
+    Play_seek_previews_text: element(),
+    Play_BottonIcons_Progress_JumpTo: element(),
+    Play_ProgresBarrElm: element(),
+    Main_textContentWithEle: () => {},
+    Main_clearInterval: () => {},
+    STR_JUMP_TIME: 'Jump',
+    STR_JUMP_T0: ' to ',
+    Play_timeS: sec => String(Math.floor(sec)),
+    OSInterface_gettime: () => {
+        getTimeCalls++;
+        return fakePlayerTimeMs;
+    },
+    Image: function () {
+        return makeFakeImage(preloadLog);
+    }
+});
+vm.createContext(previewCtx);
+vm.runInContext(definitions.concat(previewDefs).join('\n'), previewCtx);
+
+/* 1. Scrub base time anchors on first press; playback advancing underneath does not drift TimeToJump */
+previewCtx.PlayVod_jumpStart(1, 3600);
+check(getTimeCalls === 1, 'first scrub press reads player position once');
+check(previewCtx.PlayVod_TimeToJump === 610, 'initial scrub lands at 610s');
+check(
+    previewCtx.Play_ProgresBarrElm.style.transition === previewCtx.PlayVod_SeekTransition,
+    'progress bar uses smooth seek CSS transition while scrubbing'
+);
+fakePlayerTimeMs = 605000;
+previewCtx.PlayVod_jumpStart(1, 3600);
+check(getTimeCalls === 1, 'subsequent scrub presses reuse anchored base time without JNI call');
+check(previewCtx.PlayVod_TimeToJump === 620, 'scrub target stays anchored at 620s despite background playback');
+previewCtx.PlayVod_jump();
+check(previewCtx.Play_ProgresBarrElm.style.transition === '', 'executing seek restores default progress bar transition');
+check(previewCtx.PlayVod_JumpBaseTime === -1 && previewCtx.PlayVod_ProgressBaroffset === 0, 'executing seek resets anchor and hide offset');
+
+/* 2. Sprite-sheet cache preserves array indexing, fires zero redundant loads, and prioritizes active sheet */
+previewCtx.PlayVod_previews_success_end();
+check(preloadLog.length === 1 && preloadLog[0].url === 'https://cdn.example/vod123-0.jpg', 'initial preload starts at sheet 0');
+
+carouselLoadLog.length = 0;
+preloadLog.length = 0;
+previewCtx.PlayVod_previews_move(0.6, '2160'); // offset 60 -> sheet 1
+check(Array.isArray(previewCtx.seek_previews_carousel_images_pos), 'seek_previews_carousel_images_pos remains an array');
+check(
+    preloadLog.some(entry => entry.url === 'https://cdn.example/vod123-1.jpg'),
+    'scrubbing to sheet 1 immediately prioritizes loading sheet 1 without waiting for 300ms queue'
+);
+
+const firstWave = carouselLoadLog.slice();
+firstWave.forEach(entry => entry.img.onload && entry.img.onload());
+check(tiles.every(t => !t.classList.contains('hideimp')), 'all 7 carousel tiles appear once sheet 1 loads');
+
+carouselLoadLog.length = 0;
+previewCtx.PlayVod_previews_move(0.61, '2196'); // still inside sheet 1
+check(carouselLoadLog.length === 0, 'scrubbing within loaded sheet 1 triggers zero image reloads');
+
+/* Re-opening scrub on the same VOD after clear_img displays cached sprites immediately */
+previewCtx.PlayVod_previews_clear_img();
+check(tiles.every(t => t.classList.contains('hideimp')), 'clear_img hides carousel tiles');
+previewCtx.PlayVod_previews_move(0.62, '2232');
+check(carouselLoadLog.length === 0, 're-entering scrub on cached sheet triggers zero image reloads');
+check(tiles.every(t => !t.classList.contains('hideimp')), 'cached carousel tiles re-show synchronously');
+
+/* End-of-VOD bounds hide trailing carousel tiles (+1, +2, +3) */
+previewCtx.PlayVod_previews_move(1, '3600');
+check(!tiles[3].classList.contains('hideimp'), 'center tile stays visible at end of VOD');
+check(tiles[4].classList.contains('hideimp') && tiles[5].classList.contains('hideimp') && tiles[6].classList.contains('hideimp'), 'trailing carousel tiles past count are hidden');
+
+/* Single-preview mode clamps holder transform inside [1.1%, 98.9%] */
+previewCtx.PlayVod_PreviewType = 1;
+previewCtx.PlayVod_previews_move(1, '3600');
+check(previewCtx.Play_seek_previews_holder.style.transform === 'translate(98.9%, -1240%)', 'single preview clamps right edge at 98.9%');
+
+/* PlayVod_previews_clear resets URL/cache state for the next VOD */
+previewCtx.PlayVod_previews_clear();
+check(previewCtx.seek_previews_carousel_images_url.length === 0, 'clear resets cached sprite URLs for next VOD');
 
 console.log(checks + ' VOD seek checks passed');

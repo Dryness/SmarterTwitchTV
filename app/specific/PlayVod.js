@@ -40,6 +40,8 @@ var PlayVod_PanelY = 0;
 var PlayVod_ProgressBaroffset = 0;
 var PlayVod_OldTime = 0;
 var PlayVod_TimeToJump = 0;
+var PlayVod_JumpBaseTime = -1;
+var PlayVod_SeekTransition = 'transform 90ms cubic-bezier(0.22, 1, 0.36, 1)';
 var PlayVod_replay = false;
 var PlayVod_PreviewType;
 
@@ -292,6 +294,7 @@ function PlayVod_PosStart() {
     Play_IsWarning = false;
     PlayVod_jumpCount = Settings_value.vod_seek_min.defaultValue;
     PlayVod_IsJumping = false;
+    PlayVod_JumpBaseTime = -1;
     Play_jumping = false;
     PlayVod_isOn = true;
 
@@ -682,6 +685,7 @@ function PlayVod_ClearProgressJumptime(jumpCount) {
     Play_ProgresBarrElm.style.transition = '';
     PlayVod_jumpCount = jumpCount;
     PlayVod_IsJumping = false;
+    PlayVod_JumpBaseTime = -1;
 
     if (Main_IsOn_OSInterface) {
         PlayVod_ProgressBarrUpdate(OSInterface_gettime() / 1000, Play_DurationSeconds, true);
@@ -706,6 +710,7 @@ function PlayVod_hidePanel() {
     Play_clearHidePanel();
     PlayVod_previews_clear_img();
     PlayVod_jumpStepsIncreaseLock = false;
+    PlayVod_ProgressBaroffset = 0;
     PlayVod_ClearProgressJumptime(Settings_value.vod_seek_min.defaultValue);
 }
 
@@ -933,6 +938,8 @@ function PlayVod_jump() {
         Play_OpenRewind = false;
     }
     PlayVod_IsJumping = false;
+    PlayVod_JumpBaseTime = -1;
+    PlayVod_ProgressBaroffset = 0;
     PlayVod_UpdateRemaining(PlayVod_TimeToJump, Play_DurationSeconds);
     PlayVod_previews_clear_img();
 
@@ -1000,14 +1007,19 @@ function PlayVod_jumpTime(position) {
 
     var offset_X_position = Math.min(PlayVod_ProgresMaxSize + position * 100, PlayVod_ProgresMinSize);
 
-    Play_ProgresBarrElm.style.transition = 'none';
+    Play_ProgresBarrElm.style.transition =
+        typeof PlayVod_SeekTransition !== 'undefined' ? PlayVod_SeekTransition : 'transform 90ms cubic-bezier(0.22, 1, 0.36, 1)';
     Play_ProgresBarrElm.style.transform = 'translate(' + offset_X_position + PlayVod_ProgresYoffset;
 
     PlayVod_previews_move(position, time_to_jump_string);
 }
 
 function PlayVod_jumpStart(multiplier, duration_seconds) {
-    var currentTime = OSInterface_gettime() / 1000;
+    if (!PlayVod_IsJumping || typeof PlayVod_JumpBaseTime !== 'number' || PlayVod_JumpBaseTime < 0) {
+        PlayVod_JumpBaseTime = OSInterface_gettime() / 1000;
+        if (isNaN(PlayVod_JumpBaseTime) || PlayVod_JumpBaseTime < 0) PlayVod_JumpBaseTime = 0;
+    }
+    var currentTime = PlayVod_JumpBaseTime;
 
     Main_clearTimeout(PlayVod_SizeClearID);
     PlayVod_IsJumping = true;
@@ -1710,6 +1722,8 @@ function PlayVod_previews_success_end() {
 
     var base_url = PlayVod_previews_url.split(Main_values.ChannelVod_vodId)[0];
     PlayVod_previews_tmp_images = [];
+    PlayVod_previews_tmp_images_loaded = [];
+    PlayVod_previews_tmp_images_requested = [];
 
     i = 0;
     len = PlayVod_previews_obj.images.length;
@@ -1717,27 +1731,102 @@ function PlayVod_previews_success_end() {
         PlayVod_previews_obj.images[i] = base_url + PlayVod_previews_obj.images[i];
 
         PlayVod_previews_tmp_images[i] = new Image();
+        PlayVod_previews_tmp_images_loaded[i] = false;
+        PlayVod_previews_tmp_images_requested[i] = false;
     }
 
     PlayVod_previews_tmp_images_load();
 }
 
 var PlayVod_previews_tmp_images_pos = 0;
+var PlayVod_previews_preload_anchor = 0;
 var PlayVod_previews_tmp_imagesId;
+
+function PlayVod_previews_can_preload(index) {
+    return (
+        index >= 0 &&
+        index < PlayVod_previews_tmp_images.length &&
+        !PlayVod_previews_tmp_images_loaded[index] &&
+        !PlayVod_previews_tmp_images_requested[index] &&
+        PlayVod_previews_tmp_images[index] &&
+        PlayVod_previews_obj.images[index]
+    );
+}
+
+function PlayVod_previews_preload_sheet(index) {
+    if (!PlayVod_previews_can_preload(index)) return false;
+
+    var img = PlayVod_previews_tmp_images[index];
+    var url = PlayVod_previews_obj.images[index];
+    PlayVod_previews_tmp_images_requested[index] = true;
+
+    img.onload = function () {
+        this.onload = null;
+        if (PlayVod_previews_obj.images[index] === url) {
+            PlayVod_previews_tmp_images_loaded[index] = true;
+        }
+    };
+    img.onerror = function () {
+        this.onerror = null;
+        if (PlayVod_previews_obj.images[index] === url) {
+            PlayVod_previews_tmp_images_requested[index] = false;
+        }
+    };
+    img.src = url;
+    return true;
+}
+
+function PlayVod_previews_next_preload_index() {
+    var len = PlayVod_previews_tmp_images.length,
+        anchor = PlayVod_previews_preload_anchor,
+        offset,
+        idx;
+
+    if (!len) return -1;
+    if (anchor < 0 || anchor >= len) anchor = 0;
+
+    for (offset = 0; offset < len; offset++) {
+        idx = anchor + offset;
+        if (idx < len && PlayVod_previews_can_preload(idx)) return idx;
+        if (offset > 0) {
+            idx = anchor - offset;
+            if (idx >= 0 && PlayVod_previews_can_preload(idx)) return idx;
+        }
+    }
+    return -1;
+}
 
 function PlayVod_previews_tmp_images_load() {
     Main_clearTimeout(PlayVod_previews_tmp_imagesId);
 
     PlayVod_previews_tmp_images_pos = 0;
+    if (
+        Main_vodOffset > 0 &&
+        Play_DurationSeconds > 0 &&
+        PlayVod_previews_obj.count > 0 &&
+        PlayVod_previews_obj.cols > 0 &&
+        PlayVod_previews_obj.rows > 0 &&
+        PlayVod_previews_obj.images.length
+    ) {
+        var startPos = Math.min(Math.max(Main_vodOffset / Play_DurationSeconds, 0), 1),
+            startOffset = Math.min(parseInt(startPos * PlayVod_previews_obj.count, 10), PlayVod_previews_obj.count - 1),
+            perSheet = PlayVod_previews_obj.cols * PlayVod_previews_obj.rows;
+        PlayVod_previews_preload_anchor = perSheet > 0 ? parseInt(startOffset / perSheet, 10) % PlayVod_previews_obj.images.length : 0;
+    } else {
+        PlayVod_previews_preload_anchor = 0;
+    }
+
     PlayVod_previews_tmp_images_next();
 }
 
 function PlayVod_previews_tmp_images_next() {
     //Preload the seek preview sprites staggered, loading them all at once
     //competes with the video stream startup for bandwidth on low end devices
-    if (PlayVod_PreviewType && PlayVod_previews_tmp_images_pos < PlayVod_previews_tmp_images.length) {
-        PlayVod_previews_tmp_images[PlayVod_previews_tmp_images_pos].src = PlayVod_previews_obj.images[PlayVod_previews_tmp_images_pos];
+    if (!PlayVod_PreviewType) return;
 
+    var nextIdx = PlayVod_previews_next_preload_index();
+    if (nextIdx !== -1) {
+        PlayVod_previews_preload_sheet(nextIdx);
         PlayVod_previews_tmp_images_pos++;
 
         PlayVod_previews_tmp_imagesId = Main_setTimeout(PlayVod_previews_tmp_images_next, 300, PlayVod_previews_tmp_imagesId);
@@ -1758,12 +1847,35 @@ function PlayVod_previews_pre_start(seek_previews_url) {
 }
 
 function PlayVod_previews_clear() {
+    var i = 0,
+        len = seek_previews_carousel_array ? seek_previews_carousel_array.length : 0;
+
     Main_clearTimeout(PlayVod_previews_tmp_imagesId);
     PlayVod_previews_obj.images = [];
     PlayVod_previews_images_pos = -1;
     //Release the preloaded sprite images, they pin decoded bitmaps until the next VOD otherwise
     PlayVod_previews_tmp_images = [];
+    PlayVod_previews_tmp_images_loaded = [];
+    PlayVod_previews_tmp_images_requested = [];
     PlayVod_previews_tmp_images_pos = 0;
+    PlayVod_previews_preload_anchor = 0;
+    seek_previews_carousel_images_pos = [];
+    seek_previews_carousel_images_url = [];
+    seek_previews_carousel_pending_url = [];
+    seek_previews_carousel_pending_pos = [];
+    seek_previews_carousel_loading_url = [];
+
+    for (i; i < len; i++) {
+        if (seek_previews_carousel_array[i]) {
+            seek_previews_carousel_array[i].style.backgroundImage = '';
+        }
+        if (seek_previews_carousel_img && seek_previews_carousel_img[i]) {
+            seek_previews_carousel_img[i].onload = null;
+            seek_previews_carousel_img[i].onerror = null;
+            seek_previews_carousel_img[i].src = '';
+        }
+    }
+
     PlayVod_previews_clear_img();
 }
 
@@ -1773,25 +1885,36 @@ function PlayVod_previews_move(position, time_to_jump_string) {
         return;
     }
 
-    var offset = parseInt(position * PlayVod_previews_obj.count),
-        imagePos = parseInt(offset / (PlayVod_previews_obj.cols * PlayVod_previews_obj.rows)) % PlayVod_previews_obj.images.length,
+    var count = PlayVod_previews_obj.count,
+        offset = parseInt(position * count, 10),
+        perSheet = PlayVod_previews_obj.cols * PlayVod_previews_obj.rows,
+        imagePos,
         i = 0,
         len = seek_previews_carousel_array.length,
         forOffset;
 
+    if (isNaN(offset) || offset < 0) offset = 0;
+    if (count > 0 && offset >= count) offset = count - 1;
+
+    imagePos = perSheet > 0 ? parseInt(offset / perSheet, 10) % PlayVod_previews_obj.images.length : 0;
+
     if (PlayVod_PreviewType === 1) {
         //single mode
-        Play_seek_previews_holder.style.transform = 'translate(' + Math.max(position * 100, 1.1) + '%, -1240%)';
+        var holderPos = Math.min(Math.max(position * 100, 1.1), 98.9);
+        Play_seek_previews_holder.style.transform = 'translate(' + holderPos + '%, -1240%)';
 
+        for (i = 0; i < len; i++) {
+            if (i !== 3) PlayVod_previews_carousel_hide(i);
+        }
         PlayVod_previews_set_background(3, imagePos, offset);
     } else {
         //Carousel mode
         Play_seek_previews_holder.style.transform = 'translate(50.5%, -1240%)';
 
-        for (i; i < len; i++) {
+        for (i = 0; i < len; i++) {
             forOffset = offset + seek_previews_carousel_offset[i];
 
-            if (forOffset < 0) {
+            if (forOffset < 0 || (count > 0 && forOffset >= count)) {
                 PlayVod_previews_carousel_hide(i);
                 continue;
             }
@@ -1799,39 +1922,84 @@ function PlayVod_previews_move(position, time_to_jump_string) {
         }
     }
 
+    PlayVod_previews_preload_anchor = imagePos;
+    PlayVod_previews_preload_sheet(imagePos);
+    PlayVod_previews_preload_sheet(imagePos + 1);
+    PlayVod_previews_preload_sheet(imagePos - 1);
+
     Main_textContentWithEle(Play_seek_previews_text, time_to_jump_string);
 }
 
 function PlayVod_previews_set_background(i, imagePos, forOffset) {
-    imagePos = parseInt(forOffset / (PlayVod_previews_obj.cols * PlayVod_previews_obj.rows)) % PlayVod_previews_obj.images.length;
-
-    if (!seek_previews_carousel_images_load[i] || imagePos !== seek_previews_carousel_images_pos[i]) {
-        PlayVod_previews_carousel_load_img(i, imagePos);
-    }
-
-    seek_previews_carousel_array[i].style.backgroundPosition =
-        -PlayVod_previews_obj.width * (forOffset % PlayVod_previews_obj.cols) +
-        'px ' +
-        -PlayVod_previews_obj.height * (parseInt(forOffset / PlayVod_previews_obj.cols) % PlayVod_previews_obj.rows) +
-        'px';
-}
-
-function PlayVod_previews_carousel_load_img(i, imagePos) {
-    seek_previews_carousel_images_pos = imagePos;
-    seek_previews_carousel_images_load[i] = false;
+    var perSheet = PlayVod_previews_obj.cols * PlayVod_previews_obj.rows;
+    imagePos = perSheet > 0 ? parseInt(forOffset / perSheet, 10) % PlayVod_previews_obj.images.length : 0;
 
     var imgUrl = PlayVod_previews_obj.images[imagePos];
+    var bgPos =
+        -PlayVod_previews_obj.width * (forOffset % PlayVod_previews_obj.cols) +
+        'px ' +
+        -PlayVod_previews_obj.height * (parseInt(forOffset / PlayVod_previews_obj.cols, 10) % PlayVod_previews_obj.rows) +
+        'px';
+
+    if (seek_previews_carousel_images_url[i] === imgUrl || PlayVod_previews_tmp_images_loaded[imagePos]) {
+        if (seek_previews_carousel_images_url[i] !== imgUrl) {
+            seek_previews_carousel_array[i].style.backgroundImage = "url('" + imgUrl + "')";
+            seek_previews_carousel_images_url[i] = imgUrl;
+        }
+        seek_previews_carousel_images_pos[i] = imagePos;
+        seek_previews_carousel_pending_url[i] = imgUrl;
+        seek_previews_carousel_array[i].style.backgroundPosition = bgPos;
+        if (!seek_previews_carousel_images_load[i]) {
+            PlayVod_previews_carousel_show(i);
+        }
+        return;
+    }
+
+    PlayVod_previews_carousel_load_img(i, imagePos, bgPos);
+}
+
+function PlayVod_previews_carousel_load_img(i, imagePos, bgPos) {
+    var imgUrl = PlayVod_previews_obj.images[imagePos];
+    if (!imgUrl) {
+        PlayVod_previews_carousel_hide(i);
+        return;
+    }
+
+    seek_previews_carousel_images_pos[i] = imagePos;
+    seek_previews_carousel_pending_url[i] = imgUrl;
+    seek_previews_carousel_pending_pos[i] = bgPos;
+
+    if (seek_previews_carousel_loading_url[i] === imgUrl) {
+        return;
+    }
+
+    seek_previews_carousel_loading_url[i] = imgUrl;
+    seek_previews_carousel_images_load[i] = false;
 
     seek_previews_carousel_img[i].onload = function () {
         this.onload = null;
+        if (seek_previews_carousel_loading_url[i] === imgUrl) {
+            seek_previews_carousel_loading_url[i] = '';
+        }
+        PlayVod_previews_tmp_images_loaded[imagePos] = true;
+        if (seek_previews_carousel_pending_url[i] !== imgUrl) return;
+
         seek_previews_carousel_array[i].style.backgroundImage = "url('" + imgUrl + "')";
+        seek_previews_carousel_array[i].style.backgroundPosition = seek_previews_carousel_pending_pos[i];
+        seek_previews_carousel_images_url[i] = imgUrl;
+        seek_previews_carousel_images_pos[i] = imagePos;
 
         PlayVod_previews_carousel_show(i);
     };
 
     seek_previews_carousel_img[i].onerror = function () {
         this.onerror = null;
-        PlayVod_previews_carousel_hide(i);
+        if (seek_previews_carousel_loading_url[i] === imgUrl) {
+            seek_previews_carousel_loading_url[i] = '';
+        }
+        if (seek_previews_carousel_pending_url[i] === imgUrl) {
+            PlayVod_previews_carousel_hide(i);
+        }
     };
 
     seek_previews_carousel_img[i].src = imgUrl;
@@ -1850,12 +2018,19 @@ PlayVod_previews_obj.images = [];
 
 var PlayVod_previews_images_pos = -1;
 var PlayVod_previews_tmp_images = [];
+var PlayVod_previews_tmp_images_loaded = [];
+var PlayVod_previews_tmp_images_requested = [];
+var seek_previews_carousel_images_url = [];
+var seek_previews_carousel_pending_url = [];
+var seek_previews_carousel_pending_pos = [];
+var seek_previews_carousel_loading_url = [];
 
 var PlayVod_previews_scale = 1.55;
 
 function PlayVod_previews_carousel_hide(pos) {
     seek_previews_carousel_array[pos].classList.add('hideimp');
     seek_previews_carousel_images_load[pos] = false;
+    seek_previews_carousel_pending_url[pos] = '';
 }
 
 function PlayVod_previews_carousel_show(pos) {
