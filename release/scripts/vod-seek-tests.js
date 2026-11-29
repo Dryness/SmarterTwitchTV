@@ -8,24 +8,45 @@ const vm = require('vm');
 const UglifyJS = require('uglify-js');
 
 const NAMES = /^PlayVod_(handleKeyDown|FastBackForward|jumpStart|jumpSteps|SizeClear|jump)$/;
+const SHOWPANEL_NAMES = /^PlayVod_showPanel$/;
+const UIFOCUS_NAMES = /^UIFocus_(Push|Pop|Dispatch|Listener)$/;
 const definitions = [];
+const integrationDefs = [];
 
 if (process.argv.includes('--built')) {
     const ast = UglifyJS.parse(fs.readFileSync('release/githubio/js/main_uncompressed.js', 'utf8'));
     ast.walk(
         new UglifyJS.TreeWalker(node => {
-            if (node instanceof UglifyJS.AST_Defun && NAMES.test(node.name.name)) definitions.push(node.print_to_string());
+            if (node instanceof UglifyJS.AST_Defun) {
+                if (NAMES.test(node.name.name)) definitions.push(node.print_to_string());
+                if (SHOWPANEL_NAMES.test(node.name.name) || UIFOCUS_NAMES.test(node.name.name)) {
+                    integrationDefs.push(node.print_to_string());
+                }
+            }
         })
     );
-    if (definitions.length < 6) throw new Error('Rebuild first: PlayVod seek definitions missing from generated source');
+    if (definitions.length < 6 || integrationDefs.length < 5) {
+        throw new Error('Rebuild first: PlayVod/UIFocus seek definitions missing from generated source');
+    }
 } else {
     const ast = UglifyJS.parse(fs.readFileSync('app/specific/PlayVod.js', 'utf8'));
     ast.walk(
         new UglifyJS.TreeWalker(node => {
-            if (node instanceof UglifyJS.AST_Defun && NAMES.test(node.name.name)) definitions.push(node.print_to_string());
+            if (node instanceof UglifyJS.AST_Defun) {
+                if (NAMES.test(node.name.name)) definitions.push(node.print_to_string());
+                if (SHOWPANEL_NAMES.test(node.name.name)) integrationDefs.push(node.print_to_string());
+            }
         })
     );
-    if (definitions.length < 6) throw new Error('PlayVod seek definitions missing from app source');
+    const focusAst = UglifyJS.parse(fs.readFileSync('app/specific/UIFocus.js', 'utf8'));
+    focusAst.walk(
+        new UglifyJS.TreeWalker(node => {
+            if (node instanceof UglifyJS.AST_Defun && UIFOCUS_NAMES.test(node.name.name)) integrationDefs.push(node.print_to_string());
+        })
+    );
+    if (definitions.length < 6 || integrationDefs.length < 5) {
+        throw new Error('PlayVod/UIFocus seek definitions missing from app source');
+    }
 }
 
 const Settings_jumpTimers = [5, 10, 30, 60, 120, 300, 600, 900, 1200, 1800, 3600];
@@ -108,7 +129,7 @@ const s = {
     Play_screeOn: () => {},
     Play_clearHidePanel: () => {},
     PlayVod_setHidePanel: () => {},
-    PlayVod_showPanel: () => showPanelCalls.push(1),
+    PlayVod_showPanel: (autoHide, skipPlayerUI) => showPanelCalls.push([autoHide, Boolean(skipPlayerUI)]),
     PlayVod_jumpTime: () => {},
     PlayVod_SaveVodIds: () => {},
     PlayVod_ChaptersSetGame: () => {},
@@ -180,11 +201,14 @@ key(s.KEY_LEFT);
 check(iconNavCalls.length === 1 && iconNavCalls[0][0] === 2 && iconNavCalls[0][1] === -1, 'Left on the icon row navigates it');
 check(s.PlayVod_addToJump === 0, 'Left on the icon row does not seek');
 
-/* Regression: with the panel hidden Left seeks right away and focuses the seek bar */
+/* Regression: with the panel hidden Left seeks right away and skips PlayerUI_Show(2) */
 reset(0);
 panelShowing = false;
 key(s.KEY_LEFT);
-check(showPanelCalls.length === 1, 'a hidden panel is shown before seeking');
+check(
+    showPanelCalls.length === 1 && showPanelCalls[0][0] === true && showPanelCalls[0][1] === true,
+    'a hidden panel is shown with skipPlayerUI when seeking directly'
+);
 check(focusCalls.length === 1 && s.PlayVod_PanelY === 0, 'the seek bar is focused from the hidden panel');
 check(s.PlayVod_addToJump === -10, 'Left with the panel hidden seeks right away');
 
@@ -233,5 +257,87 @@ key(s.KEY_LEFT);
 check(s.PlayVod_jumpCount === 2, 'growth stops at the last table index');
 check(s.PlayVod_addToJump === -70, 'the accumulator stays finite at 10s + 30s + 30s');
 s.Play_DefaultjumpTimers = Settings_jumpTimers;
+
+/* Integration with real PlayVod_showPanel + UIFocus_Listener (#52):
+ * Clean screen Left/Right taps and key-holds must not push PlayerUI onto UIFocus_Stack
+ * (which both stole subsequent Left/Right into the bar and latched UIFocus_SuppressedKeys). */
+let intPanelShowing = false;
+const intPlayerUiCalls = [];
+const intContext = Object.assign({}, s, {
+    UIFocus_Stack: [],
+    UIFocus_SuppressedKeys: {},
+    Play_getQualitiesFail: false,
+    PlayVod_muted_segments_warn: false,
+    Settings_value: Object.assign({}, s.Settings_value, {vod_seek_time: {defaultValue: 1}}),
+    Play_isPanelShowing: () => intPanelShowing,
+    Play_ForceShowPannel: () => {
+        intPanelShowing = true;
+    },
+    Play_LiveSeekBarSync: () => {},
+    PlayVod_SetChapters: () => {},
+    PlayVod_RefreshProgressBarrStart: () => {},
+    Play_CleanHideExit: () => {},
+    PlayerUI_Show: mode => {
+        intPlayerUiCalls.push(mode);
+        intContext.UIFocus_Push({
+            id: 'player',
+            handle: ev => ev.keyCode === intContext.KEY_LEFT || ev.keyCode === intContext.KEY_RIGHT
+        });
+    }
+});
+vm.createContext(intContext);
+vm.runInContext(definitions.concat(integrationDefs).join('\n'), intContext);
+
+const wrappedDown = intContext.UIFocus_Listener('keydown', intContext.PlayVod_handleKeyDown);
+const wrappedUp = intContext.UIFocus_Listener('keyup', () => {});
+function sendIntKey(type, code) {
+    const ev = {keyCode: code, preventDefault: () => {}, stopImmediatePropagation: () => {}};
+    if (type === 'keydown') wrappedDown(ev);
+    else wrappedUp(ev);
+}
+function resetInt() {
+    intPanelShowing = false;
+    intPlayerUiCalls.length = 0;
+    intContext.UIFocus_Stack.length = 0;
+    intContext.UIFocus_SuppressedKeys = {};
+    intContext.PlayVod_PanelY = 0;
+    intContext.PlayVod_addToJump = 0;
+    intContext.PlayVod_TimeToJump = 0;
+    intContext.PlayVod_OldTime = 0;
+    intContext.PlayVod_jumpCount = 1;
+    intContext.PlayVod_IsJumping = false;
+}
+
+resetInt();
+sendIntKey('keydown', intContext.KEY_RIGHT);
+sendIntKey('keyup', intContext.KEY_RIGHT);
+advance(600);
+sendIntKey('keydown', intContext.KEY_RIGHT);
+sendIntKey('keyup', intContext.KEY_RIGHT);
+advance(600);
+sendIntKey('keydown', intContext.KEY_RIGHT);
+sendIntKey('keyup', intContext.KEY_RIGHT);
+check(intPlayerUiCalls.length === 0, 'clean-screen rapid Right taps do not open PlayerUI');
+check(intContext.UIFocus_Stack.length === 0, 'clean-screen rapid Right taps keep UIFocus_Stack empty');
+check(intContext.PlayVod_addToJump === 100 && intContext.PlayVod_jumpCount === 3, 'clean-screen rapid Right taps ramp 10 -> 40 -> 100');
+
+resetInt();
+sendIntKey('keydown', intContext.KEY_RIGHT);
+advance(600);
+sendIntKey('keydown', intContext.KEY_RIGHT);
+advance(600);
+sendIntKey('keydown', intContext.KEY_RIGHT);
+sendIntKey('keyup', intContext.KEY_RIGHT);
+check(intPlayerUiCalls.length === 0, 'clean-screen held Right repeats do not open PlayerUI');
+check(intContext.PlayVod_addToJump === 100 && intContext.PlayVod_jumpCount === 3, 'clean-screen held Right repeats are not suppressed and ramp 10 -> 40 -> 100');
+
+sendIntKey('keydown', intContext.KEY_DOWN);
+sendIntKey('keyup', intContext.KEY_DOWN);
+check(intPlayerUiCalls.length === 1 && intPlayerUiCalls[0] === 2, 'Down from timeline still opens PlayerUI');
+
+resetInt();
+sendIntKey('keydown', intContext.KEY_ENTER);
+sendIntKey('keyup', intContext.KEY_ENTER);
+check(intPlayerUiCalls.length === 1 && intPlayerUiCalls[0] === 2, 'Enter from clean screen still opens PlayerUI');
 
 console.log(checks + ' VOD seek checks passed');

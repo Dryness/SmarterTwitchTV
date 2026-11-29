@@ -717,7 +717,7 @@ function PlayVod_qualityReset() {
     if (!Main_A_includes_B(PlayVod_qualityPlaying, 'Auto')) PlayVod_SetHtmlQuality(Play_info_quality);
 }
 
-function PlayVod_showPanel(autoHide) {
+function PlayVod_showPanel(autoHide, skipPlayerUI) {
     if (Play_getQualitiesFail) Play_getQualities(2, true);
 
     Play_LiveSeekBarSync();
@@ -732,7 +732,7 @@ function PlayVod_showPanel(autoHide) {
 
     Play_ForceShowPannel();
     if (PlayVod_muted_segments_warn && autoHide) PlayVod_muted_WarningDialog();
-    if (autoHide) PlayerUI_Show(2);
+    if (autoHide && !skipPlayerUI) PlayerUI_Show(2);
 }
 
 function PlayVod_RefreshProgressBarrStart(showVideoQuality, who_called) {
@@ -1546,7 +1546,7 @@ function PlayVod_QuickJump(time) {
 }
 
 function PlayVod_FastBackForward(position) {
-    if (!Play_isPanelShowing()) PlayVod_showPanel(true);
+    if (!Play_isPanelShowing()) PlayVod_showPanel(true, true);
     Play_clearHidePanel();
     PlayVod_PanelY = 0;
     Play_BottomIconsFocus();
