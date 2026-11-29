@@ -682,7 +682,7 @@ function PlayVod_ClearVod() {
 }
 
 function PlayVod_ClearProgressJumptime(jumpCount) {
-    Play_ProgresBarrElm.style.transition = '';
+    Play_ProgresBarrElm.style.transition = Settings_Obj_default('app_animations') ? '' : 'none';
     PlayVod_jumpCount = jumpCount;
     PlayVod_IsJumping = false;
     PlayVod_JumpBaseTime = -1;
@@ -803,7 +803,7 @@ function PlayVod_ProgressBarrUpdateNoAnimation(current_time_seconds, duration_se
         PlayVod_ProgressBarrUpdate(current_time_seconds > 1.5 ? current_time_seconds - 1.5 : 0, duration_seconds, update_bar);
 
         Main_setTimeout(function () {
-            if (!PlayVod_IsJumping) {
+            if (!PlayVod_IsJumping || PlayVod_PanelY) {
                 Play_ProgresBarrElm.style.transition = '';
             }
             Play_ProgresBarrBufferElm.style.transition = '';
@@ -956,7 +956,7 @@ function PlayVod_jump() {
 
     Play_BufferSize = Play_BufferSize - PlayVod_addToJump;
     PlayVod_addToJump = 0;
-    Play_ProgresBarrElm.style.transition = '';
+    Play_ProgresBarrElm.style.transition = Settings_Obj_default('app_animations') ? '' : 'none';
     if (PlayVod_isOn) PlayVod_ProgressBarrUpdate(PlayVod_TimeToJump, Play_DurationSeconds, true);
     PlayVod_TimeToJump = 0;
 }
@@ -1012,13 +1012,15 @@ function PlayVod_jumpTime(position) {
 
     var offset_X_position = Math.min(PlayVod_ProgresMaxSize + position * 100, PlayVod_ProgresMinSize);
 
-    //Flush a prior 'none' transform (e.g. clean-screen panel show) before enabling the 90ms seek glide
-    if (Play_ProgresBarrElm.style.transition === 'none' && typeof Play_ProgresBarrElm.getBoundingClientRect === 'function') {
-        Play_ProgresBarrElm.getBoundingClientRect();
+    if (Settings_Obj_default('app_animations')) {
+        //Flush a prior 'none' transform (e.g. clean-screen panel show) before enabling the 90ms seek glide
+        if (Play_ProgresBarrElm.style.transition === 'none' && typeof Play_ProgresBarrElm.getBoundingClientRect === 'function') {
+            Play_ProgresBarrElm.getBoundingClientRect();
+        }
+        Play_ProgresBarrElm.style.transition = PlayVod_SeekTransition;
+    } else {
+        Play_ProgresBarrElm.style.transition = 'none';
     }
-
-    Play_ProgresBarrElm.style.transition =
-        typeof PlayVod_SeekTransition !== 'undefined' ? PlayVod_SeekTransition : 'transform 90ms cubic-bezier(0.22, 1, 0.36, 1)';
     Play_ProgresBarrElm.style.transform = 'translate(' + offset_X_position + PlayVod_ProgresYoffset;
 
     PlayVod_previews_move(position, time_to_jump_string);
@@ -1828,6 +1830,13 @@ function PlayVod_previews_next_preload_index() {
     return -1;
 }
 
+function PlayVod_previews_sheet_index(offset) {
+    var perSheet = PlayVod_previews_obj.cols * PlayVod_previews_obj.rows,
+        imgCount = PlayVod_previews_obj.images.length;
+    if (perSheet <= 0 || !imgCount) return 0;
+    return parseInt(offset / perSheet, 10) % imgCount;
+}
+
 function PlayVod_previews_tmp_images_load() {
     Main_clearTimeout(PlayVod_previews_tmp_imagesId);
 
@@ -1836,14 +1845,11 @@ function PlayVod_previews_tmp_images_load() {
         Main_vodOffset > 0 &&
         Play_DurationSeconds > 0 &&
         PlayVod_previews_obj.count > 0 &&
-        PlayVod_previews_obj.cols > 0 &&
-        PlayVod_previews_obj.rows > 0 &&
         PlayVod_previews_obj.images.length
     ) {
         var startPos = Math.min(Math.max(Main_vodOffset / Play_DurationSeconds, 0), 1),
-            startOffset = Math.min(parseInt(startPos * PlayVod_previews_obj.count, 10), PlayVod_previews_obj.count - 1),
-            perSheet = PlayVod_previews_obj.cols * PlayVod_previews_obj.rows;
-        PlayVod_previews_preload_anchor = perSheet > 0 ? parseInt(startOffset / perSheet, 10) % PlayVod_previews_obj.images.length : 0;
+            startOffset = Math.min(parseInt(startPos * PlayVod_previews_obj.count, 10), PlayVod_previews_obj.count - 1);
+        PlayVod_previews_preload_anchor = PlayVod_previews_sheet_index(startOffset);
     } else {
         PlayVod_previews_preload_anchor = 0;
     }
@@ -1919,7 +1925,6 @@ function PlayVod_previews_move(position, time_to_jump_string) {
 
     var count = PlayVod_previews_obj.count,
         offset = parseInt(position * count, 10),
-        perSheet = PlayVod_previews_obj.cols * PlayVod_previews_obj.rows,
         imagePos,
         i = 0,
         len = seek_previews_carousel_array.length,
@@ -1928,7 +1933,7 @@ function PlayVod_previews_move(position, time_to_jump_string) {
     if (isNaN(offset) || offset < 0) offset = 0;
     if (count > 0 && offset >= count) offset = count - 1;
 
-    imagePos = perSheet > 0 ? parseInt(offset / perSheet, 10) % PlayVod_previews_obj.images.length : 0;
+    imagePos = PlayVod_previews_sheet_index(offset);
 
     if (PlayVod_PreviewType === 1) {
         //single mode
@@ -1963,8 +1968,7 @@ function PlayVod_previews_move(position, time_to_jump_string) {
 }
 
 function PlayVod_previews_set_background(i, imagePos, forOffset) {
-    var perSheet = PlayVod_previews_obj.cols * PlayVod_previews_obj.rows;
-    imagePos = perSheet > 0 ? parseInt(forOffset / perSheet, 10) % PlayVod_previews_obj.images.length : 0;
+    imagePos = PlayVod_previews_sheet_index(forOffset);
 
     var imgUrl = PlayVod_previews_obj.images[imagePos];
     var bgPos =

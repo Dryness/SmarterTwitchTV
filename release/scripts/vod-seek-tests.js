@@ -10,7 +10,7 @@ const UglifyJS = require('uglify-js');
 const NAMES = /^PlayVod_(handleKeyDown|FastBackForward|jumpStart|jumpSteps|SizeClear|jump)$/;
 const SHOWPANEL_NAMES = /^PlayVod_showPanel$/;
 const UIFOCUS_NAMES = /^UIFocus_(Push|Pop|Dispatch|Listener)$/;
-const PREVIEW_NAMES = /^PlayVod_(jumpTime|ClearProgressJumptime|previews_(success_end|can_preload|apply_pending_sheet|preload_sheet|next_preload_index|tmp_images_load|tmp_images_next|clear|clear_img|move|set_background|carousel_load_img|carousel_hide|carousel_show))$/;
+const PREVIEW_NAMES = /^PlayVod_(jumpTime|ClearProgressJumptime|ProgressBarrUpdateNoAnimation|previews_(success_end|can_preload|apply_pending_sheet|preload_sheet|next_preload_index|sheet_index|tmp_images_load|tmp_images_next|clear|clear_img|move|set_background|carousel_load_img|carousel_hide|carousel_show))$/;
 const definitions = [];
 const integrationDefs = [];
 const previewDefs = [];
@@ -107,6 +107,7 @@ const s = {
     },
     Settings_jumpTimers,
     Settings_Seek_Time,
+    Settings_Obj_default: () => 0,
     STR_JUMPING_STEP: 'Jump ',
     STR_BR: ' ',
     STR_LOCKED: ' locked',
@@ -373,6 +374,10 @@ function makeFakeImage(loadLog) {
 
 let fakePlayerTimeMs = 600000;
 let getTimeCalls = 0;
+let appAnimationsSetting = 1;
+let previewNow = 100000;
+const previewTimers = new Map();
+let previewTimerSeq = 1;
 const carouselLoadLog = [];
 const preloadLog = [];
 const tiles = Array.from({length: 7}, makeCarouselTile);
@@ -426,6 +431,15 @@ const previewCtx = Object.assign({}, s, {
     Play_seek_previews_text: element(),
     Play_BottonIcons_Progress_JumpTo: element(),
     Play_ProgresBarrElm: element(),
+    Play_ProgresBarrBufferElm: element(),
+    PlayVod_RefreshProgressBarr: () => {},
+    Settings_Obj_default: key => (key === 'app_animations' ? appAnimationsSetting : 0),
+    Main_setTimeout: (fn, delay, id) => {
+        const key = id === undefined ? 't' + previewTimerSeq++ : id;
+        previewTimers.set(key, {fn, at: previewNow + delay});
+        return key;
+    },
+    Main_clearTimeout: id => previewTimers.delete(id),
     Main_textContentWithEle: () => {},
     Main_clearInterval: () => {},
     STR_JUMP_TIME: 'Jump',
@@ -439,10 +453,19 @@ const previewCtx = Object.assign({}, s, {
         return makeFakeImage(preloadLog);
     }
 });
+function advancePreview(ms) {
+    previewNow += ms;
+    for (const [id, entry] of [...previewTimers.entries()]) {
+        if (entry.at <= previewNow) {
+            previewTimers.delete(id);
+            entry.fn();
+        }
+    }
+}
 vm.createContext(previewCtx);
 vm.runInContext(definitions.concat(previewDefs).join('\n'), previewCtx);
 
-/* 1. Scrub base time anchors on first press; playback advancing underneath does not drift TimeToJump */
+/* 1. Scrub base time anchors on first press, obeys app_animations, and handles Down during scrub */
 let rectFlushes = 0;
 previewCtx.Play_ProgresBarrElm.style.transition = 'none';
 previewCtx.Play_ProgresBarrElm.getBoundingClientRect = () => {
@@ -456,8 +479,26 @@ check(getTimeCalls === 1, 'first scrub press reads player position once');
 check(previewCtx.PlayVod_TimeToJump === 610, 'initial scrub lands at 610s');
 check(
     previewCtx.Play_ProgresBarrElm.style.transition === previewCtx.PlayVod_SeekTransition,
-    'progress bar uses smooth seek CSS transition while scrubbing'
+    'progress bar uses smooth seek CSS transition while scrubbing when app_animations is on'
 );
+
+/* 25ms ProgressBarrUpdateNoAnimation timer keeps 90ms glide on timeline (PanelY=0), but restores '' on Down (PanelY=1) */
+previewCtx.PlayVod_ProgressBarrUpdateNoAnimation(600, 3600, false);
+previewCtx.PlayVod_jumpTime(610 / 3600);
+advancePreview(30);
+check(
+    previewCtx.Play_ProgresBarrElm.style.transition === previewCtx.PlayVod_SeekTransition,
+    'ProgressBarrUpdateNoAnimation does not clobber 90ms seek glide while scrubbing on timeline'
+);
+previewCtx.PlayVod_PanelY = 1;
+previewCtx.PlayVod_ProgressBarrUpdateNoAnimation(600, 3600, true);
+advancePreview(30);
+check(
+    previewCtx.Play_ProgresBarrElm.style.transition === '',
+    'pressing Down during scrub restores default transition instead of leaving transition=none stuck'
+);
+previewCtx.PlayVod_PanelY = 0;
+
 fakePlayerTimeMs = 605000;
 previewCtx.PlayVod_jumpStart(1, 3600);
 check(getTimeCalls === 1, 'subsequent scrub presses reuse anchored base time without JNI call');
@@ -465,6 +506,14 @@ check(previewCtx.PlayVod_TimeToJump === 620, 'scrub target stays anchored at 620
 previewCtx.PlayVod_jump();
 check(previewCtx.Play_ProgresBarrElm.style.transition === '', 'executing seek restores default progress bar transition');
 check(previewCtx.PlayVod_JumpBaseTime === -1 && previewCtx.PlayVod_ProgressBaroffset === 0, 'executing seek resets anchor and hide offset');
+
+/* app_animations=0 keeps transition='none' during scrub and after commit */
+appAnimationsSetting = 0;
+previewCtx.PlayVod_jumpStart(1, 3600);
+check(previewCtx.Play_ProgresBarrElm.style.transition === 'none', 'app_animations off disables seek glide transition');
+previewCtx.PlayVod_jump();
+check(previewCtx.Play_ProgresBarrElm.style.transition === 'none', 'app_animations off keeps transition=none after seek commit');
+appAnimationsSetting = 1;
 
 /* 2. Sprite-sheet cache preserves array indexing, fires zero redundant loads, and prioritizes active sheet */
 previewCtx.PlayVod_previews_success_end();
@@ -486,9 +535,14 @@ check(tiles.every(t => !t.classList.contains('hideimp')), 'all 7 carousel tiles 
 /* Crossing onto cold sheet 0 hides tiles immediately instead of leaving stale sheet 1 frames frozen */
 previewCtx.PlayVod_previews_move(0.1, '360'); // offset 10 -> cold sheet 0
 check(tiles.every(t => t.classList.contains('hideimp')), 'tiles hide while crossing onto an unloaded sprite sheet');
-preloadLog.find(entry => entry.url === 'https://cdn.example/vod123-0.jpg');
+/* Failed cold sheet load resets requested flag so a later retry can re-fetch */
+previewCtx.PlayVod_previews_tmp_images[0].onerror();
+check(previewCtx.PlayVod_previews_tmp_images_requested[0] === false, 'preload onerror resets requested flag for retry');
+check(tiles.every(t => t.classList.contains('hideimp')), 'failed sheet load keeps tiles hidden');
+previewCtx.PlayVod_previews_move(0.1, '360');
+check(previewCtx.PlayVod_previews_tmp_images_requested[0] === true, 'subsequent scrub retries previously failed sheet');
 previewCtx.PlayVod_previews_tmp_images[0].onload();
-check(tiles.every(t => !t.classList.contains('hideimp')), 'tiles reveal together once cold sheet 0 finishes loading');
+check(tiles.every(t => !t.classList.contains('hideimp')), 'tiles reveal together once retried sheet 0 finishes loading');
 
 carouselLoadLog.length = 0;
 previewCtx.PlayVod_previews_move(0.61, '2196'); // back to cached sheet 1
@@ -511,8 +565,17 @@ previewCtx.PlayVod_PreviewType = 1;
 previewCtx.PlayVod_previews_move(1, '3600');
 check(previewCtx.Play_seek_previews_holder.style.transform === 'translate(98.9%, -1240%)', 'single preview clamps right edge at 98.9%');
 
-/* PlayVod_previews_clear resets URL/cache state for the next VOD */
+/* PlayVod_previews_clear resets URL/cache state for the next VOD; Main_vodOffset fans preload outward */
 previewCtx.PlayVod_previews_clear();
 check(previewCtx.seek_previews_carousel_images_url.length === 0, 'clear resets cached sprite URLs for next VOD');
+
+preloadLog.length = 0;
+previewTimers.clear();
+previewCtx.Main_vodOffset = 2160; // resume at 60% -> sheet 1 first, then sheet 0
+previewCtx.PlayVod_previews_obj.images = ['vod123-0.jpg', 'vod123-1.jpg'];
+previewCtx.PlayVod_previews_success_end();
+check(preloadLog.length === 1 && preloadLog[0].url === 'https://cdn.example/vod123-1.jpg', 'resume preload starts at Main_vodOffset sheet 1');
+advancePreview(300);
+check(preloadLog.length === 2 && preloadLog[1].url === 'https://cdn.example/vod123-0.jpg', 'resume preload fans outward to sheet 0');
 
 console.log(checks + ' VOD seek checks passed');
