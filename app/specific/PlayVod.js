@@ -1108,6 +1108,41 @@ function PlayVod_ScrubHoldStart(keyCode, dir) {
     PlayVod_HoldRafId = PlayVod_RequestFrame(PlayVod_ScrubHoldTick);
 }
 
+function PlayVod_ScrubHoldRate(elapsedHoldSec) {
+    var timers = Play_DefaultjumpTimers && Play_DefaultjumpTimers.length ? Play_DefaultjumpTimers : [10];
+    if (PlayVod_jumpStepsIncreaseLock) {
+        var lockedIdx = Math.max(0, Math.min(PlayVod_jumpCount, timers.length - 1));
+        return timers[lockedIdx];
+    }
+
+    var minIdx =
+        typeof Settings_value !== 'undefined' && Settings_value.vod_seek_min
+            ? Math.max(0, Math.min(Settings_value.vod_seek_min.defaultValue, timers.length - 1))
+            : 1;
+    var rawMaxIdx =
+        typeof Settings_value !== 'undefined' && Settings_value.vod_seek_max
+            ? Settings_value.vod_seek_max.defaultValue
+            : PlayVod_jump_max_step;
+    var maxIdx = Math.max(minIdx, Math.min(rawMaxIdx, timers.length - 1));
+
+    var userMin = timers[minIdx];
+    var userMax = timers[maxIdx];
+    var baseMin = Math.max(25, Math.min(60, Play_DurationSeconds * 0.01)) * (userMin / 10);
+    var maxRate = Math.max(userMin, Math.min(userMax, Math.max(180, Math.min(2400, Play_DurationSeconds * 0.12))));
+    var minRate = Math.min(maxRate, Math.max(userMin, baseMin));
+
+    var timeIdx =
+        typeof Settings_value !== 'undefined' && Settings_value.vod_seek_time
+            ? Settings_value.vod_seek_time.defaultValue
+            : 3;
+    var seekTimes = typeof Settings_Seek_Time !== 'undefined' && Settings_Seek_Time.length ? Settings_Seek_Time : [2000];
+    timeIdx = Math.max(0, Math.min(timeIdx, seekTimes.length - 1));
+    var rampSec = Math.max(0.25, (seekTimes[timeIdx] / 1000) * 1.25);
+
+    var ramp = Math.min(elapsedHoldSec / rampSec, 1);
+    return minRate + (maxRate - minRate) * ramp * ramp;
+}
+
 function PlayVod_ScrubHoldTick() {
     if (!PlayVod_HoldActive || !PlayVod_isOn || !Play_DurationSeconds || Play_DurationSeconds <= 0) {
         PlayVod_ScrubHoldStop(false);
@@ -1126,10 +1161,7 @@ function PlayVod_ScrubHoldTick() {
     else if (dtSec > 0.1) dtSec = 0.1;
 
     var elapsedHoldSec = Math.max(0, (nowMs - PlayVod_HoldStartMs) / 1000);
-    var minRate = Math.max(25, Math.min(60, Play_DurationSeconds * 0.01));
-    var maxRate = Math.max(180, Math.min(2400, Play_DurationSeconds * 0.12));
-    var ramp = Math.min(elapsedHoldSec / 2.5, 1);
-    var rate = minRate + (maxRate - minRate) * ramp * ramp;
+    var rate = PlayVod_ScrubHoldRate(elapsedHoldSec);
 
     PlayVod_TimeToJump += PlayVod_HoldDir * rate * dtSec;
     var atEdge = false;

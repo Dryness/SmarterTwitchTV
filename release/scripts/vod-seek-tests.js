@@ -7,7 +7,7 @@ const fs = require('fs');
 const vm = require('vm');
 const UglifyJS = require('uglify-js');
 
-const NAMES = /^PlayVod_(handleKeyDown|handleKeyUp|handleSeekKey|FastBackForward|jumpStart|jumpSteps|SizeClear|jump|RequestFrame|CancelFrame|ScrubHoldBlur|ScrubHoldStart|ScrubHoldTick|ScrubHoldStop)$/;
+const NAMES = /^PlayVod_(handleKeyDown|handleKeyUp|handleSeekKey|FastBackForward|jumpStart|jumpSteps|SizeClear|jump|RequestFrame|CancelFrame|ScrubHoldBlur|ScrubHoldStart|ScrubHoldRate|ScrubHoldTick|ScrubHoldStop)$/;
 const SHOWPANEL_NAMES = /^PlayVod_showPanel$/;
 const UIFOCUS_NAMES = /^UIFocus_(Push|Pop|Dispatch|Listener)$/;
 const PREVIEW_NAMES = /^PlayVod_(jumpTime|ClearProgressJumptime|ProgressBarrUpdateNoAnimation|previews_(success_end|can_preload|apply_pending_sheet|preload_sheet|next_preload_index|sheet_index|tmp_images_load|tmp_images_next|clear|clear_img|move|set_background|carousel_load_img|carousel_hide|carousel_show))$/;
@@ -722,5 +722,35 @@ for (let f = 0; f < 20; f++) {
 }
 check(previewCtx.PlayVod_TimeToJump === 0, 'reverse hold clamps cleanly at 0');
 previewCtx.PlayVod_handleKeyUp({keyCode: previewCtx.KEY_LEFT});
+
+/* User settings + step lock govern continuous hold rate */
+previewCtx.Play_DurationSeconds = 3600;
+previewCtx.PlayVod_jumpStepsIncreaseLock = false;
+previewCtx.Settings_value.vod_seek_min.defaultValue = 1; //10s
+previewCtx.Settings_value.vod_seek_max.defaultValue = 11; //3600s
+previewCtx.Settings_value.vod_seek_time.defaultValue = 3; //2000ms
+check(previewCtx.PlayVod_ScrubHoldRate(0) === 36 && previewCtx.PlayVod_ScrubHoldRate(3) === 432, 'default settings keep 36..432s/s curve on 1h VOD');
+
+previewCtx.Settings_value.vod_seek_min.defaultValue = 0; //5s
+check(previewCtx.PlayVod_ScrubHoldRate(0) === 18, 'lowering vod_seek_min slows starting hold rate');
+
+previewCtx.Settings_value.vod_seek_min.defaultValue = 1; //10s
+previewCtx.Settings_value.vod_seek_max.defaultValue = 3; //60s
+check(previewCtx.PlayVod_ScrubHoldRate(10) === 60, 'lowering vod_seek_max caps max hold rate');
+
+previewCtx.Settings_value.vod_seek_max.defaultValue = 11;
+previewCtx.Settings_value.vod_seek_time.defaultValue = 0; //250ms
+const fastRampMid = previewCtx.PlayVod_ScrubHoldRate(0.25);
+previewCtx.Settings_value.vod_seek_time.defaultValue = 11; //10000ms
+const slowRampMid = previewCtx.PlayVod_ScrubHoldRate(0.25);
+check(fastRampMid > slowRampMid, 'vod_seek_time controls hold acceleration ramp speed');
+
+previewCtx.PlayVod_jumpStepsIncreaseLock = true;
+previewCtx.PlayVod_jumpCount = 3; //60s locked
+check(previewCtx.PlayVod_ScrubHoldRate(0) === 60 && previewCtx.PlayVod_ScrubHoldRate(10) === 60, 'Up-arrow step lock holds constant at locked step rate');
+previewCtx.PlayVod_jumpStepsIncreaseLock = false;
+previewCtx.Settings_value.vod_seek_min.defaultValue = 1;
+previewCtx.Settings_value.vod_seek_max.defaultValue = 11;
+previewCtx.Settings_value.vod_seek_time.defaultValue = 3;
 
 console.log(checks + ' VOD seek checks passed');
