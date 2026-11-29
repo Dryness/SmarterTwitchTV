@@ -7,8 +7,8 @@ const fs = require('fs'),
     UglifyJS = require('uglify-js');
 const built = process.argv.includes('--built');
 
-const wanted = /^(ScreensObj_getVodAnimatedUrl|ScreensObj_getVodAnimatedUrlResult|ScreensObj_getVodAnimatedUrlPost|Screens_ObjNotNull)$/;
-const sources = built ? ['release/githubio/js/main_uncompressed.js'] : ['app/specific/Screens.js', 'app/specific/ScreensObj.js'];
+const wanted = /^(ScreensObj_getVodAnimatedUrl|ScreensObj_getVodAnimatedUrlResult|ScreensObj_getVodAnimatedUrlPost|Screens_ObjNotNull|Main_SafeJsonParse)$/;
+const sources = built ? ['release/githubio/js/main_uncompressed.js'] : ['app/specific/Main.js', 'app/specific/Screens.js', 'app/specific/ScreensObj.js'];
 const definitions = [];
 const found = new Set();
 for (const file of sources) {

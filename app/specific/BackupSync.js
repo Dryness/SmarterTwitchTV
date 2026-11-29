@@ -89,12 +89,14 @@ function GDriveDeviceRefresh(sync) {
 
 function GDriveDeviceRefreshSuccess(obj) {
     if (obj.status === 200) {
-        var data = JSON.parse(obj.responseText);
-        GDriveConfig.accessToken = data.access_token;
+        var data = Main_SafeJsonParse(obj.responseText, null);
+        if (data && data.access_token) {
+            GDriveConfig.accessToken = data.access_token;
 
-        GDriveSetHeader();
-        GDriveSetExpires(data);
-        GDriveSaveConfig();
+            GDriveSetHeader();
+            GDriveSetExpires(data);
+            GDriveSaveConfig();
+        }
     } else {
         GDriveGetBackupAPI_Fail();
     }
@@ -123,7 +125,8 @@ function GDriveErase() {
 }
 
 function GDriveUpFileSuccessSave(obj) {
-    var data = JSON.parse(obj.responseText);
+    var data = Main_SafeJsonParse(obj.responseText, null);
+    if (!data || !data.id) return;
     GDriveConfig.fileID = data.id;
 
     GDriveSaveConfig();
@@ -459,8 +462,8 @@ function GDriveSyncFromBackup(backup, doUser, doHistory, doSetting) {
 }
 
 function GDriveSyncFromBackupSyncUser(backup) {
-    var backupUsersArray = JSON.parse(backup[AddUser_UserArrayItemName] || '[]');
-    var backupUsersDeletedArray = JSON.parse(backup[AddUser_UsernameArrayRemovedItemName] || '{}');
+    var backupUsersArray = Main_SafeJsonParse(backup[AddUser_UserArrayItemName], []) || [];
+    var backupUsersDeletedArray = Main_SafeJsonParse(backup[AddUser_UsernameArrayRemovedItemName], {}) || {};
 
     if (
         backupUsersArray &&
@@ -472,7 +475,7 @@ function GDriveSyncFromBackupSyncUser(backup) {
 }
 
 function GDriveSyncFromBackupSyncHistoryBlocked(backup) {
-    var historyBlocked = JSON.parse(backup[Main_values_History_data_ItemName] || '{}');
+    var historyBlocked = Main_SafeJsonParse(backup[Main_values_History_data_ItemName], {});
 
     if (historyBlocked) {
         GDriveSyncBackups(historyBlocked);

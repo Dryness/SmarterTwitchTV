@@ -35,7 +35,7 @@ function AddCode_AppTokenCheck() {
         var obj = OSInterface_mMethodUrlHeaders(AddCode_ValidateUrl, DefaultHttpGetTimeout, null, null, 0, JSON.stringify(header));
 
         if (obj) {
-            obj = JSON.parse(obj);
+            obj = Main_SafeJsonParse(obj, null);
 
             if (obj) {
                 AddCode_AppTokenCheckReady(obj);
@@ -51,7 +51,7 @@ function AddCode_AppTokenCheckReady(obj) {
     if (obj.status === 200) {
         Main_initWindowsEnd();
 
-        var data = JSON.parse(obj.responseText);
+        var data = Main_SafeJsonParse(obj.responseText, {});
 
         window.setTimeout(
             function () {
@@ -75,7 +75,7 @@ function AddCode_AppToken(position, callbackFunc, callbackFuncNOK, key, sync) {
             callbackFunc,
             callbackFuncNOK,
             key,
-            JSON.parse(OSInterface_mMethodUrlHeaders(url, DefaultHttpGetTimeout, 'POST', null, 0, null))
+            Main_SafeJsonParse(OSInterface_mMethodUrlHeaders(url, DefaultHttpGetTimeout, 'POST', null, 0, null), {status: 0})
         );
     } else {
         if (!Main_IsOn_OSInterface) {
@@ -115,7 +115,7 @@ function AddCode_AppTokenResult(result, key, callbackSucess, calbackError, posit
         eval(callbackSucess), // jshint ignore:line
         eval(calbackError), // jshint ignore:line
         key,
-        JSON.parse(result)
+        Main_SafeJsonParse(result, {status: 0})
     ); // jshint ignore:line
 }
 
@@ -133,7 +133,7 @@ function AddCode_AppTokenError(callbackFuncNOK, key) {
 }
 
 function AddCode_AppTokenSuccess(responseText, position, callbackFunc, key) {
-    var response = JSON.parse(responseText);
+    var response = Main_SafeJsonParse(responseText, null);
 
     if (response) {
         AddCode_main_token = response.access_token;
@@ -258,9 +258,9 @@ function AddCode_CheckFollow() {
 function AddCode_RequestCheckFollowSucess(obj) {
     if (obj.status === 200) {
         //yes
-        var response = JSON.parse(obj.responseText);
+        var response = Main_SafeJsonParse(obj.responseText, null);
 
-        if (response && response.data.length) {
+        if (response && response.data && response.data.length) {
             AddCode_RequestCheckFollowOK();
         } else {
             AddCode_RequestCheckFollowError();
@@ -310,9 +310,10 @@ function AddCode_Follow() {
 
 function AddCode_FollowSucess(obj) {
     if (obj.status === 200) {
-        var data = JSON.parse(obj.responseText).data;
+        var parsed = Main_SafeJsonParse(obj.responseText, null);
+        var data = parsed && parsed.data;
 
-        AddCode_IsFollowing = Boolean(data.followUser);
+        if (data) AddCode_IsFollowing = Boolean(data.followUser);
     } else if (obj.status === 401 || obj.status === 403) {
         //token expired
 
@@ -348,9 +349,10 @@ function AddCode_UnFollow() {
 
 function AddCode_UnFollowSucess(obj) {
     if (obj.status === 200) {
-        var data = JSON.parse(obj.responseText).data;
+        var parsed = Main_SafeJsonParse(obj.responseText, null);
+        var data = parsed && parsed.data;
 
-        AddCode_IsFollowing = !Boolean(data.unfollowUser);
+        if (data) AddCode_IsFollowing = !Boolean(data.unfollowUser);
     } else if (obj.status === 401 || obj.status === 403) {
         //token expired
 

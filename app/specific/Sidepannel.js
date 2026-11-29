@@ -299,7 +299,8 @@ function Sidepannel_CheckIfIsLiveResult(StreamData, x, y) {
         !Main_isChangeDialogVisible()
     ) {
         if (StreamData && Sidepannel_ObjNotNull()) {
-            StreamData = JSON.parse(StreamData);
+            StreamData = Main_SafeJsonParse(StreamData, null);
+            if (!StreamData) return;
 
             var StreamInfo = Sidepannel_GetObj();
 
@@ -403,6 +404,10 @@ function Sidepannel_GetSize() {
 }
 
 function Sidepannel_KeyEnterUser() {
+    if (Sidepannel_Sidepannel_Pos >= 3 && Sidepannel_Sidepannel_Pos <= 7 && !AddUser_UserIsSet()) {
+        Sidepannel_ShowNoUserWarning();
+        return;
+    }
     if (Sidepannel_Sidepannel_Pos >= 3 && Sidepannel_Sidepannel_Pos <= 6 && !AddUser_UsernameArray[0].access_token) {
         Sidepannel_ShowNoUserWarning();
         return;

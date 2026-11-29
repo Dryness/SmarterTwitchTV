@@ -54,7 +54,8 @@ function GDriveValidateToken() {
 
 function GDriveValidateTokenSuccess(obj) {
     if (obj.status === 200) {
-        GDriveSetExpires(JSON.parse(obj.responseText));
+        var data = Main_SafeJsonParse(obj.responseText, null);
+        if (data) GDriveSetExpires(data);
 
         GDriveRestoreStart();
     } else {
@@ -79,7 +80,8 @@ function GDriveGetUserInfo() {
 
 function GDriveGetUserInfoSuccess(obj) {
     if (obj.status === 200) {
-        var data = JSON.parse(obj.responseText);
+        var data = Main_SafeJsonParse(obj.responseText, null);
+        if (!data) return;
 
         GDriveConfig.userEmail = data.email;
         GDriveConfig.userImgURL = data.picture;
@@ -99,7 +101,8 @@ function GDriveValidateTokenRefreshAccessToken() {
 
 function GDriveRefreshSuccess(obj) {
     if (obj.status === 200) {
-        var data = JSON.parse(obj.responseText);
+        var data = Main_SafeJsonParse(obj.responseText, null);
+        if (!data || !data.access_token) return;
         GDriveConfig.accessToken = data.access_token;
 
         GDriveSetHeader();
@@ -135,9 +138,9 @@ function GDriveGetFileInfo() {
 }
 
 function GDriveSaveFileInfo(obj) {
-    var data = JSON.parse(obj.responseText);
+    var data = Main_SafeJsonParse(obj.responseText, null);
 
-    if (!data.files || !data.files.length) {
+    if (!data || !data.files || !data.files.length) {
         return;
     }
 
@@ -208,7 +211,8 @@ function GDriveGetBackupFileSuccess(obj) {
 }
 
 function GDriveSyncBackupFile(backup) {
-    var date = JSON.parse(backup[GDriveConfigItemName] || '{}').lastBackupDate || new Date().getTime(),
+    var configObj = Main_SafeJsonParse(backup[GDriveConfigItemName], {}) || {},
+        date = configObj.lastBackupDate || new Date().getTime(),
         syncEnabled = Settings_value.sync_enabled.defaultValue,
         doUser = syncEnabled && Settings_value.sync_users.defaultValue,
         doHistory = syncEnabled && Settings_value.sync_history.defaultValue,
@@ -238,7 +242,7 @@ function GDriveSyncBackupFile(backup) {
 }
 
 function GDriveCheckMainUser(backup) {
-    var backupUsersArray = JSON.parse(backup[AddUser_UserArrayItemName] || '[]');
+    var backupUsersArray = Main_SafeJsonParse(backup[AddUser_UserArrayItemName], []) || [];
 
     if (backupUsersArray.length && AddUser_UsernameArray.length && backupUsersArray[0].id !== AddUser_UsernameArray[0].id) {
         var position = AddUser_UserFindPos(backupUsersArray[0].id);

@@ -12,6 +12,11 @@ module.exports = function loadUIFoundation() {
         .join('\n');
     // Recommended (ScreensObj.js) is off unless a test turns it on; Navigation reads it lazily
     sandbox.ScreensObj_RecommendedEnabled = () => false;
+    const mainSource = fs.readFileSync('app/specific/Main.js', 'utf8');
+    const safeParseStart = mainSource.indexOf('function Main_SafeJsonParse(');
+    if (safeParseStart !== -1) {
+        vm.runInContext(mainSource.slice(safeParseStart, mainSource.indexOf('\n}', safeParseStart) + 2), sandbox);
+    }
     if (process.argv.includes('--built')) {
         // Run the actual emitted production definitions, retaining their closure dependencies.
         // Extraction avoids publishing fixture-only exports on the native bridge API.

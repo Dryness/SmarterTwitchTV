@@ -36,10 +36,11 @@ function Play_updateStreamInfoMulti(pos) {
 }
 
 function Play_updateStreamInfoMultiValues(response, pos, ID) {
-    var obj = JSON.parse(response);
+    var obj = Main_SafeJsonParse(response, null);
 
     if (
         Play_isOn &&
+        obj &&
         obj.data &&
         obj.data.length &&
         Play_updateStreamInfoMultiId[pos] === ID &&
@@ -311,9 +312,9 @@ function Play_MultiStart(pos) {
 
 function Play_MultiResult(response, pos) {
     if (Play_MultiEnable && Play_isOn && response) {
-        var responseObj = JSON.parse(response);
+        var responseObj = Main_SafeJsonParse(response, null);
 
-        if (responseObj.checkResult > 0 && responseObj.checkResult === Play_MultiArray[pos].resultId) {
+        if (responseObj && responseObj.checkResult > 0 && responseObj.checkResult === Play_MultiArray[pos].resultId) {
             if (responseObj.status === 200) {
                 Play_MultiStartQualitySuccess(pos, responseObj.url, responseObj.responseText);
                 return;
@@ -586,9 +587,9 @@ function Play_MultiUpdateStreamLogoValues(responseText, i, ID) {
         return;
     }
 
-    var response = JSON.parse(responseText);
+    var response = Main_SafeJsonParse(responseText, null);
 
-    if (response.data && response.data.length) {
+    if (response && response.data && response.data.length) {
         //TODO update this with a API that provides logo and is partner
         var objData = response.data[0];
         var extraText = Play_Multi_MainBig ? '_big' : '';
@@ -838,9 +839,9 @@ function Play_MultiSetUpdateDialogLogoValues(responseText, i) {
         return;
     }
 
-    var response = JSON.parse(responseText);
+    var response = Main_SafeJsonParse(responseText, null);
 
-    if (response.data && response.data.length) {
+    if (response && response.data && response.data.length) {
         //TODO update this with a API that provides logo and is partner
         var objData = response.data[0];
         var extraText = Play_Multi_MainBig ? '_big' : '';

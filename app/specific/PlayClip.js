@@ -157,13 +157,14 @@ function PlayClip_updateVodInfo() {
     if (!Main_values.ChannelVod_vodId) return;
 
     var theUrl = Main_helix_api + 'videos?id=' + Main_values.ChannelVod_vodId;
-    BaseXmlHttpGet(theUrl, PlayClip_updateVodInfoSuccess, noop_fun, null, null, true);
+    BaseXmlHttpGet(theUrl, PlayClip_updateVodInfoSuccess, noop_fun, Main_values.ChannelVod_vodId, null, true);
 }
 
-function PlayClip_updateVodInfoSuccess(response) {
-    response = JSON.parse(response);
+function PlayClip_updateVodInfoSuccess(response, vodId) {
+    if (!PlayClip_isOn || (vodId && vodId !== Main_values.ChannelVod_vodId)) return;
+    response = Main_SafeJsonParse(response, null);
 
-    if (response.data && response.data.length) {
+    if (response && response.data && response.data.length) {
         response = response.data[0];
 
         ChannelVod_title = Main_ReplaceLargeFont(response.title);
@@ -192,9 +193,9 @@ function PlayClip_loadVodOffsetStartVod() {
 function PlayClip_loadVodOffsetStartVodResult(responseObj, key, id) {
     if (PlayClip_isOn && PlayClip_loadVodOffsetStartVodId === id) {
         if (responseObj.status === 200) {
-            var obj = JSON.parse(responseObj.responseText);
+            var obj = Main_SafeJsonParse(responseObj.responseText, null);
 
-            if (obj.data && obj.data.clip && (obj.data.clip.videoOffsetSeconds || obj.data.clip.videoOffsetSeconds === 0)) {
+            if (obj && obj.data && obj.data.clip && (obj.data.clip.videoOffsetSeconds || obj.data.clip.videoOffsetSeconds === 0)) {
                 ChannelVod_vodOffset = obj.data.clip.videoOffsetSeconds ? obj.data.clip.videoOffsetSeconds : 1;
                 PlayClip_OpenVodEnd();
                 return;
@@ -224,9 +225,9 @@ function PlayClip_loadVodOffsett() {
 function PlayClip_loadVodOffsettResult(responseObj, key, id) {
     if (PlayClip_isOn && PlayClip_loadVodOffsettId === id) {
         if (responseObj.status === 200) {
-            var obj = JSON.parse(responseObj.responseText);
+            var obj = Main_SafeJsonParse(responseObj.responseText, null);
 
-            if (obj.data && obj.data.clip) {
+            if (obj && obj.data && obj.data.clip) {
                 var clip = obj.data.clip;
 
                 if (ChannelVod_vodOffset === -1) {
@@ -314,7 +315,7 @@ function PlayClip_loadDataError() {
 
 function PlayClip_QualityGenerate(mresponse) {
     var Array = [],
-        response = JSON.parse(mresponse),
+        response = Main_SafeJsonParse(mresponse, null),
         token;
 
     if (response && response.hasOwnProperty('data') && response.data.hasOwnProperty('clip') && response.data.clip) {
@@ -1011,9 +1012,9 @@ var PlayClip_SetOpenLiveData;
 function PlayClip_SetOpenLive(response, key, ID) {
     if (ID !== PlayClip_CheckIsLiveId) return;
 
-    var obj = JSON.parse(response);
+    var obj = Main_SafeJsonParse(response, null);
 
-    if (obj.data && obj.data.length) {
+    if (obj && obj.data && obj.data.length) {
         var tempData = ScreensObj_LiveCellArray(obj.data[0]),
             playing =
                 (tempData[3] !== STR_IS_LIVE ? STR_PLAYING + tempData[3] + ', ' : '') +
@@ -1072,9 +1073,9 @@ function Play_ClipCheckIfIsLive(channelName) {
 
 function Play_ClipCheckIfIsLiveEnd(response) {
     if ((PlayClip_isOn || PlayVod_isOn) && response) {
-        var responseObj = JSON.parse(response);
+        var responseObj = Main_SafeJsonParse(response, null);
 
-        if (responseObj.checkResult > 0 && responseObj.checkResult === Play_PreviewCheckId) {
+        if (responseObj && responseObj.checkResult > 0 && responseObj.checkResult === Play_PreviewCheckId) {
             var error = PlayClip_SetOpenLiveData[6] + STR_SPACE_HTML;
 
             Play_CheckIfIsLiveResultCheck(response, responseObj, error, false, PlayClip_ClipCheckIfIsLiveOpen, PlayClip_SetOpenLiveError);

@@ -29,6 +29,7 @@ var TESTS = [
     'grid-window',
     'hold-options',
     'home-ui',
+    'js-guards',
     'navigation',
     'phonechat',
     'phonechat-collector',

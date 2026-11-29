@@ -102,7 +102,11 @@ function AddUser_getCodeSuccess(resultObj) {
     if (!AddUser_IsInUserScreen()) return;
 
     if (resultObj.status === 200) {
-        var data = JSON.parse(resultObj.responseText);
+        var data = Main_SafeJsonParse(resultObj.responseText, null);
+        if (!data || !data.device_code) {
+            AddUser_getCodeError();
+            return;
+        }
 
         AddUser_DeviceCode = data.device_code;
         AddUser_ShowCode(data.user_code, data.verification_uri);
@@ -224,11 +228,15 @@ function AddUser_getDeviceCodeSuccess(resultObj) {
 
     var data;
     if (resultObj.status === 200) {
-        data = JSON.parse(resultObj.responseText);
+        data = Main_SafeJsonParse(resultObj.responseText, null);
+        if (!data || !data.access_token) {
+            AddUser_getCodeError();
+            return;
+        }
         AddUser_getDeviceCodeToken = data.access_token;
         AddUser_getUserToken();
     } else if (resultObj.status === 400) {
-        data = JSON.parse(resultObj.responseText);
+        data = Main_SafeJsonParse(resultObj.responseText, {});
         if (Main_A_includes_B(data.message, 'authorization_pending') || Main_A_includes_B(data.message, 'slow_down')) {
             AddUser_getCodeCheck(AddUser_DeviceCodeTimeout);
         } else {
@@ -397,9 +405,9 @@ function AddUser_UpdateUser(position) {
 }
 
 function AddUser_UpdateUsersSuccess(response, position) {
-    var user = JSON.parse(response);
+    var user = Main_SafeJsonParse(response, null);
 
-    if (user.data.length) {
+    if (user && user.data && user.data.length) {
         user = user.data[0];
 
         if (Main_A_equals_B(AddUser_UsernameArray[position].name, user.login)) {
@@ -414,7 +422,8 @@ function AddUser_UpdateUsersSuccess(response, position) {
 }
 
 function AddUser_SaveNewUser(responseText) {
-    var data = JSON.parse(responseText).data;
+    var parsed = Main_SafeJsonParse(responseText, null);
+    var data = parsed && parsed.data;
     if (data && data.length) {
         AddUser_Username = data[0];
         var userObj = {
