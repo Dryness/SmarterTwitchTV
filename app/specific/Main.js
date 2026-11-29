@@ -2076,6 +2076,7 @@ function Main_openVod() {
 function Main_PlayVodHandleKeyDown() {
     Main_clearAllPlayerEvents();
     Main_addEventListener('keydown', PlayVod_handleKeyDown);
+    Main_addEventListener('keyup', PlayVod_handleKeyUp);
 }
 
 function Main_PlayClipHandleKeyDown() {
@@ -2101,6 +2102,8 @@ function Main_clearAllPlayerEvents() {
 
     Main_removeEventListener('keydown', Play_EndUpclearCalback);
 
+    PlayVod_ScrubHoldStop(false);
+    Main_removeEventListener('keyup', PlayVod_handleKeyUp);
     Main_removeEventListener('keyup', Play_handleKeyUp);
 }
 

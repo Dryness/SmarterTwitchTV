@@ -7,7 +7,7 @@ const fs = require('fs');
 const vm = require('vm');
 const UglifyJS = require('uglify-js');
 
-const NAMES = /^PlayVod_(handleKeyDown|FastBackForward|jumpStart|jumpSteps|SizeClear|jump)$/;
+const NAMES = /^PlayVod_(handleKeyDown|handleKeyUp|handleSeekKey|FastBackForward|jumpStart|jumpSteps|SizeClear|jump|RequestFrame|CancelFrame|ScrubHoldBlur|ScrubHoldStart|ScrubHoldTick|ScrubHoldStop)$/;
 const SHOWPANEL_NAMES = /^PlayVod_showPanel$/;
 const UIFOCUS_NAMES = /^UIFocus_(Push|Pop|Dispatch|Listener)$/;
 const PREVIEW_NAMES = /^PlayVod_(jumpTime|ClearProgressJumptime|ProgressBarrUpdateNoAnimation|previews_(success_end|can_preload|apply_pending_sheet|preload_sheet|next_preload_index|sheet_index|tmp_images_load|tmp_images_next|clear|clear_img|move|set_background|carousel_load_img|carousel_hide|carousel_show))$/;
@@ -93,6 +93,22 @@ const s = {
     PlayVod_jumpStepsIncreaseLock: false,
     PlayVod_last_multiplier: '',
     PlayVod_SizeClearID: undefined,
+    PlayVod_PressedKeyCode: 0,
+    PlayVod_HoldKeyCode: 0,
+    PlayVod_HoldDir: 0,
+    PlayVod_HoldActive: false,
+    PlayVod_HoldRafId: 0,
+    PlayVod_HoldStartMs: 0,
+    PlayVod_HoldLastMs: 0,
+    PlayVod_HoldLastEventMs: 0,
+    PlayVod_HoldLastStepRate: -1,
+    PlayVod_HoldWatchdogMs: 500,
+    PlayVod_LastJumpText: '',
+    PlayVod_JumpBaseTime: -1,
+    PlayVod_SeekTransition: 'transform 90ms cubic-bezier(0.22, 1, 0.36, 1)',
+    Play_seek_previews_holder: element(),
+    Main_addEventListener: () => {},
+    Main_removeEventListener: () => {},
     Play_DefaultjumpTimers: Settings_jumpTimers,
     Play_DurationSeconds: 3600,
     Play_BufferSize: 60,
@@ -113,6 +129,7 @@ const s = {
     STR_LOCKED: ' locked',
     STR_UP_LOCKED: ' up locked',
     STR_SECONDS: 's',
+    Play_timeS: sec => String(Math.floor(sec)),
     Date: function () {
         return {getTime: () => now};
     },
@@ -157,7 +174,8 @@ function check(value, message) {
     checks++;
 }
 function key(code) {
-    s.PlayVod_handleKeyDown({keyCode: code, preventDefault: () => {}});
+    s.PlayVod_handleKeyDown({keyCode: code, repeat: false, preventDefault: () => {}});
+    s.PlayVod_handleKeyUp({keyCode: code});
 }
 function advance(ms) {
     now += ms;
@@ -182,6 +200,9 @@ function reset(panelY) {
     s.PlayVod_OldTime = 0;
     s.PlayVod_jumpCount = 1;
     s.PlayVod_IsJumping = false;
+    s.PlayVod_PressedKeyCode = 0;
+    s.PlayVod_HoldKeyCode = 0;
+    s.PlayVod_HoldActive = false;
 }
 
 /* Left/Right from the Pause row (#52): the panel is open with Pause focused */
@@ -235,7 +256,7 @@ reset(0);
 key(s.KEY_LEFT);
 advance(400);
 key(s.KEY_LEFT);
-check(s.PlayVod_jumpCount === 2 && s.PlayVod_addToJump === -40, 'held key repeats grow the step');
+check(s.PlayVod_jumpCount === 2 && s.PlayVod_addToJump === -40, 'rapid taps within 400ms grow the step');
 
 /* A pause of a second ends the burst: the step starts over */
 advance(1100);
@@ -294,9 +315,9 @@ vm.createContext(intContext);
 vm.runInContext(definitions.concat(integrationDefs).join('\n'), intContext);
 
 const wrappedDown = intContext.UIFocus_Listener('keydown', intContext.PlayVod_handleKeyDown);
-const wrappedUp = intContext.UIFocus_Listener('keyup', () => {});
-function sendIntKey(type, code) {
-    const ev = {keyCode: code, preventDefault: () => {}, stopImmediatePropagation: () => {}};
+const wrappedUp = intContext.UIFocus_Listener('keyup', intContext.PlayVod_handleKeyUp);
+function sendIntKey(type, code, repeat) {
+    const ev = {keyCode: code, repeat: Boolean(repeat), preventDefault: () => {}, stopImmediatePropagation: () => {}};
     if (type === 'keydown') wrappedDown(ev);
     else wrappedUp(ev);
 }
@@ -311,6 +332,9 @@ function resetInt() {
     intContext.PlayVod_OldTime = 0;
     intContext.PlayVod_jumpCount = 1;
     intContext.PlayVod_IsJumping = false;
+    intContext.PlayVod_PressedKeyCode = 0;
+    intContext.PlayVod_HoldKeyCode = 0;
+    intContext.PlayVod_HoldActive = false;
 }
 
 resetInt();
@@ -327,14 +351,18 @@ check(intContext.UIFocus_Stack.length === 0, 'clean-screen rapid Right taps keep
 check(intContext.PlayVod_addToJump === 100 && intContext.PlayVod_jumpCount === 3, 'clean-screen rapid Right taps ramp 10 -> 40 -> 100');
 
 resetInt();
-sendIntKey('keydown', intContext.KEY_RIGHT);
-advance(600);
-sendIntKey('keydown', intContext.KEY_RIGHT);
-advance(600);
-sendIntKey('keydown', intContext.KEY_RIGHT);
+sendIntKey('keydown', intContext.KEY_RIGHT, false);
+check(!intContext.PlayVod_HoldActive && intContext.PlayVod_addToJump === 10, 'clean-screen first Right keydown steps +10s');
+advance(100);
+sendIntKey('keydown', intContext.KEY_RIGHT, false);
+check(intContext.PlayVod_HoldActive, 'clean-screen held Right with repeat=false activates continuous rAF hold');
+advance(100);
+sendIntKey('keydown', intContext.KEY_RIGHT, false);
+check(intContext.PlayVod_HoldActive, 'clean-screen continued held Right keeps continuous rAF hold active');
 sendIntKey('keyup', intContext.KEY_RIGHT);
+check(!intContext.PlayVod_HoldActive && intContext.PlayVod_IsJumping, 'clean-screen keyup ends hold cleanly while keeping seek pending');
 check(intPlayerUiCalls.length === 0, 'clean-screen held Right repeats do not open PlayerUI');
-check(intContext.PlayVod_addToJump === 100 && intContext.PlayVod_jumpCount === 3, 'clean-screen held Right repeats are not suppressed and ramp 10 -> 40 -> 100');
+check(intContext.UIFocus_Stack.length === 0, 'clean-screen held Right repeats are not suppressed and keep UIFocus_Stack empty');
 
 sendIntKey('keydown', intContext.KEY_DOWN);
 sendIntKey('keyup', intContext.KEY_DOWN);
@@ -401,6 +429,8 @@ const previewCtx = Object.assign({}, s, {
     PlayVod_previews_tmp_imagesId: undefined,
     PlayVod_previews_tmp_images_pos: 0,
     PlayVod_previews_preload_anchor: 0,
+    PlayVod_previews_last_offset: -1,
+    PlayVod_previews_last_time_str: '',
     PlayVod_previews_images_pos: -1,
     PlayVod_previews_tmp_images: [],
     PlayVod_previews_tmp_images_loaded: [],
@@ -440,6 +470,9 @@ const previewCtx = Object.assign({}, s, {
         return key;
     },
     Main_clearTimeout: id => previewTimers.delete(id),
+    Date: function () {
+        return {getTime: () => previewNow};
+    },
     Main_textContentWithEle: () => {},
     Main_clearInterval: () => {},
     STR_JUMP_TIME: 'Jump',
@@ -502,7 +535,7 @@ previewCtx.PlayVod_PanelY = 0;
 fakePlayerTimeMs = 605000;
 previewCtx.PlayVod_jumpStart(1, 3600);
 check(getTimeCalls === 1, 'subsequent scrub presses reuse anchored base time without JNI call');
-check(previewCtx.PlayVod_TimeToJump === 620, 'scrub target stays anchored at 620s despite background playback');
+check(previewCtx.PlayVod_TimeToJump === 640, 'scrub target stays anchored at 600s base (600+10+30=640) despite background playback');
 previewCtx.PlayVod_jump();
 check(previewCtx.Play_ProgresBarrElm.style.transition === '', 'executing seek restores default progress bar transition');
 check(previewCtx.PlayVod_JumpBaseTime === -1 && previewCtx.PlayVod_ProgressBaroffset === 0, 'executing seek resets anchor and hide offset');
@@ -577,5 +610,117 @@ previewCtx.PlayVod_previews_success_end();
 check(preloadLog.length === 1 && preloadLog[0].url === 'https://cdn.example/vod123-1.jpg', 'resume preload starts at Main_vodOffset sheet 1');
 advancePreview(300);
 check(preloadLog.length === 2 && preloadLog[1].url === 'https://cdn.example/vod123-0.jpg', 'resume preload fans outward to sheet 0');
+
+/* 3. Option 2: continuous rAF hold-scrubbing + frame-cached Carousel skips */
+previewCtx.PlayVod_IsJumping = false;
+previewCtx.PlayVod_addToJump = 0;
+previewCtx.PlayVod_TimeToJump = 0;
+previewCtx.PlayVod_JumpBaseTime = -1;
+previewCtx.PlayVod_jumpCount = 1;
+previewCtx.PlayVod_OldTime = 0;
+previewCtx.PlayVod_PreviewType = 2;
+previewCtx.PlayVod_previews_tmp_images_loaded = [true, true];
+previewCtx.PlayVod_previews_obj.count = 100;
+fakePlayerTimeMs = 600000;
+getTimeCalls = 0;
+previewTimers.clear();
+let hidePanelCount = 0;
+let stepHtml = '';
+previewCtx.PlayVod_setHidePanel = () => {
+    hidePanelCount++;
+};
+previewCtx.Main_innerHTMLWithEle = (el, html) => {
+    if (el === previewCtx.Play_BottonIcons_Progress_Steps) stepHtml = html;
+};
+
+/* Initial non-repeat press stays an Option 1 discrete +10s step with 90ms glide */
+previewCtx.PlayVod_handleKeyDown({keyCode: previewCtx.KEY_RIGHT, repeat: false, preventDefault: () => {}});
+check(!previewCtx.PlayVod_HoldActive, 'initial press does not trigger continuous hold');
+check(previewCtx.PlayVod_TimeToJump === 610, 'initial press steps +10s');
+check(previewCtx.Play_ProgresBarrElm.style.transition === previewCtx.PlayVod_SeekTransition, 'initial press glides with 90ms transition');
+
+/* OS key-repeat switches to continuous rAF scrub with transition=none */
+previewCtx.PlayVod_handleKeyDown({keyCode: previewCtx.KEY_RIGHT, repeat: true, preventDefault: () => {}});
+check(previewCtx.PlayVod_HoldActive, 'repeat keydown activates continuous rAF scrub');
+const jumpAfterInitialRepeat = previewCtx.PlayVod_TimeToJump;
+previewCtx.PlayVod_handleKeyDown({keyCode: previewCtx.KEY_RIGHT, repeat: true, preventDefault: () => {}});
+check(previewCtx.PlayVod_TimeToJump === jumpAfterInitialRepeat, 'repeat ticks do not add discrete +10s/+30s chunks while rAF owns scrub');
+
+/* Advancing frames accelerates scrub rate and skips redundant Carousel backgroundPosition writes within same frame */
+for (let f = 0; f < 30; f++) {
+    if (f % 3 === 0) previewCtx.PlayVod_handleKeyDown({keyCode: previewCtx.KEY_RIGHT, repeat: true, preventDefault: () => {}});
+    advancePreview(16);
+}
+const afterHalfSec = previewCtx.PlayVod_TimeToJump;
+check(afterHalfSec > 615 && previewCtx.Play_ProgresBarrElm.style.transition === 'none', 'rAF scrub advances continuously with transition=none');
+check(stepHtml.indexOf('/s') !== -1, 'step badge displays live scrub rate in /s');
+
+/* Same-storyboard-frame updates skip carousel DOM work */
+const prevBg = tiles[3].style.backgroundPosition;
+let bgWrites = 0;
+const origTileStyle = tiles[3].style;
+tiles[3].style = new Proxy(origTileStyle, {
+    set(target, prop, val) {
+        if (prop === 'backgroundPosition') bgWrites++;
+        target[prop] = val;
+        return true;
+    }
+});
+previewCtx.PlayVod_previews_last_offset = -1;
+previewCtx.PlayVod_previews_move(0.5, '1800');
+check(bgWrites === 1, 'first move to offset 50 writes carousel backgroundPosition once');
+previewCtx.PlayVod_previews_move(0.501, '1803');
+check(bgWrites === 1, 'subsequent frame in same storyboard slice skips carousel DOM writes');
+tiles[3].style = origTileStyle;
+tiles[3].style.backgroundPosition = prevBg;
+
+/* Keyup stops continuous scrub cleanly, resets step to 10s, re-arms hide timer, and resumes tap glide */
+hidePanelCount = 0;
+previewCtx.PlayVod_handleKeyUp({keyCode: previewCtx.KEY_RIGHT});
+check(!previewCtx.PlayVod_HoldActive && previewCtx.PlayVod_IsJumping, 'keyup ends hold loop while preserving pending target for tap/Enter');
+check(hidePanelCount === 1, 'keyup re-arms panel auto-hide timer');
+previewCtx.PlayVod_handleKeyDown({keyCode: previewCtx.KEY_RIGHT, repeat: false, preventDefault: () => {}});
+previewCtx.PlayVod_handleKeyUp({keyCode: previewCtx.KEY_RIGHT});
+check(
+    previewCtx.PlayVod_TimeToJump > afterHalfSec + 9 &&
+        previewCtx.Play_ProgresBarrElm.style.transition === previewCtx.PlayVod_SeekTransition,
+    'subsequent tap after release steps +10s with 90ms glide'
+);
+
+/* Android TV WebView repeat=false hold detection: repeated keydowns without keyup enter rAF scrub */
+const beforeRepeatFalseHold = previewCtx.PlayVod_TimeToJump;
+previewCtx.PlayVod_handleKeyDown({keyCode: previewCtx.KEY_RIGHT, repeat: false, preventDefault: () => {}});
+check(!previewCtx.PlayVod_HoldActive, 'first repeat=false keydown stays discrete');
+previewCtx.PlayVod_handleKeyDown({keyCode: previewCtx.KEY_RIGHT, repeat: false, preventDefault: () => {}});
+check(previewCtx.PlayVod_HoldActive, 'second repeat=false keydown without keyup activates continuous rAF scrub');
+for (let f = 0; f < 30; f++) {
+    if (f % 3 === 0) previewCtx.PlayVod_handleKeyDown({keyCode: previewCtx.KEY_RIGHT, repeat: false, preventDefault: () => {}});
+    advancePreview(16);
+}
+check(previewCtx.PlayVod_TimeToJump > beforeRepeatFalseHold + 20, 'repeat=false rAF scrub accelerates continuously');
+/* Switching to opposite key with repeat=false stops prior hold cleanly and steps once */
+const beforeSwitchDir = previewCtx.PlayVod_TimeToJump;
+previewCtx.PlayVod_handleKeyDown({keyCode: previewCtx.KEY_LEFT, repeat: false, preventDefault: () => {}});
+check(!previewCtx.PlayVod_HoldActive && previewCtx.PlayVod_TimeToJump === beforeSwitchDir - 10, 'opposite key with repeat=false stops prior hold and steps once');
+previewCtx.PlayVod_ScrubHoldBlur();
+previewCtx.PlayVod_handleKeyDown({keyCode: previewCtx.KEY_LEFT, repeat: false, preventDefault: () => {}});
+check(!previewCtx.PlayVod_HoldActive, 'blur clears pressed key tracking so next press stays a discrete tap');
+previewCtx.PlayVod_handleKeyUp({keyCode: previewCtx.KEY_LEFT});
+
+/* Watchdog auto-stops if repeat events stop arriving (e.g. swallowed keyup) */
+previewCtx.PlayVod_handleKeyDown({keyCode: previewCtx.KEY_LEFT, repeat: true, preventDefault: () => {}});
+check(previewCtx.PlayVod_HoldActive, 'left repeat activates reverse hold');
+advancePreview(600);
+check(!previewCtx.PlayVod_HoldActive, 'watchdog auto-stops hold if 500ms passes without repeat or keyup');
+
+/* Boundary clamping at 0 and duration - 1 */
+previewCtx.PlayVod_TimeToJump = 2;
+previewCtx.PlayVod_handleKeyDown({keyCode: previewCtx.KEY_LEFT, repeat: true, preventDefault: () => {}});
+for (let f = 0; f < 20; f++) {
+    previewCtx.PlayVod_handleKeyDown({keyCode: previewCtx.KEY_LEFT, repeat: true, preventDefault: () => {}});
+    advancePreview(50);
+}
+check(previewCtx.PlayVod_TimeToJump === 0, 'reverse hold clamps cleanly at 0');
+previewCtx.PlayVod_handleKeyUp({keyCode: previewCtx.KEY_LEFT});
 
 console.log(checks + ' VOD seek checks passed');
