@@ -47,9 +47,9 @@ final class RequestDispatcher implements AutoCloseable {
         return closed;
     }
 
-    // Check at JS evaluation too: loadUrl's renderer execution can follow a navigation.
+    // Check at JS evaluation too: evaluateJavascript's renderer execution can follow a navigation.
     static String callbackScript(long page, String result, String callback, String arguments) {
-        return "javascript:(function(){if(!Android.IsRequestPageCurrent(" + page + "))return;var result=" + result +
+        return "(function(){if(!Android.IsRequestPageCurrent(" + page + "))return;var result=" + result +
             ";if(result!==null&&Android.IsRequestPageCurrent(" + page + ")&&typeof smartTwitchTV!=='undefined'){smartTwitchTV." +
             callback + "(result," + arguments + ");}})()";
     }

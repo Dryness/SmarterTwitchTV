@@ -82,6 +82,7 @@ import androidx.media3.common.util.Util;
 import androidx.media3.exoplayer.DefaultLivePlaybackSpeedControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.SeekParameters;
 import androidx.media3.exoplayer.analytics.AnalyticsListener;
 import androidx.media3.exoplayer.hls.HlsManifest;
 import androidx.media3.exoplayer.source.MediaSource;
@@ -618,10 +619,59 @@ public class PlayerActivity extends Activity {
             GetCurrentPosition();
         }
 
+        resetPreviewFade(PlayerObj[4].playerView);
+        resetPreviewFade(PlayerObj[PlayerObjPosition].playerView);
         PlayerObj[4].playerView.setPlayer(null);
         Clear_PreviewPlayer();
 
         ApplyAudioAll();
+    }
+
+    private void preparePreviewFade(int position) {
+        PlayerView view = PlayerObj[position].playerView;
+        if (view == null) return;
+        resetPreviewFade(view);
+        if (!IsUsingSurfaceView && (position == 4 || PlayerObj[position].isScreenPreview)) {
+            view.setAlpha(0f);
+        }
+    }
+
+    private void fadePreviewReveal(PlayerView view) {
+        if (view == null) return;
+        if (!IsUsingSurfaceView) {
+            view.animate().cancel();
+            view.setAlpha(0f);
+            view.animate().alpha(1f).setDuration(180).setInterpolator(new LinearInterpolator()).start();
+            return;
+        }
+        View shutter = view.findViewById(androidx.media3.ui.R.id.exo_shutter);
+        if (shutter != null) {
+            shutter.animate().cancel();
+            shutter.setAlpha(1f);
+            shutter.setVisibility(View.VISIBLE);
+            shutter
+                .animate()
+                .alpha(0f)
+                .setDuration(180)
+                .setInterpolator(new LinearInterpolator())
+                .withEndAction(() -> {
+                    shutter.setVisibility(View.INVISIBLE);
+                    shutter.setAlpha(1f);
+                })
+                .start();
+        }
+    }
+
+    private void resetPreviewFade(PlayerView view) {
+        if (view == null) return;
+        view.animate().cancel();
+        view.setAlpha(1f);
+        View shutter = view.findViewById(androidx.media3.ui.R.id.exo_shutter);
+        if (shutter != null) {
+            shutter.animate().cancel();
+            shutter.setAlpha(1f);
+            if (view.getPlayer() == null) shutter.setVisibility(View.VISIBLE);
+        }
     }
 
     private void SetupPlayer(int PlayerObjPosition) {
@@ -676,13 +726,15 @@ public class PlayerActivity extends Activity {
                 )
                 .build();
 
+            PlayerObj[PlayerObjPosition].playerView.setPlayer(PlayerObj[PlayerObjPosition].player);
+
             PlayerObj[PlayerObjPosition].Listener = new PlayerEventListener(PlayerObjPosition);
             PlayerObj[PlayerObjPosition].player.addListener(PlayerObj[PlayerObjPosition].Listener);
 
             PlayerObj[PlayerObjPosition].player.addAnalyticsListener(new AnalyticsEventListener(PlayerObj[PlayerObjPosition].player));
-
-            PlayerObj[PlayerObjPosition].playerView.setPlayer(PlayerObj[PlayerObjPosition].player);
         }
+
+        preparePreviewFade(PlayerObjPosition);
 
         //A reset during an ad hold (excused player errors) stays paused on the first frame, the
         //hold check resumes it once the break is over. Any other stream starts normally
@@ -835,6 +887,7 @@ public class PlayerActivity extends Activity {
         }
 
         PlayerObj[position].CheckHandler.removeCallbacksAndMessages(null);
+        resetPreviewFade(PlayerObj[position].playerView);
         PlayerObj[position].playerView.setVisibility(View.GONE);
         //A stopped player is no longer held, drops its ads in progress label
         AdHoldSet(position, false);
@@ -1489,7 +1542,7 @@ public class PlayerActivity extends Activity {
         Log.i(TAG, "HandleDeeplinkIntent IntentObj " + IntentObj);
 
         if (IntentObj != null) {
-            mWebView.loadUrl("javascript:smartTwitchTV.Main_onNewIntent(Android.GetIntentObj())");
+            evaluateJs(mWebView, "smartTwitchTV.Main_onNewIntent(Android.GetIntentObj())");
         }
     }
 
@@ -1509,10 +1562,10 @@ public class PlayerActivity extends Activity {
         IntentObj = intent.getStringExtra(Constants.CHANNEL_OBJ);
 
         if (IntentObj != null) {
-            mWebView.loadUrl("javascript:smartTwitchTV.Main_onNewIntent(Android.GetIntentObj())");
+            evaluateJs(mWebView, "smartTwitchTV.Main_onNewIntent(Android.GetIntentObj())");
         } else {
             RefreshChannel(intent.getIntExtra(Constants.CHANNEL_TYPE, 0), false, this);
-            mWebView.loadUrl("javascript:smartTwitchTV.Main_CheckResume()");
+            evaluateJs(mWebView, "smartTwitchTV.Main_CheckResume()");
         }
     }
 
@@ -1565,7 +1618,7 @@ public class PlayerActivity extends Activity {
             StartPing();
 
             if (!skipResumeJS) {
-                mWebView.loadUrl("javascript:smartTwitchTV.Main_CheckResume()");
+                evaluateJs(mWebView, "smartTwitchTV.Main_CheckResume()");
             }
         }
     }
@@ -1657,7 +1710,7 @@ public class PlayerActivity extends Activity {
 
         //Prevent java timeout and related on background
         if (mWebView != null && AlreadyStarted) {
-            mWebView.loadUrl("javascript:smartTwitchTV.Main_CheckStop()");
+            evaluateJs(mWebView, "smartTwitchTV.Main_CheckStop()");
         }
 
         //Clear activity notification check and start background service if enable
@@ -1940,12 +1993,22 @@ public class PlayerActivity extends Activity {
         return super.dispatchKeyEvent(event);
     }
 
+    private void evaluateJs(WebView view, String script) {
+        if (view == null || script == null) return;
+        String js = script.startsWith("javascript:") ? script.substring("javascript:".length()) : script;
+        view.evaluateJavascript(js, null);
+    }
+
     public void LoadUrlWebView(String LoadUrlString) {
         if (requests.isClosed()) return;
         requests.post(this::runOnUiThread, () -> {
             if (!requests.isClosed() && mWebView != null) {
-                if (!LoadUrlString.startsWith("javascript:")) requests.navigate();
-                mWebView.loadUrl(LoadUrlString);
+                if (LoadUrlString.startsWith("javascript:")) {
+                    evaluateJs(mWebView, LoadUrlString);
+                } else {
+                    requests.navigate();
+                    mWebView.loadUrl(LoadUrlString);
+                }
             }
         });
     }
@@ -2748,20 +2811,20 @@ public class PlayerActivity extends Activity {
                 mWebViewKeyIsShowing = true;
                 mWebViewKey.setVisibility(View.VISIBLE);
                 mWebViewKey.requestFocus();
-                mWebViewKey.loadUrl("javascript:Extrapage.initbodyClickSet()");
+                evaluateJs(mWebViewKey, "Extrapage.initbodyClickSet()");
             });
         }
 
         @JavascriptInterface
         public void SetKeysOpacity(int Opacity) {
             if (deviceIsTV) return;
-            runOnUiThread(() -> mWebViewKey.loadUrl("javascript:Extrapage.Set_dpad_opacity(" + Opacity + ")"));
+            runOnUiThread(() -> evaluateJs(mWebViewKey, "Extrapage.Set_dpad_opacity(" + Opacity + ")"));
         }
 
         @JavascriptInterface
         public void SetKeysPosition(int Position) {
             if (deviceIsTV) return;
-            runOnUiThread(() -> mWebViewKey.loadUrl("javascript:Extrapage.Set_dpad_position(" + Position + ")"));
+            runOnUiThread(() -> evaluateJs(mWebViewKey, "Extrapage.Set_dpad_position(" + Position + ")"));
         }
 
         @JavascriptInterface
@@ -2974,7 +3037,7 @@ public class PlayerActivity extends Activity {
         public void getDuration(String callback) {
             runOnUiThread(() -> {
                 if (PlayerObj[0].player != null) {
-                    mWebView.loadUrl("javascript:smartTwitchTV." + callback + "(" + PlayerObj[0].player.getDuration() + ")");
+                    evaluateJs(mWebView, "smartTwitchTV." + callback + "(" + PlayerObj[0].player.getDuration() + ")");
                 }
             });
         }
@@ -2983,8 +3046,9 @@ public class PlayerActivity extends Activity {
         public void updateScreenDuration(String callback, long key, String obj_id) {
             runOnUiThread(() -> {
                 if (PlayerObj[0].player != null) {
-                    mWebView.loadUrl(
-                        "javascript:smartTwitchTV." + callback + "('" + obj_id + "'," + key + "," + PlayerObj[0].player.getDuration() + ")"
+                    evaluateJs(
+                        mWebView,
+                        "smartTwitchTV." + callback + "('" + obj_id + "'," + key + "," + PlayerObj[0].player.getDuration() + ")"
                     );
                 }
             });
@@ -2997,9 +3061,12 @@ public class PlayerActivity extends Activity {
                     long duration = PlayerObj[0].player.getDuration();
                     long jumpPosition = position > 0 ? position : 0;
 
-                    if (jumpPosition >= duration) jumpPosition = duration - 1000;
+                    if (duration > 0 && jumpPosition >= duration) jumpPosition = Math.max(0L, duration - 1000);
 
                     PlayerCurrentPosition = jumpPosition;
+                    PlayerObj[0].player.setSeekParameters(
+                        PlayerObj[0].Type == 2 ? SeekParameters.CLOSEST_SYNC : SeekParameters.DEFAULT
+                    );
                     //Make sure we are playing and not paused, this way the listeners will properly work
                     PlayerObj[0].player.setPlayWhenReady(true);
                     PlayerObj[0].player.seekTo(jumpPosition);
@@ -3144,14 +3211,14 @@ public class PlayerActivity extends Activity {
             hideLoading(5);
             PlayerObj[position].isScreenPreview = false;
             PlayerObj[position].Type = Type;
+            resetPreviewFade(PlayerObj[position].playerView);
             PlayerObj[0].playerView.setLayoutParams(PlayerViewDefaultSize);
+            VideoWebHolder.bringChildToFront(mWebView);
 
-            if (PlayerObj[0].player != null) mWebView.loadUrl(
-                "javascript:smartTwitchTV.Play_UpdateDuration(" + PlayerObj[0].player.getDuration() + ")"
+            if (PlayerObj[0].player != null) evaluateJs(
+                mWebView,
+                "smartTwitchTV.Play_UpdateDuration(" + PlayerObj[0].player.getDuration() + ")"
             );
-
-            //Add a delay to make sure the PlayerView already change size before bring webview to front also webview may need a small delay to hide the screen UI and show the player
-            MainThreadHandler.postDelayed(() -> VideoWebHolder.bringChildToFront(mWebView), 100);
         }
 
         @JavascriptInterface
@@ -3246,7 +3313,7 @@ public class PlayerActivity extends Activity {
             requests.postPage(page, PlayerActivity.this::runOnUiThread, () -> {
                 String result = bridgeResult(slot, value);
                 if (result == null || mWebView == null) return;
-                mWebView.loadUrl(RequestDispatcher.callbackScript(page, result, callback, checkResult + "," +
+                evaluateJs(mWebView, RequestDispatcher.callbackScript(page, result, callback, checkResult + "," +
                     jsString(check_1) + "," + jsString(check_2) + "," + jsString(check_3) + "," + jsString(check_4) + "," +
                     jsString(check_5) + "," + jsString(success) + "," + jsString(error)));
             });
@@ -3286,7 +3353,7 @@ public class PlayerActivity extends Activity {
             requests.postPage(page, PlayerActivity.this::runOnUiThread, () -> {
                 String result = bridgeResult(slot, value);
                 if (result == null || mWebView == null) return;
-                mWebView.loadUrl(RequestDispatcher.callbackScript(page, result, callback, key + "," +
+                evaluateJs(mWebView, RequestDispatcher.callbackScript(page, result, callback, key + "," +
                     jsString(success) + "," + jsString(error) + "," + checkResult));
             });
         }
@@ -3386,8 +3453,8 @@ public class PlayerActivity extends Activity {
                     userAgent
                 );
 
-                VideoWebHolder.bringChildToFront(VideoHolder);
                 PlayerObj[0].playerView.setLayoutParams(PlayerViewSidePanel);
+                VideoWebHolder.bringChildToFront(mWebView);
 
                 Set_PlayerObj(true, 1, 0, 0, 0);
 
@@ -3420,8 +3487,8 @@ public class PlayerActivity extends Activity {
 
                 PlayerViewScreensLayout = Tools.BasePreviewLayout(bottom, right, left, web_height, ScreenSize, bigger);
 
-                VideoWebHolder.bringChildToFront(VideoHolder);
                 PlayerObj[0].playerView.setLayoutParams(PlayerViewScreensLayout);
+                VideoWebHolder.bringChildToFront(mWebView);
 
                 Set_PlayerObj(true, Type, ResumePosition, 0, 0);
 
@@ -3433,9 +3500,8 @@ public class PlayerActivity extends Activity {
         public void SidePanelPlayerRestore() {
             runOnUiThread(() -> {
                 PlayerObj[0].isScreenPreview = true;
+                PlayerObj[0].playerView.setLayoutParams(PlayerViewSidePanel);
                 VideoWebHolder.bringChildToFront(VideoHolder);
-                //Add a delay to make sure the VideoWebHolder already bringChildToFront before change size also WebView may need a small delay to hide the player UI and show the screen
-                MainThreadHandler.postDelayed(() -> PlayerObj[0].playerView.setLayoutParams(PlayerViewSidePanel), 100);
             });
         }
 
@@ -3444,11 +3510,9 @@ public class PlayerActivity extends Activity {
             runOnUiThread(() -> {
                 if (PlayerObj[0].player != null) {
                     PlayerObj[0].isScreenPreview = true;
-                    VideoWebHolder.bringChildToFront(VideoHolder);
-
                     PlayerViewScreensLayout = Tools.BasePreviewLayout(bottom, right, left, web_height, ScreenSize, bigger);
-                    //Add a delay to make sure the VideoWebHolder already bringChildToFront before change size also webview may need a small delay to hide the player UI and show the screen
-                    MainThreadHandler.postDelayed(() -> PlayerObj[0].playerView.setLayoutParams(PlayerViewScreensLayout), 100);
+                    PlayerObj[0].playerView.setLayoutParams(PlayerViewScreensLayout);
+                    VideoWebHolder.bringChildToFront(VideoHolder);
                 }
             });
         }
@@ -3637,7 +3701,7 @@ public class PlayerActivity extends Activity {
                     }
 
                     KeepScreenOn(state);
-                    mWebView.loadUrl("javascript:smartTwitchTV.Play_PlayPauseChange(" + state + "," + PlayerObj[0].Type + ")");
+                    evaluateJs(mWebView, "smartTwitchTV.Play_PlayPauseChange(" + state + "," + PlayerObj[0].Type + ")");
                 }
             });
         }
@@ -3700,7 +3764,7 @@ public class PlayerActivity extends Activity {
             runOnUiThread(() -> {
                 if (PlayerObj[0].player != null) VideoQualityResult = Tools.GetVideoQuality(PlayerObj[0].player.getVideoFormat());
 
-                mWebView.loadUrl("javascript:smartTwitchTV.Play_ShowVideoQuality(" + Type + ",Android.getVideoQualityString())");
+                evaluateJs(mWebView, "smartTwitchTV.Play_ShowVideoQuality(" + Type + ",Android.getVideoQualityString())");
             });
         }
 
@@ -3745,7 +3809,7 @@ public class PlayerActivity extends Activity {
                 //Erase after read
                 netActivity = 0L;
 
-                mWebView.loadUrl("javascript:smartTwitchTV.Play_ShowVideoStatus(" + showLatency + "," + Type + ",Android.getVideoStatusString())");
+                evaluateJs(mWebView, "smartTwitchTV.Play_ShowVideoStatus(" + showLatency + "," + Type + ",Android.getVideoStatusString())");
             });
         }
 
@@ -3762,7 +3826,7 @@ public class PlayerActivity extends Activity {
                         PlayerObj[chat_number].player.getCurrentPosition()
                     );
 
-                    mWebView.loadUrl("javascript:smartTwitchTV.ChatLive_SetLatency(" + chat_number + "," + LiveOffset + ")");
+                    evaluateJs(mWebView, "smartTwitchTV.ChatLive_SetLatency(" + chat_number + "," + LiveOffset + ")");
                 }
             });
         }
@@ -3903,7 +3967,7 @@ public class PlayerActivity extends Activity {
             requests.post(PlayerActivity.this::runOnUiThread, () -> {
                 if (requests.isClosed()) return;
                 hideLoading(5);
-                mWebView.loadUrl("javascript:if(smartTwitchTV.Main_ApkUpdateFinished){smartTwitchTV.Main_ApkUpdateFinished();}");
+                evaluateJs(mWebView, "if(smartTwitchTV.Main_ApkUpdateFinished){smartTwitchTV.Main_ApkUpdateFinished();}");
                 if (error != null) Toast.makeText(mWebViewContext, error, Toast.LENGTH_LONG).show();
             });
         }
@@ -4023,6 +4087,17 @@ public class PlayerActivity extends Activity {
         @Override
         public void onIsPlayingChanged(boolean isPlaying) {
             PlayerObj[position].IsPlaying = isPlaying;
+        }
+
+        @Override
+        public void onRenderedFirstFrame() {
+            if (PlayerObj[position].player == null) return;
+            if (position == 4 || PlayerObj[position].isScreenPreview) {
+                if (position == 0 && PlayerObj[position].isScreenPreview) {
+                    VideoWebHolder.bringChildToFront(VideoHolder);
+                }
+                fadePreviewReveal(PlayerObj[position].playerView);
+            }
         }
 
         @Override

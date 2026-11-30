@@ -53,7 +53,18 @@ try {
     bridge.Android.IsRequestPageCurrent = page => page === 3;
     assert.strictEqual(bridge.OSInterface_IsRequestPageCurrent(3), true);
     assert.strictEqual(bridge.OSInterface_IsRequestPageCurrent(2), false);
-    console.log(callbackScenarios + ' native-generated callback scenarios and 3 bridge compatibility checks passed');
+
+    // Native player perf & bridge invariants
+    const playerSrc = fs.readFileSync('apk/app/src/main/java/com/fgl27/twitch/PlayerActivity.java', 'utf8');
+    const dispatcherSrc = fs.readFileSync('apk/app/src/main/java/com/fgl27/twitch/RequestDispatcher.java', 'utf8');
+    assert.ok(!/return\s+"javascript:/.test(dispatcherSrc), 'RequestDispatcher.callbackScript emits raw JS for evaluateJavascript');
+    assert.ok(/view\.evaluateJavascript\(js,\s*null\)/.test(playerSrc), 'PlayerActivity executes JS via evaluateJavascript');
+    assert.ok(!/\.loadUrl\(\s*"javascript:/.test(playerSrc) && !/\.loadUrl\(\s*RequestDispatcher\.callbackScript/.test(playerSrc), 'PlayerActivity has no loadUrl(javascript:) calls');
+    assert.ok(!/postDelayed\([^)]*(?:bringChildToFront|PlayerViewSidePanel|PlayerViewScreensLayout)[^)]*100\)/.test(playerSrc), 'PlayerActivity has no 100ms postDelayed view swaps');
+    assert.ok(/SeekParameters\.CLOSEST_SYNC/.test(playerSrc), 'PlayerActivity uses SeekParameters.CLOSEST_SYNC for VOD scrubs');
+    assert.ok(/public\s+void\s+onRenderedFirstFrame\(\)/.test(playerSrc) && /fadePreviewReveal/.test(playerSrc), 'PlayerActivity fades preview reveal on onRenderedFirstFrame');
+
+    console.log(callbackScenarios + ' native-generated callback scenarios, 3 bridge compatibility checks, and 6 native player perf checks passed');
 } finally {
     fs.rmSync(output, {recursive: true, force: true});
 }
