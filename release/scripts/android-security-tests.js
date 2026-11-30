@@ -1,6 +1,7 @@
 /* Android security & lifecycle checks: extracts and compiles the pure-Java URL validation and
- * stream-cap helpers from Tools.java with javac --release 8 and checks source invariants in
- * PlayerActivity.java and NotificationService.java. */
+ * stream-cap helpers from Tools.java and compiles DebugLogServer.java against minimal Android
+ * stubs with javac --release 8, plus checks source invariants in PlayerActivity.java,
+ * NotificationService.java, and DebugLogServer.java. */
 const assert = require('assert');
 const child = require('child_process');
 const fs = require('fs');
@@ -10,6 +11,7 @@ const path = require('path');
 const toolsSrc = fs.readFileSync('apk/app/src/main/java/com/fgl27/twitch/Tools.java', 'utf8');
 const playerSrc = fs.readFileSync('apk/app/src/main/java/com/fgl27/twitch/PlayerActivity.java', 'utf8');
 const notifySrc = fs.readFileSync('apk/app/src/main/java/com/fgl27/twitch/notification/NotificationService.java', 'utf8');
+const debugLogSrc = fs.readFileSync('apk/app/src/main/java/com/fgl27/twitch/DebugLogServer.java', 'utf8');
 
 function extractSlice(src, startMarker, endMarker) {
     const start = src.indexOf(startMarker);
@@ -90,7 +92,196 @@ try {
     if (res.status !== 0) throw new Error('java failed: ' + res.stderr);
     process.stdout.write(res.stdout);
 
-    // Source invariants for PlayerActivity & NotificationService
+    // Compile and run DebugLogServer against minimal Android SDK stubs
+    const writeStub = (relPath, content) => {
+        const full = path.join(tempDir, relPath);
+        fs.mkdirSync(path.dirname(full), {recursive: true});
+        fs.writeFileSync(full, content);
+        return full;
+    };
+    const stubFiles = [
+        writeStub(
+            'android/content/Context.java',
+            [
+                'package android.content;',
+                'import java.io.File;',
+                'public abstract class Context {',
+                '    public static final String NSD_SERVICE = "servicediscovery";',
+                '    public Context getApplicationContext() { return this; }',
+                '    public File getExternalFilesDir(String type) { return null; }',
+                '    public File getFilesDir() { return null; }',
+                '    public Object getSystemService(String name) { return null; }',
+                '}'
+            ].join('\n')
+        ),
+        writeStub(
+            'android/net/nsd/NsdServiceInfo.java',
+            [
+                'package android.net.nsd;',
+                'public class NsdServiceInfo {',
+                '    private String name = "";',
+                '    public void setServiceType(String type) {}',
+                '    public void setServiceName(String name) { this.name = name; }',
+                '    public String getServiceName() { return name; }',
+                '    public void setPort(int port) {}',
+                '}'
+            ].join('\n')
+        ),
+        writeStub(
+            'android/net/nsd/NsdManager.java',
+            [
+                'package android.net.nsd;',
+                'public class NsdManager {',
+                '    public static final int PROTOCOL_DNS_SD = 1;',
+                '    public interface RegistrationListener {',
+                '        void onServiceRegistered(NsdServiceInfo serviceInfo);',
+                '        void onRegistrationFailed(NsdServiceInfo serviceInfo, int errorCode);',
+                '        void onServiceUnregistered(NsdServiceInfo serviceInfo);',
+                '        void onUnregistrationFailed(NsdServiceInfo serviceInfo, int errorCode);',
+                '    }',
+                '    public void registerService(NsdServiceInfo info, int proto, RegistrationListener listener) {}',
+                '    public void unregisterService(RegistrationListener listener) {}',
+                '}'
+            ].join('\n')
+        ),
+        writeStub(
+            'android/os/Build.java',
+            [
+                'package android.os;',
+                'public class Build {',
+                '    public static final String MANUFACTURER = "TestMaker";',
+                '    public static final String MODEL = "TestTV";',
+                '    public static class VERSION { public static final String RELEASE = "14"; }',
+                '}'
+            ].join('\n')
+        ),
+        writeStub(
+            'android/util/Log.java',
+            [
+                'package android.util;',
+                'public final class Log {',
+                '    public static int i(String tag, String msg) { return 0; }',
+                '    public static int e(String tag, String msg) { return 0; }',
+                '    public static int e(String tag, String msg, Throwable tr) { return 0; }',
+                '}'
+            ].join('\n')
+        ),
+        writeStub(
+            'com/fgl27/twitch/DebugLogServerHarness.java',
+            [
+                'package com.fgl27.twitch;',
+                'import java.io.*;',
+                'import java.net.*;',
+                'import java.nio.charset.StandardCharsets;',
+                'import java.nio.file.*;',
+                'public final class DebugLogServerHarness {',
+                '    static int checks = 0;',
+                '    static void check(boolean cond, String msg) {',
+                '        if (!cond) throw new AssertionError(msg);',
+                '        checks++;',
+                '    }',
+                '    static String request(int port, String method, String path, String host, String headers) throws Exception {',
+                '        try (Socket socket = new Socket("127.0.0.1", port)) {',
+                '            socket.setSoTimeout(3000);',
+                '            socket.getOutputStream().write((method + " " + path + " HTTP/1.1\\r\\nHost: " + host + "\\r\\n" + headers + "\\r\\n").getBytes(StandardCharsets.US_ASCII));',
+                '            ByteArrayOutputStream output = new ByteArrayOutputStream();',
+                '            byte[] buf = new byte[8192];',
+                '            int read;',
+                '            while ((read = socket.getInputStream().read(buf)) != -1) output.write(buf, 0, read);',
+                '            return new String(output.toByteArray(), StandardCharsets.UTF_8);',
+                '        }',
+                '    }',
+                '    public static void main(String[] args) throws Exception {',
+                '        Path logDir = Files.createTempDirectory("sptv-debuglog-test-");',
+                '        try {',
+                '            Files.write(logDir.resolve("debug.log"), "SECRET_LOG_LINE_123\\n".getBytes(StandardCharsets.UTF_8));',
+                '            int port = DebugLogServer.startForTest(logDir.toFile());',
+                '            check(DebugLogServer.isRunning(), "DebugLogServer reports running");',
+                '            String token = DebugLogServer.getAuthToken();',
+                '            check(token.matches("[a-f0-9]{32}"), "32-char hex per-session pairing token generated");',
+                '            String host = "127.0.0.1:" + port;',
+                '',
+                '            // Info page must not leak token or logs and must include hardening headers',
+                '            String info = request(port, "GET", "/", host, "");',
+                '            check(info.startsWith("HTTP/1.1 200 OK"), "Info page returns 200");',
+                '            check(!info.contains(token), "Info page does not leak pairing token");',
+                '            check(!info.contains("SECRET_LOG_LINE_123"), "Info page does not expose logs");',
+                '            check(info.contains("Cache-Control: no-store"), "Info page sets Cache-Control: no-store");',
+                '            check(info.contains("X-Content-Type-Options: nosniff"), "Info page sets nosniff");',
+                '            check(info.contains("Content-Security-Policy: frame-ancestors \'none\'"), "Info page sets frame-ancestors none");',
+                '',
+                '            // Unauthenticated / wrong-token / wrong-origin / wrong-method checks',
+                '            String noAuth = request(port, "GET", "/log", host, "");',
+                '            check(noAuth.startsWith("HTTP/1.1 401 Unauthorized"), "Unauthenticated /log returns 401");',
+                '            check(!noAuth.contains("SECRET_LOG_LINE_123"), "401 response does not leak logs");',
+                '            check(request(port, "GET", "/log", host, "Authorization: Bearer wrong\\r\\n").startsWith("HTTP/1.1 401"), "Wrong Bearer token rejected");',
+                '            check(request(port, "GET", "/log?token=wrong", host, "").startsWith("HTTP/1.1 401"), "Wrong query token rejected");',
+                '            check(request(port, "GET", "/log", host, "Authorization: Bearer " + token + "\\r\\nOrigin: https://evil.example\\r\\n").startsWith("HTTP/1.1 403"), "Foreign Origin rejected");',
+                '            check(request(port, "POST", "/log", host, "Authorization: Bearer " + token + "\\r\\n").startsWith("HTTP/1.1 405"), "POST rejected with 405");',
+                '            check(request(port, "GET", "/missing", host, "").startsWith("HTTP/1.1 404"), "Unknown path returns 404");',
+                '',
+                '            // Valid token delivery paths',
+                '            String viaBearer = request(port, "GET", "/log", host, "Authorization: Bearer " + token + "\\r\\n");',
+                '            check(viaBearer.startsWith("HTTP/1.1 200 OK") && viaBearer.contains("SECRET_LOG_LINE_123"), "Bearer auth serves logs");',
+                '            String viaHeader = request(port, "GET", "/log", host, "X-SPTV-Debug-Token: " + token + "\\r\\n");',
+                '            check(viaHeader.startsWith("HTTP/1.1 200 OK") && viaHeader.contains("SECRET_LOG_LINE_123"), "X-SPTV-Debug-Token serves logs");',
+                '            String viaQuery = request(port, "GET", "/log?token=" + token, host, "");',
+                '            check(viaQuery.startsWith("HTTP/1.1 200 OK") && viaQuery.contains("SECRET_LOG_LINE_123"), "Query token serves logs");',
+                '',
+                '            // Stalled client must not block other clients (worker pool offload)',
+                '            try (Socket stalled = new Socket("127.0.0.1", port)) {',
+                '                stalled.getOutputStream().write("GET /log HTTP/1.1\\r\\n".getBytes(StandardCharsets.US_ASCII));',
+                '                stalled.getOutputStream().flush();',
+                '                long t0 = System.currentTimeMillis();',
+                '                String concurrent = request(port, "GET", "/log", host, "Authorization: Bearer " + token + "\\r\\n");',
+                '                long elapsed = System.currentTimeMillis() - t0;',
+                '                check(concurrent.startsWith("HTTP/1.1 200 OK") && concurrent.contains("SECRET_LOG_LINE_123"), "Concurrent request succeeds while another client stalls");',
+                '                check(elapsed < 1500, "Concurrent request was not blocked by stalled client (elapsed=" + elapsed + "ms)");',
+                '            }',
+                '',
+                '            // Oversized header line must not kill listener',
+                '            try (Socket bad = new Socket("127.0.0.1", port)) {',
+                '                byte[] huge = new byte[5000];',
+                "                java.util.Arrays.fill(huge, (byte) 'A');",
+                '                bad.getOutputStream().write(("GET / HTTP/1.1\\r\\nX-Big: ").getBytes(StandardCharsets.US_ASCII));',
+                '                bad.getOutputStream().write(huge);',
+                '                bad.getOutputStream().write("\\r\\n\\r\\n".getBytes(StandardCharsets.US_ASCII));',
+                '                bad.setSoTimeout(2000);',
+                '                try { bad.getInputStream().read(); } catch (IOException ignored) {}',
+                '            }',
+                '            check(request(port, "GET", "/", host, "").startsWith("HTTP/1.1 200 OK"), "Oversized header request does not kill listener");',
+                '',
+                '            // Restart rotates pairing token and invalidates prior token',
+                '            int port2 = DebugLogServer.startForTest(logDir.toFile());',
+                '            String token2 = DebugLogServer.getAuthToken();',
+                '            check(!token2.equals(token) && token2.matches("[a-f0-9]{32}"), "Restart rotates pairing token");',
+                '            check(request(port2, "GET", "/log", "127.0.0.1:" + port2, "Authorization: Bearer " + token + "\\r\\n").startsWith("HTTP/1.1 401"), "Old token rejected after restart");',
+                '            check(request(port2, "GET", "/log", "127.0.0.1:" + port2, "Authorization: Bearer " + token2 + "\\r\\n").startsWith("HTTP/1.1 200 OK"), "New token accepted after restart");',
+                '            DebugLogServer.stopForTest();',
+                '            check(!DebugLogServer.isRunning(), "stopForTest clears running state");',
+                '            System.out.println(checks + " DebugLogServer security & concurrency checks passed");',
+                '        } finally {',
+                '            DebugLogServer.stopForTest();',
+                '            Files.deleteIfExists(logDir.resolve("debug.log"));',
+                '            Files.deleteIfExists(logDir);',
+                '        }',
+                '    }',
+                '}'
+            ].join('\n')
+        )
+    ];
+
+    res = child.spawnSync(
+        'javac',
+        ['--release', '8', '-d', tempDir, 'apk/app/src/main/java/com/fgl27/twitch/DebugLogServer.java', ...stubFiles],
+        {encoding: 'utf8'}
+    );
+    if (res.status !== 0) throw new Error('DebugLogServer javac failed: ' + res.stderr);
+    res = child.spawnSync('java', ['-cp', tempDir, 'com.fgl27.twitch.DebugLogServerHarness'], {encoding: 'utf8'});
+    if (res.status !== 0) throw new Error('DebugLogServerHarness failed: ' + res.stderr);
+    process.stdout.write(res.stdout);
+
+    // Source invariants for PlayerActivity, NotificationService, and DebugLogServer
     let srcChecks = 0;
     const check = (cond, msg) => {
         assert.ok(cond, msg);
@@ -103,11 +294,15 @@ try {
         /setAllowFileAccessFromFileURLs\(false\)/.test(playerSrc) && /setAllowUniversalAccessFromFileURLs\(false\)/.test(playerSrc),
         'WebView disables file-from-file and universal file access'
     );
+    check(/GetDebugLogToken\(\)/.test(playerSrc) && /DebugLogServer\.isRunning\(\)/.test(playerSrc), 'PlayerActivity exposes DebugLogServer token and checks transition');
     check(/if\s*\(\s*intent\s*==\s*null\s*\)/.test(notifySrc), 'NotificationService guards null START_STICKY intent');
     check(
         !/private\s+void\s+startService\(\)\s*\{\s*super\.onCreate\(\)/.test(notifySrc),
         'NotificationService startService does not call super.onCreate()'
     );
+    check(/volatile\s+ServerSocket\s+serverSocket/.test(debugLogSrc), 'DebugLogServer serverSocket is volatile');
+    check(/ThreadPoolExecutor/.test(debugLogSrc) && /ArrayBlockingQueue/.test(debugLogSrc), 'DebugLogServer offloads client sockets onto a bounded executor');
+    check(/MessageDigest\.isEqual/.test(debugLogSrc) && /SecureRandom/.test(debugLogSrc), 'DebugLogServer uses SecureRandom token and constant-time comparison');
     console.log(srcChecks + ' Java source invariant checks passed');
 } finally {
     fs.rmSync(tempDir, {recursive: true, force: true});

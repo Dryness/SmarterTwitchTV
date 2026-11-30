@@ -2793,7 +2793,19 @@ public class PlayerActivity extends Activity {
         @JavascriptInterface
         public void SetDebugLog(boolean enable) {
             appPreferences.put(Constants.PREF_DEBUG_LOGS, enable);
+            boolean wasRunning = DebugLogServer.isRunning();
             DebugLogServer.setEnabled(mWebViewContext, enable);
+            if (enable && !wasRunning && DebugLogServer.isRunning()) {
+                String token = DebugLogServer.getAuthToken();
+                if (!token.isEmpty()) {
+                    runOnUiThread(() -> Toast.makeText(mWebViewContext, "Debug log token: " + token, Toast.LENGTH_LONG).show());
+                }
+            }
+        }
+
+        @JavascriptInterface
+        public String GetDebugLogToken() {
+            return DebugLogServer.getAuthToken();
         }
 
         @JavascriptInterface
