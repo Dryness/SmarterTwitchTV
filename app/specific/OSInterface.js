@@ -976,6 +976,13 @@ function OSInterface_SetDebugLog(enable) {
     if (Main_IsOn_OSInterface) Android.SetDebugLog(enable);
 }
 
+//public String GetDebugLogToken()
+//Android specific: true
+//Returns the per-session pairing token required to read debug logs over the local network
+function OSInterface_GetDebugLogToken() {
+    return Main_IsOn_OSInterface && Android.GetDebugLogToken ? Android.GetDebugLogToken() : '';
+}
+
 //public void showToast(String toast)
 //toast player toast
 //Android specific: true

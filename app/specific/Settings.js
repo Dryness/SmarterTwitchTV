@@ -443,6 +443,10 @@ var Settings_value = {
         values: ['no', 'yes'],
         defaultValue: 2
     },
+    debug_logs_token: {
+        values: [''],
+        defaultValue: 1
+    },
     hide_live_seek_bar: {
         values: ['no', 'yes'],
         defaultValue: 1
@@ -1126,6 +1130,11 @@ function Settings_SetSettings() {
         div += Settings_Content('player_bitrate', [STR_ENTER_TO_OPEN], STR_PLAYER_BITRATE, STR_PLAYER_BITRATE_SHORT_SUMMARY);
 
         div += Settings_Content('debug_logs', array_no_yes, STR_DEBUG_LOG, STR_DEBUG_LOG_SUMMARY);
+
+        if (Main_IsOn_OSInterface) {
+            var debugToken = OSInterface_GetDebugLogToken();
+            div += Settings_Content('debug_logs_token', [debugToken ? debugToken : STR_DISABLED], STR_DEBUG_LOG_TOKEN, STR_DEBUG_LOG_TOKEN_SUMMARY);
+        }
     }
 
     Main_innerHTML('settings_main', div);
@@ -1581,8 +1590,10 @@ function Settings_SetDefault(position) {
     else if (position === 'seek_preview') PlayVod_SetPreviewType();
     else if (position === 'check_source') OSInterface_SetCheckSource(Settings_Obj_default('check_source') === 1);
     else if (position === 'ad_filter') OSInterface_SetAdFilter(Settings_Obj_default('ad_filter') === 1);
-    else if (position === 'debug_logs') OSInterface_SetDebugLog(Settings_Obj_default('debug_logs') === 1);
-    else if (position === 'thumb_quality') Main_SetThumb();
+    else if (position === 'debug_logs') {
+        OSInterface_SetDebugLog(Settings_Obj_default('debug_logs') === 1);
+        Settings_RefreshDebugLogToken();
+    } else if (position === 'thumb_quality') Main_SetThumb();
     else if (position === 'preview_others_volume_new') OSInterface_SetPreviewOthersAudio(Settings_Obj_default('preview_others_volume_new'));
     else if (position === 'preview_volume_new') OSInterface_SetPreviewAudio(Settings_Obj_default('preview_volume_new'));
     else if (position === 'screen_preview_volume') Play_AudioReset(0, true);
@@ -2030,6 +2041,16 @@ function Settings_SetResBitRateMin() {
 
 function Settings_SetSpeed_adjust() {
     OSInterface_setSpeedAdjustment(Settings_Obj_default('speed_adjust'));
+}
+
+function Settings_RefreshDebugLogToken() {
+    if (!Main_IsOn_OSInterface) return;
+    var token = OSInterface_GetDebugLogToken();
+    var label = token ? token : STR_DISABLED;
+    Settings_value.debug_logs_token.values[0] = label;
+    if (Main_getElementById('debug_logs_token')) {
+        Main_textContent('debug_logs_token', label);
+    }
 }
 
 function Settings_ExtraCodecs(showWarning) {

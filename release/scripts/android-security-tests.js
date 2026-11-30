@@ -271,17 +271,17 @@ try {
         )
     ];
 
-    res = child.spawnSync(
-        'javac',
-        ['--release', '8', '-d', tempDir, 'apk/app/src/main/java/com/fgl27/twitch/DebugLogServer.java', ...stubFiles],
-        {encoding: 'utf8'}
-    );
+    res = child.spawnSync('javac', ['--release', '8', '-d', tempDir, 'apk/app/src/main/java/com/fgl27/twitch/DebugLogServer.java', ...stubFiles], {
+        encoding: 'utf8'
+    });
     if (res.status !== 0) throw new Error('DebugLogServer javac failed: ' + res.stderr);
     res = child.spawnSync('java', ['-cp', tempDir, 'com.fgl27.twitch.DebugLogServerHarness'], {encoding: 'utf8'});
     if (res.status !== 0) throw new Error('DebugLogServerHarness failed: ' + res.stderr);
     process.stdout.write(res.stdout);
 
-    // Source invariants for PlayerActivity, NotificationService, and DebugLogServer
+    // Source invariants for PlayerActivity, NotificationService, DebugLogServer, and web bridge/settings
+    const osInterfaceSrc = fs.readFileSync('app/specific/OSInterface.js', 'utf8');
+    const settingsSrc = fs.readFileSync('app/specific/Settings.js', 'utf8');
     let srcChecks = 0;
     const check = (cond, msg) => {
         assert.ok(cond, msg);
@@ -291,18 +291,38 @@ try {
     check(!/WebViewClientOnReceivedSslError/.test(playerSrc), 'PlayerActivity no longer suppresses SSL lint warnings');
     check(/mWebViewKey\.loadUrl\(Constants\.KeyPageUrlBackup\)/.test(playerSrc), 'mWebViewKey CheckURL loads backup into mWebViewKey');
     check(
-        /setAllowFileAccessFromFileURLs\(false\)/.test(playerSrc) && /setAllowUniversalAccessFromFileURLs\(false\)/.test(playerSrc),
-        'WebView disables file-from-file and universal file access'
+        /setAllowFileAccessFromFileURLs\(allowLocalAssets\)/.test(playerSrc) &&
+            /setAllowUniversalAccessFromFileURLs\(allowLocalAssets\)/.test(playerSrc) &&
+            /setAllowFileAccessFromFileURLs\(allowKeyLocalAssets\)/.test(playerSrc) &&
+            /setAllowUniversalAccessFromFileURLs\(allowKeyLocalAssets\)/.test(playerSrc),
+        'WebView scopes file-from-file and universal file access to local asset-testing mode'
     );
-    check(/GetDebugLogToken\(\)/.test(playerSrc) && /DebugLogServer\.isRunning\(\)/.test(playerSrc), 'PlayerActivity exposes DebugLogServer token and checks transition');
+    check(
+        /loadUrlInternal blocked disallowed URL/.test(playerSrc) && /CleanAndLoadUrl blocked disallowed URL/.test(playerSrc),
+        'PlayerActivity logs rejected WebView URLs via Tools.recordException'
+    );
+    check(/GetDebugLogToken\(\)/.test(playerSrc), 'PlayerActivity exposes DebugLogServer token');
     check(/if\s*\(\s*intent\s*==\s*null\s*\)/.test(notifySrc), 'NotificationService guards null START_STICKY intent');
     check(
         !/private\s+void\s+startService\(\)\s*\{\s*super\.onCreate\(\)/.test(notifySrc),
         'NotificationService startService does not call super.onCreate()'
     );
     check(/volatile\s+ServerSocket\s+serverSocket/.test(debugLogSrc), 'DebugLogServer serverSocket is volatile');
-    check(/ThreadPoolExecutor/.test(debugLogSrc) && /ArrayBlockingQueue/.test(debugLogSrc), 'DebugLogServer offloads client sockets onto a bounded executor');
-    check(/MessageDigest\.isEqual/.test(debugLogSrc) && /SecureRandom/.test(debugLogSrc), 'DebugLogServer uses SecureRandom token and constant-time comparison');
+    check(
+        /ThreadPoolExecutor/.test(debugLogSrc) && /ArrayBlockingQueue/.test(debugLogSrc),
+        'DebugLogServer offloads client sockets onto a bounded executor'
+    );
+    check(
+        /MessageDigest\.isEqual/.test(debugLogSrc) && /SecureRandom/.test(debugLogSrc),
+        'DebugLogServer uses SecureRandom token and constant-time comparison'
+    );
+    check(!/Log\.i\([^;]*authToken/.test(debugLogSrc), 'DebugLogServer does not write authToken to logcat');
+    check(
+        /function OSInterface_GetDebugLogToken\(\)/.test(osInterfaceSrc) &&
+            /debug_logs_token/.test(settingsSrc) &&
+            /OSInterface_GetDebugLogToken\(\)/.test(settingsSrc),
+        'OSInterface and Settings display the DebugLogServer pairing token persistently'
+    );
     console.log(srcChecks + ' Java source invariant checks passed');
 } finally {
     fs.rmSync(tempDir, {recursive: true, force: true});

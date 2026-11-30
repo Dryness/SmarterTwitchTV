@@ -1966,8 +1966,8 @@ public class PlayerActivity extends Activity {
         websettings.setDomStorageEnabled(true);
         websettings.setAllowFileAccess(allowLocalAssets);
         websettings.setAllowContentAccess(false);
-        websettings.setAllowFileAccessFromFileURLs(false);
-        websettings.setAllowUniversalAccessFromFileURLs(false);
+        websettings.setAllowFileAccessFromFileURLs(allowLocalAssets);
+        websettings.setAllowUniversalAccessFromFileURLs(allowLocalAssets);
         websettings.setUseWideViewPort(true);
         websettings.setCacheMode(WebSettings.LOAD_NO_CACHE);
 
@@ -2090,8 +2090,8 @@ public class PlayerActivity extends Activity {
         websettings.setDomStorageEnabled(true);
         websettings.setAllowFileAccess(allowKeyLocalAssets);
         websettings.setAllowContentAccess(false);
-        websettings.setAllowFileAccessFromFileURLs(false);
-        websettings.setAllowUniversalAccessFromFileURLs(false);
+        websettings.setAllowFileAccessFromFileURLs(allowKeyLocalAssets);
+        websettings.setAllowUniversalAccessFromFileURLs(allowKeyLocalAssets);
         websettings.setUseWideViewPort(true);
         websettings.setCacheMode(WebSettings.LOAD_NO_CACHE);
 
@@ -2604,6 +2604,11 @@ public class PlayerActivity extends Activity {
         void loadUrlInternal(String url) {
             boolean allowLocalAssets = Constants.PageUrl.startsWith("file:///android_asset/");
             if (!Tools.isAllowedWebViewUrl(url, allowLocalAssets, true)) {
+                Tools.recordException(
+                    TAG,
+                    "loadUrlInternal blocked disallowed URL: " + url,
+                    new IllegalArgumentException("Disallowed WebView URL")
+                );
                 return;
             }
             isAppUrlPageUrl = url.contains(AppUrl);
@@ -2614,6 +2619,11 @@ public class PlayerActivity extends Activity {
         public void CleanAndLoadUrl(String url) {
             boolean allowLocalAssets = Constants.PageUrl.startsWith("file:///android_asset/");
             if (!Tools.isAllowedWebViewUrl(url, allowLocalAssets, true)) {
+                Tools.recordException(
+                    TAG,
+                    "CleanAndLoadUrl blocked disallowed URL: " + url,
+                    new IllegalArgumentException("Disallowed WebView URL")
+                );
                 return;
             }
             requests.post(PlayerActivity.this::runOnUiThread, () -> {
@@ -2793,14 +2803,7 @@ public class PlayerActivity extends Activity {
         @JavascriptInterface
         public void SetDebugLog(boolean enable) {
             appPreferences.put(Constants.PREF_DEBUG_LOGS, enable);
-            boolean wasRunning = DebugLogServer.isRunning();
             DebugLogServer.setEnabled(mWebViewContext, enable);
-            if (enable && !wasRunning && DebugLogServer.isRunning()) {
-                String token = DebugLogServer.getAuthToken();
-                if (!token.isEmpty()) {
-                    runOnUiThread(() -> Toast.makeText(mWebViewContext, "Debug log token: " + token, Toast.LENGTH_LONG).show());
-                }
-            }
         }
 
         @JavascriptInterface

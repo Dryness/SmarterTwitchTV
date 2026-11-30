@@ -150,7 +150,7 @@ public final class DebugLogServer {
 
             registerService(appContext);
 
-            Log.i(TAG, "debug log server started, http port " + PORT + " ips " + getIpAddresses() + " token " + authToken);
+            Log.i(TAG, "debug log server started, http port " + PORT + " ips " + getIpAddresses());
         } catch (Exception e) {
             Log.e(TAG, "failed to start the debug log server", e);
             stop();

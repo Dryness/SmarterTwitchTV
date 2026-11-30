@@ -24,8 +24,14 @@ var version = {
     publishVersionCode: 405, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
     ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/405/SmarterPurpleTV_3_0_405.apk',
     WebVersion: 'November 30 2026',
-    WebTag: 813, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    WebTag: 814, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'November 30 2026 (Web 814)',
+            changes: [
+                'New: Advanced Settings now shows the current Debug log pairing token (under Debug logs) and refreshes it when debug logging is toggled (#56, thanks jarvis-98)'
+            ]
+        },
         {
             title: 'November 30 2026 (Web 813)',
             changes: [

@@ -632,6 +632,8 @@
         STR_MENU_KEY_CLOSE_TOAST,
         STR_DEBUG_LOG,
         STR_DEBUG_LOG_SUMMARY,
+        STR_DEBUG_LOG_TOKEN,
+        STR_DEBUG_LOG_TOKEN_SUMMARY,
         STR_AUTO_REFRESH_BACKGROUND,
         STR_AUTO_REFRESH_BACKGROUND_SUMMARY,
         STR_LOWLATENCY_ARRAY,
@@ -2212,6 +2214,9 @@
         STR_DEBUG_LOG = 'Debug logs';
         STR_DEBUG_LOG_SUMMARY =
             'When enabled, the app saves its own logs and serves them over the local network (http port 8977), so they can be read from a computer on the same network to help diagnose issues. Only this app logs are exposed, and only inside your network.';
+        STR_DEBUG_LOG_TOKEN = 'Debug log pairing token';
+        STR_DEBUG_LOG_TOKEN_SUMMARY =
+            'Enter this per-session token at http://<TV-IP>:8977/ (or send Authorization: Bearer <token>) to download logs. Rotates when restarted.';
         STR_HIDE_LIVE_SEEK_BAR = 'Hide live seek bar';
         STR_HIDE_LIVE_SEEK_BAR_SUMMARY =
             'When enabled, live streams no longer show the seek bar (timeline) while the player menu is open, and its once a second updates stop, which can prevent frame drops on slower TVs. VODs and clips keep their bar.';
@@ -8766,8 +8771,14 @@
         publishVersionCode: 405, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
         ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/405/SmarterPurpleTV_3_0_405.apk',
         WebVersion: 'November 30 2026',
-        WebTag: 813, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebTag: 814, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'November 30 2026 (Web 814)',
+                changes: [
+                    'New: Advanced Settings now shows the current Debug log pairing token (under Debug logs) and refreshes it when debug logging is toggled (#56, thanks jarvis-98)'
+                ]
+            },
             {
                 title: 'November 30 2026 (Web 813)',
                 changes: [
@@ -25479,6 +25490,13 @@
     //Allows to enable disable the local debug log server (app logs over the local network)
     function OSInterface_SetDebugLog(enable) {
         if (Main_IsOn_OSInterface) Android.SetDebugLog(enable);
+    }
+
+    //public String GetDebugLogToken()
+    //Android specific: true
+    //Returns the per-session pairing token required to read debug logs over the local network
+    function OSInterface_GetDebugLogToken() {
+        return Main_IsOn_OSInterface && Android.GetDebugLogToken ? Android.GetDebugLogToken() : '';
     }
 
     //public void showToast(String toast)
@@ -50740,6 +50758,10 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             values: ['no', 'yes'],
             defaultValue: 2
         },
+        debug_logs_token: {
+            values: [''],
+            defaultValue: 1
+        },
         hide_live_seek_bar: {
             values: ['no', 'yes'],
             defaultValue: 1
@@ -51428,6 +51450,16 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             div += Settings_Content('player_bitrate', [STR_ENTER_TO_OPEN], STR_PLAYER_BITRATE, STR_PLAYER_BITRATE_SHORT_SUMMARY);
 
             div += Settings_Content('debug_logs', array_no_yes, STR_DEBUG_LOG, STR_DEBUG_LOG_SUMMARY);
+
+            if (Main_IsOn_OSInterface) {
+                var debugToken = OSInterface_GetDebugLogToken();
+                div += Settings_Content(
+                    'debug_logs_token',
+                    [debugToken ? debugToken : STR_DISABLED],
+                    STR_DEBUG_LOG_TOKEN,
+                    STR_DEBUG_LOG_TOKEN_SUMMARY
+                );
+            }
         }
 
         Main_innerHTML('settings_main', div);
@@ -51883,8 +51915,10 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         else if (position === 'seek_preview') PlayVod_SetPreviewType();
         else if (position === 'check_source') OSInterface_SetCheckSource(Settings_Obj_default('check_source') === 1);
         else if (position === 'ad_filter') OSInterface_SetAdFilter(Settings_Obj_default('ad_filter') === 1);
-        else if (position === 'debug_logs') OSInterface_SetDebugLog(Settings_Obj_default('debug_logs') === 1);
-        else if (position === 'thumb_quality') Main_SetThumb();
+        else if (position === 'debug_logs') {
+            OSInterface_SetDebugLog(Settings_Obj_default('debug_logs') === 1);
+            Settings_RefreshDebugLogToken();
+        } else if (position === 'thumb_quality') Main_SetThumb();
         else if (position === 'preview_others_volume_new') OSInterface_SetPreviewOthersAudio(Settings_Obj_default('preview_others_volume_new'));
         else if (position === 'preview_volume_new') OSInterface_SetPreviewAudio(Settings_Obj_default('preview_volume_new'));
         else if (position === 'screen_preview_volume') Play_AudioReset(0, true);
@@ -52333,6 +52367,16 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
     function Settings_SetSpeed_adjust() {
         OSInterface_setSpeedAdjustment(Settings_Obj_default('speed_adjust'));
+    }
+
+    function Settings_RefreshDebugLogToken() {
+        if (!Main_IsOn_OSInterface) return;
+        var token = OSInterface_GetDebugLogToken();
+        var label = token ? token : STR_DISABLED;
+        Settings_value.debug_logs_token.values[0] = label;
+        if (Main_getElementById('debug_logs_token')) {
+            Main_textContent('debug_logs_token', label);
+        }
     }
 
     function Settings_ExtraCodecs(showWarning) {
