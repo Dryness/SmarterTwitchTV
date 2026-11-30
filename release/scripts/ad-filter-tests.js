@@ -67,6 +67,15 @@ function makeSandbox() {
     s.Main_A_includes_B = function (a, b) {
         return String(a).indexOf(b) !== -1;
     };
+    s.Main_SafeJsonParse = function (text, fallback) {
+        var fb = fallback !== undefined ? fallback : null;
+        if (text === null || text === undefined || text === '' || (typeof text === 'string' && !text.trim())) return fb;
+        try {
+            return JSON.parse(text);
+        } catch (e) {
+            return fb;
+        }
+    };
     s.Main_setTimeout = function (fn) {
         s.timeouts.push(fn);
     };

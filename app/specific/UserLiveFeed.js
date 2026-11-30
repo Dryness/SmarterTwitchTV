@@ -852,8 +852,10 @@ function UserLiveFeed_CheckIfIsLiveResult(StreamData, x, y) {
         !Main_isChangeDialogVisible()
     ) {
         if (StreamData && UserLiveFeed_ObjNotNull(UserLiveFeed_FeedPosX)) {
-            var StreamDataObj = JSON.parse(StreamData),
-                StreamInfo = UserLiveFeed_GetObj(UserLiveFeed_FeedPosX),
+            var StreamDataObj = Main_SafeJsonParse(StreamData, null);
+            if (!StreamDataObj) return;
+
+            var StreamInfo = UserLiveFeed_GetObj(UserLiveFeed_FeedPosX),
                 isVod = UserLiveFeed_FeedPosX >= UserLiveFeedobj_UserVodPos,
                 error;
 

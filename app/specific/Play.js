@@ -280,9 +280,14 @@ function Play_CheckIfIsLiveResult(response) {
 
 function Play_CheckIfIsLiveResultEnd(response, isOn, callback, callbackError) {
     if (isOn && response) {
-        var responseObj = JSON.parse(response);
+        var responseObj = Main_SafeJsonParse(response, null);
 
-        if (UserLiveFeed_ObjNotNull(UserLiveFeed_FeedPosX) && responseObj.checkResult > 0 && responseObj.checkResult === Play_PreviewCheckId) {
+        if (
+            responseObj &&
+            UserLiveFeed_ObjNotNull(UserLiveFeed_FeedPosX) &&
+            responseObj.checkResult > 0 &&
+            responseObj.checkResult === Play_PreviewCheckId
+        ) {
             var StreamInfo = UserLiveFeed_GetObj(UserLiveFeed_FeedPosX),
                 isVod = UserLiveFeed_FeedPosX >= UserLiveFeedobj_UserVodPos,
                 error = StreamInfo[6] + STR_SPACE_HTML;
@@ -560,9 +565,9 @@ function Play_updateStreamInfoStart() {
 }
 
 function Play_updateStreamInfoStartValues(response, key, ID) {
-    var obj = JSON.parse(response);
+    var obj = Main_SafeJsonParse(response, null);
 
-    if (Play_isOn && obj.data && obj.data.length && Play_updateStreamInfoStartId === ID) {
+    if (Play_isOn && obj && obj.data && obj.data.length && Play_updateStreamInfoStartId === ID) {
         Play_updateStreamInfoEnd(obj.data[0]);
 
         Play_updateVodInfo(obj.data[0].user_id, obj.data[0].id);
@@ -624,9 +629,9 @@ function Play_updateVodInfo(Channel_id, BroadcastID) {
 }
 
 function Play_updateVodInfoSuccess(response, BroadcastID) {
-    response = JSON.parse(response);
+    response = Main_SafeJsonParse(response, null);
 
-    if (response.data && response.data.length) {
+    if (response && response.data && response.data.length) {
         var firstVod = response.data[0];
 
         if (firstVod.stream_id.toString() === BroadcastID.toString()) {
@@ -667,8 +672,8 @@ function Play_updateStreamLogoValues(responseText, key, id) {
         return;
     }
 
-    var response = JSON.parse(responseText);
-    if (response.data && response.data.length && Play_updateStreamLogoValuesId === id) {
+    var response = Main_SafeJsonParse(responseText, null);
+    if (response && response.data && response.data.length && Play_updateStreamLogoValuesId === id) {
         //TODO update this with a API that provides logo and is partner
         var objData = response.data[0];
 
@@ -743,9 +748,9 @@ function Play_updateStreamInfoGet(theUrl, Is_play) {
 }
 
 function Play_updateStreamInfoValues(response, Is_play, ID) {
-    var obj = JSON.parse(response);
+    var obj = Main_SafeJsonParse(response, null);
 
-    if (Play_isOn && obj.data && obj.data.length && Play_updateStreamInfoGetId === ID) {
+    if (Play_isOn && obj && obj.data && obj.data.length && Play_updateStreamInfoGetId === ID) {
         if (Is_play) {
             Play_updateStreamInfoEnd(obj.data[0]);
 
@@ -797,8 +802,11 @@ function Play_loadData(synchronous) {
         if (synchronous) {
             var StreamData = Play_getStreamData(Play_data.data[6]);
 
-            if (StreamData) Play_loadDataResultEnd(JSON.parse(StreamData));
-            else Play_loadDataErrorFinish();
+            if (StreamData) {
+                var parsedStream = Main_SafeJsonParse(StreamData, null);
+                if (parsedStream) Play_loadDataResultEnd(parsedStream);
+                else Play_loadDataErrorFinish();
+            } else Play_loadDataErrorFinish();
         } else {
             PlayHLS_GetPlayListAsync(true, Play_data.data[6], Play_loadDataId, null, Play_loadDataResult);
         }
@@ -862,9 +870,9 @@ function Play_loadDataResult(response) {
     //Play_loadDataId and is still dropped below
     if (Play_isOn && (Play_EndDialogEnter || !Play_isEndDialogVisible())) {
         if (response) {
-            var responseObj = JSON.parse(response);
+            var responseObj = Main_SafeJsonParse(response, null);
 
-            if (responseObj.checkResult > 0 && responseObj.checkResult === Play_loadDataId) {
+            if (responseObj && responseObj.checkResult > 0 && responseObj.checkResult === Play_loadDataId) {
                 Play_loadDataResultEnd(responseObj);
             }
         } else {
@@ -1039,8 +1047,9 @@ function Play_getQualities(Who_Called, skipchange) {
     var result;
 
     if (baseQualities) {
+        result = Main_SafeJsonParse(baseQualities, null);
+        if (!result || !result.length) return;
         Play_getQualitiesFail = false;
-        result = JSON.parse(baseQualities);
 
         var i = 0,
             len = result.length;
@@ -1834,7 +1843,8 @@ var Play_BufferSize = 0;
 function Play_ShowVideoStatus(showLatency, Who_Called, valueString) {
     if (!valueString) return;
 
-    var value = JSON.parse(valueString);
+    var value = Main_SafeJsonParse(valueString, null);
+    if (!value) return;
 
     if (Play_Status_Visible !== 2) {
         Play_UpdateVideoStatus(

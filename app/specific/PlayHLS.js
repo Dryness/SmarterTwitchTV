@@ -312,12 +312,12 @@ function PlayHLS_GetTokenResult(result, checkResult, check_1, check_2, check_3, 
         Channel_or_VOD_Id = check_3,
         CheckId_x = check_5;
 
-    var response = JSON.parse(result);
+    var response = Main_SafeJsonParse(result, null);
 
-    if (response.status === 200) {
-        var obj = JSON.parse(response.responseText);
+    if (response && response.status === 200) {
+        var obj = Main_SafeJsonParse(response.responseText, null);
 
-        if (obj.data && obj.data[isLive ? Play_live_token_prop : Play_vod_token_prop]) {
+        if (obj && obj.data && obj.data[isLive ? Play_live_token_prop : Play_vod_token_prop]) {
             var tokenObj = obj.data[isLive ? Play_live_token_prop : Play_vod_token_prop];
             var Token = tokenObj.value;
             var Sig = tokenObj.signature;
@@ -344,9 +344,9 @@ function PlayHLS_CheckToken(tokenString) {
         return '0';
     }
 
-    var Token = JSON.parse(tokenString);
+    var Token = Main_SafeJsonParse(tokenString, null);
 
-    if (Token.chansub && Token.chansub.restricted_bitrates) {
+    if (Token && Token.chansub && Token.chansub.restricted_bitrates) {
         var restricted_bitrates = Token.chansub.restricted_bitrates;
 
         return restricted_bitrates.length ? '1' : '0';
@@ -434,7 +434,7 @@ function PlayHLS_PlayListUrlResult(result, checkResult, check_1, check_2, check_
         Channel_or_VOD_Id = check_3,
         Checked_Token = check_4,
         CheckId_x = check_5,
-        response = JSON.parse(result);
+        response = Main_SafeJsonParse(result, {status: 0});
 
     if (response.status !== 200) {
         //The cached session is gone (stream ended, token expired), drop the channel's entries
@@ -509,8 +509,8 @@ function PlayHLS_AdFilterOn() {
  * look clean, so the whole variant list has to be checked, not only the one to be played.
  */
 function PlayHLS_AdCheckOrRetry(result, checkResult, check_1, check_3, check_5, callBackSuccess) {
-    var responseObj = JSON.parse(result);
-    var variants = PlayHLS_VariantUrls(responseObj.responseText);
+    var responseObj = Main_SafeJsonParse(result, null);
+    var variants = PlayHLS_VariantUrls(responseObj ? responseObj.responseText : null);
     var state = PlayHLS_AdRetryStates[checkResult];
 
     if (!variants.length) {
@@ -767,11 +767,11 @@ function PlayHLS_GetPlayListSyncToken(isLive, Channel_or_VOD_Id, useProxy) {
         );
 
         if (obj) {
-            var response = JSON.parse(obj);
+            var response = Main_SafeJsonParse(obj, null);
             if (response && response.status === 200) {
-                var tokenResult = JSON.parse(response.responseText);
+                var tokenResult = Main_SafeJsonParse(response.responseText, null);
 
-                if (tokenResult.data && tokenResult.data[isLive ? Play_live_token_prop : Play_vod_token_prop]) {
+                if (tokenResult && tokenResult.data && tokenResult.data[isLive ? Play_live_token_prop : Play_vod_token_prop]) {
                     tokenObj = tokenResult.data[isLive ? Play_live_token_prop : Play_vod_token_prop];
                     Token = tokenObj.value;
                     Sig = tokenObj.signature;
@@ -797,7 +797,7 @@ function PlayHLS_GetPlayListSyncUrl(isLive, Channel_or_VOD_Id, useProxy, Token, 
     );
 
     if (obj) {
-        var response = JSON.parse(obj);
+        var response = Main_SafeJsonParse(obj, null);
 
         if (response) {
             if (response.status === 200) {

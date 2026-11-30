@@ -1328,11 +1328,13 @@ function Main_CheckUpdateResult(responseText) {
     Main_Ischecking = false;
     Main_UpdateDialogLastCheck = Main_getclock();
 
-    var response = JSON.parse(responseText),
-        webupdate = response.WebTag > version.WebTag,
+    var response = Main_SafeJsonParse(responseText, null);
+    if (!response) return;
+
+    var webupdate = response.WebTag > version.WebTag,
         apkupdate = Main_IsOn_OSInterface && response.publishVersionCode > version.publishVersionCode;
 
-    version.changelog = JSON.parse(JSON.stringify(response.changelog));
+    version.changelog = JSON.parse(JSON.stringify(response.changelog || []));
     version.ApkUrl = response.ApkUrl;
 
     if (webupdate || apkupdate) {
@@ -1745,7 +1747,11 @@ function Main_CheckBroadcastIDStart() {
 }
 
 function Main_CheckBroadcastIDStartSucess(response) {
-    response = JSON.parse(response);
+    response = Main_SafeJsonParse(response, null);
+    if (!response) {
+        Main_openStream();
+        return;
+    }
 
     if (response.data && response.data.length) {
         if (Main_values_Play_data[7] === response.data[0].id) {
@@ -1924,9 +1930,9 @@ function Main_OPenSavedVod(entry) {
 function Main_OPenSavedVodEnd(response) {
     var entry = Main_OPenSavedVodEntry;
 
-    response = JSON.parse(response);
+    response = Main_SafeJsonParse(response, null);
 
-    if (response.data && response.data.length && response.data[0].stream_id.toString() === entry.id.toString()) {
+    if (response && response.data && response.data.length && response.data[0].stream_id.toString() === entry.id.toString()) {
         entry.vodid = response.data[0].id;
         Main_setHistoryItem();
 
@@ -2326,8 +2332,23 @@ function Main_getItemString(item, default_value) {
     return localStorage.getItem(item) || default_value;
 }
 
+function Main_SafeJsonParse(text, fallback) {
+    var fallbackValue = fallback !== undefined ? fallback : null;
+    if (text === null || text === undefined || text === '') {
+        return fallbackValue;
+    }
+    if (typeof text === 'string' && !text.trim()) {
+        return fallbackValue;
+    }
+    try {
+        return JSON.parse(text);
+    } catch (e) {
+        return fallbackValue;
+    }
+}
+
 function Main_getItemJson(item, default_value) {
-    return JSON.parse(localStorage.getItem(item)) || default_value;
+    return Main_SafeJsonParse(localStorage.getItem(item), default_value) || default_value;
 }
 
 function Main_getItemBool(item, default_value) {
@@ -2425,7 +2446,7 @@ function BaseXmlHttpGet(theUrl, callbackSuccess, calbackError, key, checkResult,
 
 function Main_CheckBasexmlHttpGet(result, key, callbackSuccess, calbackError, checkResult) {
     Main_BasexmlHttpStatus(
-        JSON.parse(result),
+        Main_SafeJsonParse(result, {status: 0}),
         key,
         eval(callbackSuccess), // jshint ignore:line
         eval(calbackError), // jshint ignore:line
@@ -2434,6 +2455,7 @@ function Main_CheckBasexmlHttpGet(result, key, callbackSuccess, calbackError, ch
 }
 
 function Main_BasexmlHttpStatus(obj, key, callbackSuccess, calbackError, checkResult) {
+    if (!obj) obj = {status: 0};
     if (obj.status === 200) {
         callbackSuccess(obj.responseText, key, checkResult); // jshint ignore:line
 
@@ -2516,7 +2538,7 @@ function FullxmlHttpGet(theUrl, Headers, callbackSuccess, calbackError, key, che
 function Main_CheckFullxmlHttpGet(result, key, callbackSuccess, callBackError, checkResult) {
     // prettier-ignore
     eval(callbackSuccess)(// jshint ignore:line
-        JSON.parse(result),
+        Main_SafeJsonParse(result, {status: 0}),
         key,
         checkResult
         //eval(callBackError)// jshint ignore:line
@@ -3052,6 +3074,15 @@ function Main_SetHistoryworker() {
                 '(',
 
                 function () {
+                    function safeParse(text) {
+                        if (!text) return null;
+                        try {
+                            return JSON.parse(text);
+                        } catch (e) {
+                            return null;
+                        }
+                    }
+
                     this.addEventListener('message', function (event) {
                         var theUrl, onload;
 
@@ -3062,7 +3093,8 @@ function Main_SetHistoryworker() {
 
                             onload = function (obj) {
                                 if (obj.status === 200) {
-                                    var response = JSON.parse(obj.responseText);
+                                    var response = safeParse(obj.responseText);
+                                    if (!response) return;
 
                                     if (response.data && response.data.length) {
                                         if (obj.mData.obj.data[7].toString() !== response.data[0].id.toString()) {
@@ -3094,8 +3126,11 @@ function Main_SetHistoryworker() {
                             theUrl = 'https://api.twitch.tv/helix/videos?id=' + (isLiveVod ? event.data.obj.vodid : event.data.obj.data[7]);
 
                             onload = function (obj) {
+                                var parsed = safeParse(obj.responseText);
+                                if (!parsed) return;
+
                                 if (obj.status !== 200) {
-                                    var message = JSON.parse(obj.responseText).message;
+                                    var message = parsed.message;
 
                                     //VOD was deleted
                                     if (message && typeof message === 'string') {
@@ -3114,13 +3149,11 @@ function Main_SetHistoryworker() {
                                     this.postMessage({
                                         data: obj.mData.obj.data[7],
                                         type: obj.mData.type,
-                                        updateobj: JSON.parse(obj.responseText),
+                                        updateobj: parsed,
                                         delete: false
                                     });
                                 } else {
-                                    var response = JSON.parse(obj.responseText);
-
-                                    if (response.data && !response.data[0]) {
+                                    if (parsed.data && !parsed.data[0]) {
                                         this.postMessage({
                                             data: obj.mData.obj.data[7],
                                             type: obj.mData.type,
@@ -3136,10 +3169,11 @@ function Main_SetHistoryworker() {
 
                             onload = function (obj) {
                                 if (obj.status === 200) {
-                                    var data = JSON.parse(obj.responseText).data;
+                                    var parsed = safeParse(obj.responseText);
+                                    var data = parsed && parsed.data;
 
                                     //Clip was deleted
-                                    if (!data.length) {
+                                    if (data && !data.length) {
                                         this.postMessage({
                                             data: obj.mData.obj.data[7],
                                             type: obj.mData.type,
@@ -3841,8 +3875,10 @@ function Main_GetDeeplinkObj(obj) {
 }
 
 function Main_onNewIntent(mobj) {
-    var obj = JSON.parse(mobj),
-        isLive = Main_A_equals_B(obj.type, 'LIVE'),
+    var obj = Main_SafeJsonParse(mobj, null);
+    if (!obj) return;
+
+    var isLive = Main_A_equals_B(obj.type, 'LIVE'),
         isDEEPLINK = Main_A_equals_B(obj.type, 'DEEPLINK');
 
     //TODO check more cases for problems

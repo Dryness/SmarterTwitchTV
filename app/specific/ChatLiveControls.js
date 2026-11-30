@@ -472,7 +472,7 @@ function ChatLiveControls_SetEmoteDiv(url, id, code, name, srcset, pos) {
 }
 
 function ChatLiveControls_SetEmojisObj() {
-    emojis = JSON.parse(emojis_string);
+    emojis = Main_SafeJsonParse(emojis_string, []);
 
     //gen the array in case is needed
     // for (i = 0; i < emojis.length; i++) {

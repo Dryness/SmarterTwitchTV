@@ -16,6 +16,15 @@ function sandbox(source = fs.readFileSync('app/specific/ChatLive.js', 'utf8')) {
         Main_helix_api: 'fixture/', noop_fun: () => {}, BaseXmlHttpGet: () => {},
         Settings_value: {disabled_shared: {defaultValue: false}, show_chatters: {defaultValue: false}},
         Main_A_equals_B: (a, b) => a === b,
+        Main_SafeJsonParse: (text, fallback) => {
+            var fb = fallback !== undefined ? fallback : null;
+            if (text === null || text === undefined || text === '' || (typeof text === 'string' && !text.trim())) return fb;
+            try {
+                return JSON.parse(text);
+            } catch (e) {
+                return fb;
+            }
+        },
         Chat_loadBadgesGlobalRequestWithChannel: () => {},
         Chat_tagCSS: () => {}, Chat_div: [{}, {}],
         Chat_loadBadgesTransform: obj => obj,

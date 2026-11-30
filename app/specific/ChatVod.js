@@ -411,7 +411,8 @@ function Chat_loadBTTVGlobalEmotes() {
 }
 
 function Chat_loadEmotesSuccessBttv(data) {
-    Chat_loadEmotesbttvGlobal(JSON.parse(data));
+    var parsed = Main_SafeJsonParse(data, null);
+    if (parsed) Chat_loadEmotesbttvGlobal(parsed);
 }
 
 function Chat_loadEmotesbttvGlobal(data) {
@@ -471,7 +472,8 @@ function Chat_loadSeven_tvGlobalEmotes() {
 }
 
 function Chat_loadEmotesSuccessSeven_tv(data) {
-    ChatLive_loadEmotesseven_tv(JSON.parse(data), 0, true);
+    var parsed = Main_SafeJsonParse(data, null);
+    if (parsed) ChatLive_loadEmotesseven_tv(parsed, 0, true);
 }
 
 function Chat_loadEmotesffz() {
@@ -484,7 +486,8 @@ function Chat_loadEmotesffz() {
 }
 
 function Chat_loadEmotesSuccessffz(data) {
-    ChatLive_loadEmotesffz(JSON.parse(data), 0, true);
+    var parsed = Main_SafeJsonParse(data, null);
+    if (parsed) ChatLive_loadEmotesffz(parsed, 0, true);
 }
 
 function Chat_loadChat(id) {
@@ -533,7 +536,7 @@ function Chat_loadChatError(id) {
 }
 
 function Chat_loadChatSuccess(responseObj, id) {
-    var responseText = JSON.parse(responseObj),
+    var responseText = Main_SafeJsonParse(responseObj, null),
         comments;
 
     var duplicatedCounter = 0,
@@ -557,7 +560,7 @@ function Chat_loadChatSuccess(responseObj, id) {
         msgArray = [],
         messageObj;
 
-    if (responseText.data && responseText.data.video && responseText.data.video.comments && responseText.data.video.comments.edges) {
+    if (responseText && responseText.data && responseText.data.video && responseText.data.video.comments && responseText.data.video.comments.edges) {
         comments = responseText.data.video.comments.edges || [];
         Chat_cursor = comments.length ? comments[0].cursor : '';
     } else {

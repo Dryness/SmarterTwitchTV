@@ -8,7 +8,7 @@ const fs = require('fs'),
     UglifyJS = require('uglify-js');
 const built = process.argv.includes('--built');
 
-const wanted = /^(Main_OpenVodStart|PlayVod_get_vod_infoResult)$/;
+const wanted = /^(Main_OpenVodStart|Main_SafeJsonParse|PlayVod_get_vod_infoResult)$/;
 const sources = built ? ['release/githubio/js/main_uncompressed.js'] : ['app/specific/Main.js', 'app/specific/PlayVod.js'];
 const definitions = [];
 for (const file of sources) {

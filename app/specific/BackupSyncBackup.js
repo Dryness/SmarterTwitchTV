@@ -53,7 +53,7 @@ function GDriveDownloadBackupFileSuccess(obj) {
     if (obj.status === 200) {
         GDriveDownloadBackupFileSuccessSync(obj);
     } else if (obj.status === 404) {
-        var data = JSON.parse(obj.responseText);
+        var data = Main_SafeJsonParse(obj.responseText, null);
 
         if (data && data.error && data.error.message && Main_A_includes_B(data.error.message, 'File not found')) {
             GDriveConfig.fileID = null;
@@ -80,7 +80,7 @@ function GDriveUpFileSuccess(obj) {
     if (obj.status === 200) {
         GDriveUpFileSuccessSave(obj);
     } else if (obj.status === 404) {
-        var data = JSON.parse(obj.responseText);
+        var data = Main_SafeJsonParse(obj.responseText, null);
 
         if (data && data.error && data.error.message && Main_A_includes_B(data.error.message, 'File not found')) {
             console.log('GDriveUpFileSuccess', data.error.message);

@@ -20,6 +20,15 @@ function sandbox() {
         Main_Log: () => {},
         Main_A_includes_B: (a, b) => a.indexOf(b) !== -1,
         Main_startsWith: (a, b) => a.indexOf(b) === 0,
+        Main_SafeJsonParse: (text, fallback) => {
+            var fb = fallback !== undefined ? fallback : null;
+            if (text === null || text === undefined || text === '' || (typeof text === 'string' && !text.trim())) return fb;
+            try {
+                return JSON.parse(text);
+            } catch (e) {
+                return fb;
+            }
+        },
         twemoji: {parse: text => text},
         Settings_value: {chat_animated_emotes: {defaultValue: 1}},
         Image: function () {

@@ -53,7 +53,7 @@ const s = {
     STR_NO_UPDATES: 'no updates'
 };
 vm.createContext(s);
-['Main_CheckUpdateResult', 'Main_CheckUpdateFail', 'Main_ApkUpdateFinished', 'Main_UpdateDialogKeyEnter'].forEach(name => loadFunction(name, s));
+['Main_SafeJsonParse', 'Main_CheckUpdateResult', 'Main_CheckUpdateFail', 'Main_ApkUpdateFinished', 'Main_UpdateDialogKeyEnter'].forEach(name => loadFunction(name, s));
 const result = (apk, web) => s.Main_CheckUpdateResult(JSON.stringify({publishVersionCode: apk, WebTag: web, changelog: [], ApkUrl: 'new.apk'}));
 result(389, 748);
 check(s.Main_HasUpdate === false, 'current installed version clears stale APK warning');

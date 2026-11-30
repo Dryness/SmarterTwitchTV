@@ -417,7 +417,7 @@ function UserLiveFeedobj_HistoryGetLivesEnd(resultObj) {
 
 function UserLiveFeedobj_HistoryGetLiveSuccess(responseText) {
     var pos = UserLiveFeedobj_UserHistoryPos,
-        responseObj = JSON.parse(responseText),
+        responseObj = Main_SafeJsonParse(responseText, {}) || {},
         response = [],
         hasData = responseObj.data && responseObj.data.users;
 
@@ -638,9 +638,9 @@ function UserLiveFeedobj_loadCurrentGameGetGameId() {
 }
 
 function UserLiveFeedobj_loadCurrentGameGetGamesSuccess(responseText) {
-    var response = JSON.parse(responseText);
+    var response = Main_SafeJsonParse(responseText, null);
 
-    if (response.data && response.data.length) {
+    if (response && response.data && response.data.length) {
         Play_data.data[18] = response.data[0].id;
         UserLiveFeedobj_loadCurrentGameGetGames();
     } else {
@@ -943,9 +943,9 @@ function UserLiveFeedobj_loadCurrentAGameGetGameId() {
 }
 
 function UserLiveFeedobj_loadCurrentAGameGetGameIdSuccess(responseText) {
-    var response = JSON.parse(responseText);
+    var response = Main_SafeJsonParse(responseText, null);
 
-    if (response.data && response.data.length) {
+    if (response && response.data && response.data.length) {
         UserLiveFeedobj_CurrentAGameIdEnter = response.data[0].id;
         UserLiveFeedobj_loadCurrentAGameGetGames();
     } else {
@@ -1369,7 +1369,7 @@ function UserLiveFeedobj_loadChannelUserLiveGetEnd(resultObj) {
 
 function UserLiveFeedobj_loadDataSuccess(responseText) {
     var pos = UserLiveFeedobj_UserLivePos,
-        responseObj = JSON.parse(responseText),
+        responseObj = Main_SafeJsonParse(responseText, {}) || {},
         response = [],
         hasData =
             responseObj.data &&
@@ -1618,7 +1618,7 @@ function UserLiveFeedobj_loadUserVodGetEnd(xmlHttp) {
 }
 
 function UserLiveFeedobj_loadDataBaseVodSuccess(responseText, pos) {
-    var response = JSON.parse(responseText),
+    var response = Main_SafeJsonParse(responseText, {}) || {},
         response_items,
         id,
         mArray,
@@ -1734,8 +1734,12 @@ function UserLiveFeedobj_UserVodHistory() {
 //User VOD history end
 
 function UserLiveFeedobj_loadDataBaseLiveSuccess(responseText, pos, game) {
-    var responseObj = JSON.parse(responseText),
-        itemsCount = UserLiveFeed_itemsCount[pos],
+    var responseObj = Main_SafeJsonParse(responseText, null);
+    if (!responseObj) {
+        UserLiveFeedobj_loadDataError(pos);
+        return;
+    }
+    var itemsCount = UserLiveFeed_itemsCount[pos],
         response = responseObj[UserLiveFeed_obj[pos].StreamType],
         total;
 
@@ -2005,8 +2009,12 @@ function UserLiveFeedobj_AddBanner() {
 
 //Base game fun
 function UserLiveFeedobj_loadDataBaseGamesSuccess(responseText, pos, type) {
-    var responseObj = JSON.parse(responseText),
-        itemsCount = UserLiveFeed_itemsCount[pos],
+    var responseObj = Main_SafeJsonParse(responseText, null);
+    if (!responseObj) {
+        UserLiveFeedobj_loadDataError(pos);
+        return;
+    }
+    var itemsCount = UserLiveFeed_itemsCount[pos],
         response = responseObj[type],
         total,
         hasData;

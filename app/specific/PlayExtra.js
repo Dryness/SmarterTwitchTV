@@ -94,8 +94,11 @@ function PlayExtra_Resume(synchronous) {
 
             //Do not check host on async, as both player may have endede with will cause a out of sync error
             //causing the player to stop in a black state
-            if (StreamData) PlayExtra_ResumeResultEnd(JSON.parse(StreamData), false);
-            else PlayExtra_End(false, 0);
+            if (StreamData) {
+                var parsedStream = Main_SafeJsonParse(StreamData, null);
+                if (parsedStream) PlayExtra_ResumeResultEnd(parsedStream, false);
+                else PlayExtra_End(false, 0);
+            } else PlayExtra_End(false, 0);
         } else {
             PlayHLS_GetPlayListAsync(true, PlayExtra_data.data[6], PlayExtra_ResumeId, null, PlayExtra_ResumeResult);
         }
@@ -104,9 +107,9 @@ function PlayExtra_Resume(synchronous) {
 
 function PlayExtra_ResumeResult(response) {
     if (PlayExtra_PicturePicture && Play_isOn && response) {
-        var responseObj = JSON.parse(response);
+        var responseObj = Main_SafeJsonParse(response, null);
 
-        if (responseObj.checkResult > 0 && responseObj.checkResult === PlayExtra_ResumeId) {
+        if (responseObj && responseObj.checkResult > 0 && responseObj.checkResult === PlayExtra_ResumeId) {
             PlayExtra_ResumeResultEnd(responseObj);
         }
     }
@@ -366,9 +369,9 @@ function PlayExtra_updateStreamLogoValues(responseText, pp, ID) {
         return;
     }
 
-    var response = JSON.parse(responseText);
+    var response = Main_SafeJsonParse(responseText, null);
 
-    if (response.data && response.data.length && PlayExtra_updateStreamLogoValuesId[pp] === ID) {
+    if (response && response.data && response.data.length && PlayExtra_updateStreamLogoValuesId[pp] === ID) {
         //TODO update this with a API that provides logo and is partner
         var objData = response.data[0];
 

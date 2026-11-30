@@ -411,9 +411,9 @@ function ChatLive_checkShared(chat_number, id) {
 function ChatLive_checkSharedSuccess(responseText, chat_number, id) {
     if (id !== Chat_Id[chat_number]) return;
 
-    var response = JSON.parse(responseText);
+    var response = Main_SafeJsonParse(responseText, null);
 
-    if (!Settings_value.disabled_shared.defaultValue && response && response.data.length) {
+    if (!Settings_value.disabled_shared.defaultValue && response && response.data && response.data.length) {
         ChatLive_isShared[chat_number] = true;
 
         var i = 0,
@@ -462,9 +462,9 @@ function ChatLive_updateBanner(channelsIds, chat_number, id) {
 function ChatLive_updateBannerSuccess(responseText, chat_number, id) {
     if (id !== Chat_Id[chat_number]) return;
 
-    var response = JSON.parse(responseText);
+    var response = Main_SafeJsonParse(responseText, null);
 
-    if (response.data && response.data.length) {
+    if (response && response.data && response.data.length) {
         var i = 0,
             len = response.data.length,
             chatWarning = '';
@@ -516,9 +516,9 @@ function ChatLive_checkFallowSuccess(responseText, chat_number, id) {
 }
 
 function ChatLive_checkFallowSuccessUpdate(responseText, chat_number) {
-    var response = JSON.parse(responseText);
+    var response = Main_SafeJsonParse(responseText, null);
 
-    if (response && response.data.length) {
+    if (response && response.data && response.data.length) {
         ChatLive_FollowState[chat_number] = {
             created_at: response.data[0].followed_at,
             follows: true
@@ -575,7 +575,8 @@ function ChatLive_loadChannelEmotes(chat_number, id) {
 
 function ChatLive_loadChannelEmotesSuccess(responseText, chat_number, chat_id) {
     if (chat_id !== Chat_Id[chat_number]) return;
-    var data = JSON.parse(responseText), loaded = {};
+    var data = Main_SafeJsonParse(responseText, null),
+        loaded = {};
     if (!data || !Array.isArray(data.data)) return;
     ChatLive_loadTwitchEmotesSuccess(responseText, chat_number, chat_id, loaded);
     extraEmotesDone.ChannelEmotes[ChatLive_selectedChannel_id[chat_number]] = loaded;
@@ -764,9 +765,9 @@ function ChatLive_SetTwitchEmotesSuccess(obj) {
 function ChatLive_loadTwitchEmotesSuccess(responseText, chat_number, chat_id, extraEmotesDone_obj) {
     if (chat_id !== Chat_Id[chat_number]) return;
 
-    var response = JSON.parse(responseText);
+    var response = Main_SafeJsonParse(responseText, null);
 
-    if (response && response.data.length) {
+    if (response && response.data && response.data.length) {
         var data = response.data;
 
         if (!userEmote.hasOwnProperty(AddUser_UsernameArray[0].id)) {
@@ -854,7 +855,7 @@ function ChatLive_loadEmotesChannelBTTVSuccess(data, chat_number, id) {
     if (id !== Chat_Id[chat_number]) return;
     ChatLive_CacheTouch(ChatLive_selectedChannel_id[chat_number]);
 
-    data = JSON.parse(data);
+    data = Main_SafeJsonParse(data, null);
     if (!data || !Array.isArray(data.channelEmotes) || !Array.isArray(data.sharedEmotes)) return;
     ChatLive_loadEmotesbttv(data, chat_number, false);
     ChatLive_EmoteWarmChannel(chat_number);
@@ -948,7 +949,8 @@ function ChatLive_loadCheersChannelSuccess(responseText, chat_number, id) {
     if (id !== Chat_Id[chat_number]) return;
     ChatLive_CacheTouch(ChatLive_selectedChannel_id[chat_number]);
     cheers[ChatLive_selectedChannel_id[chat_number]] = {};
-    var data = JSON.parse(responseText);
+    var data = Main_SafeJsonParse(responseText, null);
+    if (!data || !data.data) return;
 
     try {
         data.data.forEach(function (action) {
@@ -1201,7 +1203,7 @@ function ChatLive_loadEmotesChannelFFZSuccess(data, chat_number, id) {
     if (id !== Chat_Id[chat_number]) return;
     ChatLive_CacheTouch(ChatLive_selectedChannel_id[chat_number]);
 
-    data = JSON.parse(data);
+    data = Main_SafeJsonParse(data, null);
     if (!data || !data.sets) return;
     ChatLive_loadEmotesffz(data, chat_number, false);
     ChatLive_EmoteWarmChannel(chat_number);
@@ -1302,7 +1304,7 @@ function ChatLive_loadEmotesChannelSeven_tvSuccess(data, chat_number, id) {
     if (id !== Chat_Id[chat_number]) return;
     ChatLive_CacheTouch(ChatLive_selectedChannel_id[chat_number]);
 
-    data = JSON.parse(data);
+    data = Main_SafeJsonParse(data, null);
     if (!data || !data.id) return;
     ChatLive_loadEmotesseven_tv(data, chat_number, false);
     ChatLive_EmoteWarmChannel(chat_number);
@@ -1497,7 +1499,7 @@ function ChatLive_EmoteRefresh(chat_number, id, provider) {
 function ChatLive_EmoteRefreshBTTV(data, chat_number, id) {
     if (id !== Chat_Id[chat_number]) return;
 
-    data = JSON.parse(data);
+    data = Main_SafeJsonParse(data, null);
     if (!data || !Array.isArray(data.channelEmotes) || !Array.isArray(data.sharedEmotes)) return;
 
     var next = {};
@@ -1510,7 +1512,7 @@ function ChatLive_EmoteRefreshBTTV(data, chat_number, id) {
 function ChatLive_EmoteRefreshFFZ(data, chat_number, id) {
     if (id !== Chat_Id[chat_number]) return;
 
-    data = JSON.parse(data);
+    data = Main_SafeJsonParse(data, null);
     if (!data || !data.sets) return;
 
     var next = {},
@@ -1530,7 +1532,7 @@ function ChatLive_EmoteRefreshFFZ(data, chat_number, id) {
 function ChatLive_EmoteRefreshSeven_tv(data, chat_number, id) {
     if (id !== Chat_Id[chat_number]) return;
 
-    data = JSON.parse(data);
+    data = Main_SafeJsonParse(data, null);
     if (!data || !data.id) return;
 
     var next = {},
@@ -1903,8 +1905,10 @@ function ChatLive_PreLoadChat(chat_number, id) {
 function ChatLive_PreLoadChatSuccess(data, chat_number, id) {
     if (id !== Chat_Id[chat_number]) return;
 
-    var obj = JSON.parse(data),
-        len = obj.messages.length,
+    var obj = Main_SafeJsonParse(data, null);
+    if (!obj || !Array.isArray(obj.messages)) return;
+
+    var len = obj.messages.length,
         i = len - 1,
         message;
 
@@ -1943,24 +1947,30 @@ function ChatLive_loadChatRequest(chat_number, id, SkipStartLine) {
     if (id !== Chat_Id[chat_number]) return;
     //Main_Log('ChatLive_loadChatRequest');
 
-    ChatLive_socket[chat_number] = new WebSocket('wss://irc-ws.chat.twitch.tv:443', 'irc');
+    ChatLive_Close(chat_number);
 
-    ChatLive_socket[chat_number].onopen = function () {
-        if (useToken[chat_number]) {
+    var socket = new WebSocket('wss://irc-ws.chat.twitch.tv:443', 'irc');
+    ChatLive_socket[chat_number] = socket;
+
+    socket.onopen = function () {
+        if (socket !== ChatLive_socket[chat_number] || id !== Chat_Id[chat_number]) return;
+        var hasUser = AddUser_UsernameArray.length > 0 && AddUser_UsernameArray[0];
+        if (useToken[chat_number] && hasUser) {
             var username = AddUser_UsernameArray[0].name.toLowerCase();
 
-            ChatLive_socket[chat_number].send('PASS oauth:' + AddUser_UsernameArray[0].access_token);
-            ChatLive_socket[chat_number].send('NICK ' + username);
-            ChatLive_socket[chat_number].send('USER ' + username + ' 8 * :' + username);
+            socket.send('PASS oauth:' + AddUser_UsernameArray[0].access_token);
+            socket.send('NICK ' + username);
+            socket.send('USER ' + username + ' 8 * :' + username);
         } else {
-            ChatLive_socket[chat_number].send('PASS blah');
-            ChatLive_socket[chat_number].send('NICK justinfan12345');
-            ChatLive_socket[chat_number].send('CAP REQ :twitch.tv/commands twitch.tv/tags');
-            ChatLive_socket[chat_number].send('JOIN #' + ChatLive_selectedChannel[chat_number]);
+            socket.send('PASS blah');
+            socket.send('NICK justinfan12345');
+            socket.send('CAP REQ :twitch.tv/commands twitch.tv/tags');
+            socket.send('JOIN #' + ChatLive_selectedChannel[chat_number]);
         }
     };
 
-    ChatLive_socket[chat_number].onmessage = function (data) {
+    socket.onmessage = function (data) {
+        if (socket !== ChatLive_socket[chat_number] || id !== Chat_Id[chat_number]) return;
         if (!data.data) return;
 
         var message = window.parseIRC(data.data.trim());
@@ -1980,12 +1990,17 @@ function ChatLive_loadChatRequest(chat_number, id, SkipStartLine) {
             case 'PING':
                 //Main_Log('ChatLive_socket[chat_number] ' + chat_number + ' PING');
                 //Main_Log(JSON.stringify(message));
-                ChatLive_socket[chat_number].send('PONG ' + message.params[0]);
+                socket.send('PONG ' + message.params[0]);
                 break;
             case '001':
-                if (useToken[chat_number] && Main_A_includes_B(message.params[1], AddUser_UsernameArray[0].name.toLowerCase())) {
+                if (
+                    useToken[chat_number] &&
+                    AddUser_UsernameArray.length > 0 &&
+                    AddUser_UsernameArray[0] &&
+                    Main_A_includes_B(message.params[1], AddUser_UsernameArray[0].name.toLowerCase())
+                ) {
                     ChatLive_SetCheck(chat_number, id);
-                    ChatLive_socket[chat_number].send('CAP REQ :twitch.tv/tags twitch.tv/commands');
+                    socket.send('CAP REQ :twitch.tv/tags twitch.tv/commands');
                 }
                 break;
             case 'CAP':
@@ -1993,7 +2008,9 @@ function ChatLive_loadChatRequest(chat_number, id, SkipStartLine) {
                     //Delay the joing so the cap get fully accepted
                     ChatLive_JoinID[chat_number] = Main_setTimeout(
                         function () {
-                            ChatLive_socket[chat_number].send('JOIN #' + ChatLive_selectedChannel[chat_number]);
+                            if (socket === ChatLive_socket[chat_number] && socket.readyState === 1 && id === Chat_Id[chat_number]) {
+                                socket.send('JOIN #' + ChatLive_selectedChannel[chat_number]);
+                            }
                         },
                         500,
                         ChatLive_JoinID[chat_number]
@@ -2006,14 +2023,14 @@ function ChatLive_loadChatRequest(chat_number, id, SkipStartLine) {
                     ChatLive_loaded[chat_number] = true;
 
                     if (!SkipStartLine) {
+                        var connectedUser =
+                            useToken[chat_number] && AddUser_UsernameArray.length > 0 && AddUser_UsernameArray[0]
+                                ? AddUser_UsernameArray[0].display_name
+                                : STR_ANONYMOUS;
                         ChatLive_LineAdd({
                             chat_number: chat_number,
                             message: ChatLive_LineAddSimple(
-                                STR_CHAT_CONNECTED +
-                                    STR_SPACE_HTML +
-                                    STR_AS +
-                                    STR_SPACE_HTML +
-                                    (useToken[chat_number] ? AddUser_UsernameArray[0].display_name : STR_ANONYMOUS)
+                                STR_CHAT_CONNECTED + STR_SPACE_HTML + STR_AS + STR_SPACE_HTML + connectedUser
                             )
                         });
                     }
@@ -2133,14 +2150,16 @@ function ChatLive_loadChatRequest(chat_number, id, SkipStartLine) {
         }
     };
 
-    ChatLive_socket[chat_number].onclose = function (event) {
+    socket.onclose = function (event) {
+        if (socket !== ChatLive_socket[chat_number] || id !== Chat_Id[chat_number]) return;
         //Main_Log(JSON.stringify(event) + ' onclose main ');
         ChatLive_LineAddErro('Websocket closed remotely... ' + JSON.stringify(event), chat_number);
         ChatLive_loaded[chat_number] = false;
         ChatLive_Check(chat_number, id, ChatLive_ReTryDelay, true);
     };
 
-    ChatLive_socket[chat_number].onerror = function (error) {
+    socket.onerror = function (error) {
+        if (socket !== ChatLive_socket[chat_number] || id !== Chat_Id[chat_number]) return;
         //Main_Log(JSON.stringify(error) + ' erro main');
         ChatLive_LineAddErro('Error... ' + JSON.stringify(error), chat_number);
         ChatLive_loaded[chat_number] = false;
@@ -2171,11 +2190,13 @@ function ChatLive_reset(chat_number) {
 }
 
 function ChatLive_Close(chat_number) {
+    Main_clearTimeout(ChatLive_JoinID[chat_number]);
     if (ChatLive_socket[chat_number]) {
         if (ChatLive_socket[chat_number].readyState === 1) ChatLive_socket[chat_number].send('PART #' + ChatLive_selectedChannel[chat_number]);
 
         ChatLive_reset(chat_number);
         ChatLive_socket[chat_number].close(1000);
+        ChatLive_socket[chat_number] = null;
     }
     ChatLive_loaded[chat_number] = false;
     Main_clearInterval(ChatLive_PingId[chat_number]);
@@ -2227,7 +2248,9 @@ function ChatLive_CheckRoomState(message, chat_number, retry) {
             //try a join again so the ROOMSTATE get send
             ChatLive_JoinID[chat_number] = Main_setTimeout(
                 function () {
-                    ChatLive_socket[chat_number].send('JOIN #' + ChatLive_selectedChannel[chat_number]);
+                    if (ChatLive_socket[chat_number] && ChatLive_socket[chat_number].readyState === 1) {
+                        ChatLive_socket[chat_number].send('JOIN #' + ChatLive_selectedChannel[chat_number]);
+                    }
                 },
                 1000,
                 ChatLive_JoinID[chat_number]
@@ -3217,6 +3240,7 @@ function ChatLive_ClearIds(chat_number, keepSender) {
     ChatLive_DelayClear(chat_number);
     ChatLive_InsertClear(chat_number);
     ChatLive_CheckClear(chat_number);
+    Main_clearTimeout(ChatLive_JoinID[chat_number]);
     if (!keepSender) Main_clearTimeout(ChatLive_socketSendCheckID);
     Main_clearTimeout(ChatLive_loadBadgesChannelId);
     Main_clearTimeout(ChatLive_LatencyId[chat_number]);

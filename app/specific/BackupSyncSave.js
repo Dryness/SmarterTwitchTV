@@ -24,18 +24,20 @@ function GDriveStart() {
 
 function GDriveGetCodesSuccess(obj) {
     if (obj.status === 200) {
-        var data = JSON.parse(obj.responseText);
-        GDriveDeviceCode = data.device_code;
+        var data = Main_SafeJsonParse(obj.responseText, null);
+        if (data && data.device_code && data.user_code && data.verification_url) {
+            GDriveDeviceCode = data.device_code;
 
-        //update instruction on the screen
-        var urlDiv = STR_DIV_LINK + DefaultMakeLink(data.verification_url) + '</div>',
-            codeDiv = STR_BR + STR_BR + data.user_code.replace(/-/g, '') + STR_BR + STR_BR;
+            //update instruction on the screen
+            var urlDiv = STR_DIV_LINK + DefaultMakeLink(data.verification_url) + '</div>',
+                codeDiv = STR_BR + STR_BR + data.user_code.replace(/-/g, '') + STR_BR + STR_BR;
 
-        Main_innerHTML('backup_body', STR_ADD_USER_TEXT.replace('%site', urlDiv).replace('%code', codeDiv));
-        GDriveCheckCode(GDriveDeviceCodeTimeout);
-    } else {
-        Main_innerHTML('backup_body', obj.responseText);
+            Main_innerHTML('backup_body', STR_ADD_USER_TEXT.replace('%site', urlDiv).replace('%code', codeDiv));
+            GDriveCheckCode(GDriveDeviceCodeTimeout);
+            return;
+        }
     }
+    Main_innerHTML('backup_body', obj.responseText);
 }
 
 function GDriveCheckCode(counter) {
@@ -57,7 +59,13 @@ function GDriveCheckCode(counter) {
 
 function GDriveDeviceCodeSuccess(obj) {
     if (obj.status === 200) {
-        GDriveSave(JSON.parse(obj.responseText));
+        var data = Main_SafeJsonParse(obj.responseText, null);
+        if (data && data.access_token) {
+            GDriveSave(data);
+            return;
+        }
+        Main_textContent('backup_body', STR_BACKUP_ACCOUNT_DIALOG_CODE_FAIL);
+        Main_textContent('backup_body_checking', obj.responseText);
     } else if (obj.status === 428) {
         //authorization_pending
         GDriveCheckCode(GDriveDeviceCodeTimeout);
@@ -111,15 +119,17 @@ function GDriveBackupAndSyncSuccess(obj) {
 var GDriveBackupAndSyncValidateBackup;
 function GDriveBackupAndSyncValidate(obj) {
     if (obj.status === 200) {
-        GDriveBackupAndSyncValidateBackup = JSON.parse(obj.responseText);
+        GDriveBackupAndSyncValidateBackup = Main_SafeJsonParse(obj.responseText, null);
 
-        Main_HideElement('backup_dialog');
-        Settings_DialogShowRestoreBackup(!Main_IsOn_OSInterface);
-    } else {
-        console.log('GDriveDoBackupSuccess fail', obj);
-        Main_textContent('backup_body', STR_BACKUP_RESTORE_FAIL);
-        Main_textContent('backup_end_info', STR_CLOSE_THIS);
+        if (GDriveBackupAndSyncValidateBackup) {
+            Main_HideElement('backup_dialog');
+            Settings_DialogShowRestoreBackup(!Main_IsOn_OSInterface);
+            return;
+        }
     }
+    console.log('GDriveDoBackupSuccess fail', obj);
+    Main_textContent('backup_body', STR_BACKUP_RESTORE_FAIL);
+    Main_textContent('backup_end_info', STR_CLOSE_THIS);
 }
 
 function GDriveBackupAndSyncRunRestore() {

@@ -137,7 +137,7 @@ function ChannelContent_loadDataRequest() {
 }
 
 function ChannelContent_loadDataRequestSuccess(response) {
-    var obj = JSON.parse(response);
+    var obj = Main_SafeJsonParse(response, null);
 
     if (obj && obj.data && obj.data.length) {
         ChannelContent_responseText = obj.data;
@@ -159,7 +159,7 @@ function ChannelContent_GetStreamerInfo() {
 }
 
 function ChannelContent_GetStreamerInfoSuccess(responseText) {
-    var obj = JSON.parse(responseText);
+    var obj = Main_SafeJsonParse(responseText, null);
     if (obj && obj.data && obj.data.length) {
         var channel = obj.data[0];
         ChannelContent_offline_image = channel.offline_image_url;
@@ -191,9 +191,9 @@ function ChannelContent_BannerFollowers() {
 
 function ChannelContent_BannerFollowersResult(responseObj) {
     if (responseObj.status === 200) {
-        var obj = JSON.parse(responseObj.responseText);
+        var obj = Main_SafeJsonParse(responseObj.responseText, null);
 
-        if (obj.data && obj.data.user) {
+        if (obj && obj.data && obj.data.user) {
             ChannelContent_profile_banner = obj.data.user.bannerImageURL ? obj.data.user.bannerImageURL : IMG_404_BANNER;
             ChannelContent_selectedChannelFollower =
                 obj.data.user.followers && obj.data.user.followers.totalCount ? obj.data.user.followers.totalCount : '';
@@ -783,7 +783,8 @@ function ChannelContent_LoadPreviewResult(StreamData, x) {
         Main_A_includes_B(Main_getElementById('channel_content_thumbdiv0_0').className, 'stream_thumbnail_focused')
     ) {
         if (StreamData) {
-            StreamData = JSON.parse(StreamData);
+            StreamData = Main_SafeJsonParse(StreamData, null);
+            if (!StreamData) return;
 
             var StreamInfo = Main_Slice(ChannelContent_DataObj);
 

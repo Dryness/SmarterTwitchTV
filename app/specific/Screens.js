@@ -166,20 +166,20 @@ function Screens_first_init() {
 
     //
     if (Last_obj) {
-        obj = JSON.parse(Last_obj);
+        obj = Main_SafeJsonParse(Last_obj, null);
+        if (obj) {
+            live_channel_call = Main_A_equals_B(obj.type, 'LIVE');
 
-        live_channel_call = Main_A_equals_B(obj.type, 'LIVE');
+            if (!live_channel_call) {
+                game_channel_call = Main_A_equals_B(obj.type, 'GAME');
 
-        if (!live_channel_call) {
-            game_channel_call = Main_A_equals_B(obj.type, 'GAME');
+                if (!game_channel_call) {
+                    screen_channel_call = Main_A_equals_B(obj.type, 'SCREEN');
 
-            if (!game_channel_call) {
-                screen_channel_call = Main_A_equals_B(obj.type, 'SCREEN');
-
-                if (!screen_channel_call && !Main_A_equals_B(obj.type, 'DEEPLINK')) OSInterface_mCheckRefreshToast(parseInt(obj));
+                    if (!screen_channel_call && !Main_A_equals_B(obj.type, 'DEEPLINK')) OSInterface_mCheckRefreshToast(parseInt(obj));
+                }
             }
         }
-
     }
 
     var StartUser = Settings_value.start_user_screen.defaultValue;
@@ -522,7 +522,13 @@ function Screens_HttpResultStatus(resultObj, key, requestId) {
     if ((resultObj.status === 401 || resultObj.status === 403) && (ScreenObj[key].IsUser || ScreenObj[key].isHistory)) ScreenObj[key].navigationLoadState = 'auth';
     else if (resultObj.status !== 200) ScreenObj[key].navigationLoadState = 'error';
     if (resultObj.status === 200) {
-        Screens_concatenate(JSON.parse(resultObj.responseText), key);
+        var parsedScreenData = Main_SafeJsonParse(resultObj.responseText, null);
+        if (!parsedScreenData) {
+            ScreenObj[key].navigationLoadState = 'error';
+            Screens_loadDataFail(key);
+            return;
+        }
+        Screens_concatenate(parsedScreenData, key);
 
         //If the scroll position is at the end of the list after a loading success focus
         if (ScreenObj[key].itemsCount && Main_ThumbOpenIsNull(ScreenObj[key].posY + 1 + '_0', ScreenObj[key].ids[0])) {
@@ -1621,10 +1627,12 @@ function Screens_LoadPreviewResult(StreamData, x, y) {
     ) {
         if (StreamData && Screens_ObjNotNull(x)) {
             var isClip = ScreenObj[x].screenType === 2,
-                StreamDataObj = !isClip ? JSON.parse(StreamData) : StreamData,
+                StreamDataObj = !isClip ? Main_SafeJsonParse(StreamData, null) : StreamData,
                 StreamInfo = Screens_GetObj(x),
                 index,
                 UserIsSet = AddUser_UserIsSet();
+
+            if (!StreamDataObj) return;
 
             if (StreamDataObj.status === 200) {
                 Play_PreviewURL = StreamDataObj.url;
@@ -3546,9 +3554,9 @@ function Screens_ThumbUpdateGameInfo(id) {
 
 var Screens_ThumbUpdateGameInfoName = null;
 function Screens_ThumbUpdateGameInfoSuccess(response) {
-    response = JSON.parse(response);
+    response = Main_SafeJsonParse(response, null);
 
-    if (response.data && response.data.length) {
+    if (response && response.data && response.data.length) {
         Main_innerHTML('dialog_thumb_opt_val_1', response.data[0].name);
         Main_innerHTML('dialog_thumb_opt_val_4', response.data[0].name);
         Screens_ThumbUpdateGameInfoName = response.data[0].name;
@@ -3581,9 +3589,9 @@ function Screens_ThumbOption_RequestCheckFollow(channel_id, ID, key) {
 
 function Screens_ThumbOption_RequestCheckFollowSuccess(obj, key, ID) {
     if (Screens_ThumbOption_CheckFollow_ID === ID) {
-        var response = JSON.parse(obj);
+        var response = Main_SafeJsonParse(obj, null);
 
-        if (response && response.data.length) {
+        if (response && response.data && response.data.length) {
             Screens_ThumbOption_RequestCheckFollowEnd(key, true);
         } else {
             Screens_ThumbOption_RequestCheckFollowEnd(key, false);
@@ -4051,10 +4059,10 @@ function Screens_BlockUpdateAllIdsObjFor(i, url, isChannel) {
 }
 
 function Screens_BlockChannelUpdateInfoEnd(response) {
-    response = JSON.parse(response);
+    response = Main_SafeJsonParse(response, null);
     var blockedObj = Main_values_History_data[AddUser_UsernameArray[0].id];
 
-    if (response.data && response.data.length && blockedObj.blocked && blockedObj.blocked.channel) {
+    if (response && response.data && response.data.length && blockedObj.blocked && blockedObj.blocked.channel) {
         var array = response.data;
 
         var i = 0,
@@ -4190,10 +4198,10 @@ function Screens_BlockGameUpdateInfo(id) {
 }
 
 function Screens_BlockGameUpdateInfoEnd(response) {
-    response = JSON.parse(response);
+    response = Main_SafeJsonParse(response, null);
     var blockedObj = Main_values_History_data[AddUser_UsernameArray[0].id];
 
-    if (response.data && response.data.length && blockedObj.blocked && blockedObj.blocked.game) {
+    if (response && response.data && response.data.length && blockedObj.blocked && blockedObj.blocked.game) {
         var array = response.data;
 
         var i = 0,
@@ -4331,17 +4339,19 @@ function Screens_FollowUnfollow(key) {
 
 function Screens_UnFollowRequestReady(obj, key, ID) {
     if (Screens_ThumbOption_Follow_ID === ID && obj.status === 200) {
-        var data = JSON.parse(obj.responseText).data;
+        var parsed = Main_SafeJsonParse(obj.responseText, null);
+        var data = parsed && parsed.data;
 
-        Screens_FollowRequestEnd(key, !Boolean(data.unfollowUser));
+        if (data) Screens_FollowRequestEnd(key, !Boolean(data.unfollowUser));
     }
 }
 
 function Screens_FollowRequestReady(obj, key, ID) {
     if (Screens_ThumbOption_Follow_ID === ID && obj.status === 200) {
-        var data = JSON.parse(obj.responseText).data;
+        var parsed = Main_SafeJsonParse(obj.responseText, null);
+        var data = parsed && parsed.data;
 
-        Screens_FollowRequestEnd(key, Boolean(data.followUser));
+        if (data) Screens_FollowRequestEnd(key, Boolean(data.followUser));
     }
 }
 
@@ -4393,9 +4403,9 @@ function Screens_UpdateGameInfo(PlayVodClip) {
 }
 
 function Screens_UpdateGameInfoSuccess(responseText, PlayVodClip) {
-    var response = JSON.parse(responseText);
+    var response = Main_SafeJsonParse(responseText, null);
 
-    if (response.data && response.data.length) {
+    if (response && response.data && response.data.length) {
         Main_values.Main_gameSelected_id = response.data[0].id;
         Screens_OpenGameEnd(PlayVodClip);
     } else {
@@ -4722,7 +4732,8 @@ function AGame_CheckFollowGame(key) {
 
 function AGame_CheckFollowGameReady(obj, key, ID) {
     if (AGame_CheckFollowGameId === ID && obj.status === 200) {
-        var data = JSON.parse(obj.responseText).data;
+        var parsed = Main_SafeJsonParse(obj.responseText, null);
+        var data = parsed && parsed.data;
 
         AGame_following = Boolean(data && data.game && data.game.self && data.game.self.follow);
     }
@@ -4777,17 +4788,19 @@ function Screens_FollowUnfollowGame(key) {
 
 function Screens_UnFollowGmaeRequestReady(obj, key, ID) {
     if (Screens_FollowUnfollowGameId === ID && obj.status === 200) {
-        var data = JSON.parse(obj.responseText).data;
+        var parsed = Main_SafeJsonParse(obj.responseText, null);
+        var data = parsed && parsed.data;
 
-        Screens_FollowGameRequestEnd(!Boolean(data.unfollowGame));
+        if (data) Screens_FollowGameRequestEnd(!Boolean(data.unfollowGame));
     }
 }
 
 function Screens_FollowGameRequestReady(obj, key, ID) {
     if (Screens_FollowUnfollowGameId === ID && obj.status === 200) {
-        var data = JSON.parse(obj.responseText).data;
+        var parsed = Main_SafeJsonParse(obj.responseText, null);
+        var data = parsed && parsed.data;
 
-        Screens_FollowGameRequestEnd(Boolean(data.followGame));
+        if (data) Screens_FollowGameRequestEnd(Boolean(data.followGame));
     }
 }
 

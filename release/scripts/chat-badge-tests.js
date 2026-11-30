@@ -26,6 +26,7 @@ const names = [
     'ChatLive_SetOptions',
     'Chat_Init',
     'BaseXmlHttpGet',
+    'Main_SafeJsonParse',
     'Main_BasexmlHttpStatus',
     'BaseXmlHttpGetFull',
     'BaseXmlHttpGetFull_Process',
@@ -106,6 +107,7 @@ function environment(target) {
         ChatLive_socketSendCheckID: 'sender-retry',
         ChatLive_SendPingId: 'sender-ping',
         ChatLive_loadBadgesChannelId: 'badge-timer',
+        ChatLive_JoinID: ['join0', 'join1'],
         ChatLive_LatencyId: ['latency0', 'latency1'],
         ChatLive_loadChattersId: ['chatters0', 'chatters1'],
         ChatLive_StartSharedId: ['shared0', 'shared1'],
@@ -446,7 +448,7 @@ function runChecks(factory, check) {
         } catch (error) {
             threw = true;
         }
-        check(threw && h.s.Chat_GlobalBadges === oldStyles, 'shared malformed-JSON parser cannot publish a badge cache');
+        check(!threw && h.s.Chat_GlobalBadges === oldStyles, 'shared malformed-JSON parser handles error cleanly without publishing a badge cache');
     }
     for (const ended of [true, false]) {
         const h = factory();

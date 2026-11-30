@@ -921,8 +921,9 @@ function Play_StayGetStreamerInfo() {
 }
 
 function Play_StayGetStreamerInfoSucess(responseText) {
-    var channel = JSON.parse(responseText).data[0];
-    var img = channel.offline_image_url;
+    var obj = Main_SafeJsonParse(responseText, null);
+    var channel = obj && obj.data && obj.data.length ? obj.data[0] : null;
+    var img = channel ? channel.offline_image_url : null;
     Play_SetSceneBackground(img ? img : IMG_404_BANNER);
 }
 
@@ -996,9 +997,9 @@ function Play_StayCheckLive() {
 
 function Play_StayCheckLiveResult(response) {
     if (Play_isOn && response) {
-        var responseObj = JSON.parse(response);
+        var responseObj = Main_SafeJsonParse(response, null);
 
-        if (responseObj.checkResult > 0 && responseObj.checkResult === Play_loadDataId) {
+        if (responseObj && responseObj.checkResult > 0 && responseObj.checkResult === Play_loadDataId) {
             Play_StayCheckLiveResultEnd(responseObj);
         }
     }
@@ -1182,9 +1183,9 @@ function Play_UpdateGameInfo(PlayVodClip) {
 }
 
 function Play_UpdateGameInfoSuccess(responseText, PlayVodClip) {
-    var response = JSON.parse(responseText);
+    var response = Main_SafeJsonParse(responseText, null);
 
-    if (response.data && response.data.length) {
+    if (response && response.data && response.data.length) {
         Main_values.Main_gameSelected_id = response.data[0].id;
     }
 

@@ -3552,9 +3552,10 @@ function ScreensObj_getVodAnimatedUrl(screen) {
 
 function ScreensObj_getVodAnimatedUrlResult(resultObj, key, vodId) {
     if (resultObj.status === 200) {
-        var obj = JSON.parse(resultObj.responseText);
+        var obj = Main_SafeJsonParse(resultObj.responseText, null);
 
         if (
+            obj &&
             Screens_ObjNotNull(key) &&
             parseInt(ScreenObj[key].DataObj[ScreenObj[key].posY + '_' + ScreenObj[key].posX][7], 10) === vodId &&
             obj.data &&
@@ -3614,8 +3615,8 @@ function ScreensObj_FormatTopClipVod(data, type) {
 }
 
 function ScreensObj_UpdateGameInfoSuccess(response, PlayVodClip, key) {
-    response = JSON.parse(response);
-    if (response.data && response.data.length) {
+    response = Main_SafeJsonParse(response, null);
+    if (response && response.data && response.data.length) {
         Main_values.Main_gameSelected = response.data[0].name;
     }
 
@@ -3786,7 +3787,7 @@ function BaseXmlHttpGetFull(
 
 function BaseXmlHttpGetFull_Process(result, checkResult, check_1, check_2, check_3, check_4, check_5, callBackSuccess, callBackError) {
     BaseXmlHttpGetFull_Process_End(
-        JSON.parse(result),
+        Main_SafeJsonParse(result, {status: 0}),
         checkResult,
         check_1,
         check_2,
@@ -3799,14 +3800,17 @@ function BaseXmlHttpGetFull_Process(result, checkResult, check_1, check_2, check
 }
 
 function BaseXmlHttpGetFull_Process_End(response, checkResult, check_1, check_2, check_3, check_4, check_5, callBackSuccess, callBackError) {
-    if (response.status === 200) {
-        // prettier-ignore
-        eval(callBackSuccess)( // jshint ignore:line
-            JSON.parse(response.responseText), checkResult, check_1, check_2, check_3, check_4, check_5
-        );
+    if (response && response.status === 200) {
+        var parsedResponse = Main_SafeJsonParse(response.responseText, null);
+        if (parsedResponse !== null) {
+            // prettier-ignore
+            eval(callBackSuccess)( // jshint ignore:line
+                parsedResponse, checkResult, check_1, check_2, check_3, check_4, check_5
+            );
 
-        return;
-    } else if (response.status === 401 || response.status === 403) {
+            return;
+        }
+    } else if (response && (response.status === 401 || response.status === 403)) {
         //token expired
 
         if (AddUser_UserHasToken()) {
