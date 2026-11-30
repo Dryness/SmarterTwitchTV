@@ -286,6 +286,7 @@ public class PlayerActivity extends Activity {
 
         boolean IsPlaying;
         boolean isScreenPreview;
+        boolean previewFrameRendered;
 
         DefaultTrackSelector trackSelector;
         int trackSelectorParametersPosition;
@@ -628,6 +629,7 @@ public class PlayerActivity extends Activity {
     }
 
     private void preparePreviewFade(int position) {
+        PlayerObj[position].previewFrameRendered = false;
         PlayerView view = PlayerObj[position].playerView;
         if (view == null) return;
         resetPreviewFade(view);
@@ -637,29 +639,10 @@ public class PlayerActivity extends Activity {
     }
 
     private void fadePreviewReveal(PlayerView view) {
-        if (view == null) return;
-        if (!IsUsingSurfaceView) {
-            view.animate().cancel();
-            view.setAlpha(0f);
-            view.animate().alpha(1f).setDuration(180).setInterpolator(new LinearInterpolator()).start();
-            return;
-        }
-        View shutter = view.findViewById(androidx.media3.ui.R.id.exo_shutter);
-        if (shutter != null) {
-            shutter.animate().cancel();
-            shutter.setAlpha(1f);
-            shutter.setVisibility(View.VISIBLE);
-            shutter
-                .animate()
-                .alpha(0f)
-                .setDuration(180)
-                .setInterpolator(new LinearInterpolator())
-                .withEndAction(() -> {
-                    shutter.setVisibility(View.INVISIBLE);
-                    shutter.setAlpha(1f);
-                })
-                .start();
-        }
+        if (view == null || IsUsingSurfaceView) return;
+        view.animate().cancel();
+        view.setAlpha(0f);
+        view.animate().alpha(1f).setDuration(180).setInterpolator(new LinearInterpolator()).start();
     }
 
     private void resetPreviewFade(PlayerView view) {
@@ -909,6 +892,7 @@ public class PlayerActivity extends Activity {
 
         PlayerObj[position].CheckCounter = 0;
         PlayerObj[position].IsPlaying = false;
+        PlayerObj[position].previewFrameRendered = false;
 
         PlayerObj[position].LatencyOffSet = 0;
     }
@@ -3501,7 +3485,9 @@ public class PlayerActivity extends Activity {
             runOnUiThread(() -> {
                 PlayerObj[0].isScreenPreview = true;
                 PlayerObj[0].playerView.setLayoutParams(PlayerViewSidePanel);
-                VideoWebHolder.bringChildToFront(VideoHolder);
+                if (PlayerObj[0].previewFrameRendered) {
+                    VideoWebHolder.bringChildToFront(VideoHolder);
+                }
             });
         }
 
@@ -3512,7 +3498,9 @@ public class PlayerActivity extends Activity {
                     PlayerObj[0].isScreenPreview = true;
                     PlayerViewScreensLayout = Tools.BasePreviewLayout(bottom, right, left, web_height, ScreenSize, bigger);
                     PlayerObj[0].playerView.setLayoutParams(PlayerViewScreensLayout);
-                    VideoWebHolder.bringChildToFront(VideoHolder);
+                    if (PlayerObj[0].previewFrameRendered) {
+                        VideoWebHolder.bringChildToFront(VideoHolder);
+                    }
                 }
             });
         }
@@ -4092,9 +4080,11 @@ public class PlayerActivity extends Activity {
         @Override
         public void onRenderedFirstFrame() {
             if (PlayerObj[position].player == null) return;
+            PlayerObj[position].previewFrameRendered = true;
             if (position == 4 || PlayerObj[position].isScreenPreview) {
                 if (position == 0 && PlayerObj[position].isScreenPreview) {
                     VideoWebHolder.bringChildToFront(VideoHolder);
+                    LoadUrlWebView("javascript:smartTwitchTV.Play_UpdateDuration(" + PlayerObj[0].player.getDuration() + ")");
                 }
                 fadePreviewReveal(PlayerObj[position].playerView);
             }
@@ -4160,7 +4150,7 @@ public class PlayerActivity extends Activity {
 
                             LoadUrlWebView("javascript:smartTwitchTV.ChatLive_SetLatency(" + position + "," + LiveOffset + ")");
                         }
-                    } else {
+                    } else if (!PlayerObj[position].isScreenPreview) {
                         LoadUrlWebView("javascript:smartTwitchTV.Play_UpdateDuration(" + PlayerObj[position].player.getDuration() + ")");
                     }
                 } else {
