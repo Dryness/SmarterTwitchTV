@@ -540,11 +540,13 @@ function OSInterface_mClearSmallPlayer() {
 }
 
 //public void mseekTo(long position)
-//position in ms to seek to
+//public void mseekToScrub(long position)
+//position in ms to seek to; scrub=true uses keyframe-snapped hold scrubbing on VODs
 //Android specific: false
 //Allows to seek to a position
-function OSInterface_mseekTo(position) {
-    Android.mseekTo(position);
+function OSInterface_mseekTo(position, scrub) {
+    if (scrub && typeof Android.mseekToScrub === 'function') Android.mseekToScrub(position);
+    else Android.mseekTo(position);
 }
 
 //public void PlayPauseChange()

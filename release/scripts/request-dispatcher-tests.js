@@ -81,7 +81,11 @@ try {
         !/postDelayed\([^)]*(?:bringChildToFront|PlayerViewSidePanel|PlayerViewScreensLayout)[^)]*100\)/.test(playerSrc),
         'PlayerActivity has no 100ms postDelayed view swaps'
     );
-    assert.ok(/SeekParameters\.CLOSEST_SYNC/.test(playerSrc), 'PlayerActivity uses SeekParameters.CLOSEST_SYNC for VOD scrubs');
+    assert.ok(
+        /public\s+void\s+mseekToScrub\(long\s+position\)/.test(playerSrc) &&
+            /closestSync\s*&&\s*PlayerObj\[0\]\.Type\s*==\s*2\s*\?\s*SeekParameters\.CLOSEST_SYNC\s*:\s*SeekParameters\.DEFAULT/.test(playerSrc),
+        'PlayerActivity uses SeekParameters.CLOSEST_SYNC only for mseekToScrub on VODs and SeekParameters.DEFAULT for direct jumps'
+    );
     assert.ok(
         /public\s+void\s+onRenderedFirstFrame\(\)/.test(playerSrc) && /fadePreviewReveal/.test(playerSrc),
         'PlayerActivity fades preview reveal on onRenderedFirstFrame'

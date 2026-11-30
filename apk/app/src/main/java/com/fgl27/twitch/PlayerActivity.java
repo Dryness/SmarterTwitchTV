@@ -3063,6 +3063,15 @@ public class PlayerActivity extends Activity {
 
         @JavascriptInterface
         public void mseekTo(long position) {
+            mseekToInternal(position, false);
+        }
+
+        @JavascriptInterface
+        public void mseekToScrub(long position) {
+            mseekToInternal(position, true);
+        }
+
+        private void mseekToInternal(long position, boolean closestSync) {
             runOnUiThread(() -> {
                 if (PlayerObj[0].player != null) {
                     long duration = PlayerObj[0].player.getDuration();
@@ -3072,7 +3081,7 @@ public class PlayerActivity extends Activity {
 
                     PlayerCurrentPosition = jumpPosition;
                     PlayerObj[0].player.setSeekParameters(
-                        PlayerObj[0].Type == 2 ? SeekParameters.CLOSEST_SYNC : SeekParameters.DEFAULT
+                        closestSync && PlayerObj[0].Type == 2 ? SeekParameters.CLOSEST_SYNC : SeekParameters.DEFAULT
                     );
                     //Make sure we are playing and not paused, this way the listeners will properly work
                     PlayerObj[0].player.setPlayWhenReady(true);
