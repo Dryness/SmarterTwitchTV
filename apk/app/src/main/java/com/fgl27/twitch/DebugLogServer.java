@@ -26,21 +26,30 @@ import android.net.nsd.NsdServiceInfo;
 import android.os.Build;
 import android.util.Log;
 
-import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.UnsupportedEncodingException;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.util.Collections;
-import java.util.List;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Local debug log server.
@@ -67,11 +76,18 @@ public final class DebugLogServer {
     private static final int ROTATE_KB = 2048;
     private static final int ROTATE_COUNT = 3;
     private static final int MAX_SERVED_BYTES = 6 * 1024 * 1024;
+    private static final int CLIENT_TIMEOUT_MS = 5000;
+    private static final int WORKER_THREADS = 2;
+    private static final int WORKER_QUEUE_CAPACITY = 8;
 
-    private static Context appContext;
+    private static volatile Context appContext;
+    private static volatile File overrideLogDir;
     private static Process logcatProcess;
-    private static ServerSocket serverSocket;
+    private static volatile ServerSocket serverSocket;
+    private static volatile String authToken;
     private static Thread acceptThread;
+    private static ThreadPoolExecutor workers;
+    private static final Set<Socket> activeClients = Collections.newSetFromMap(new ConcurrentHashMap<>());
     private static NsdManager nsdManager;
     private static NsdManager.RegistrationListener nsdListener;
 
@@ -82,12 +98,39 @@ public final class DebugLogServer {
         else stop();
     }
 
+    public static boolean isRunning() {
+        ServerSocket listener = serverSocket;
+        return listener != null && !listener.isClosed();
+    }
+
+    public static String getAuthToken() {
+        String token = authToken;
+        return token != null ? token : "";
+    }
+
+    static synchronized int startForTest(File directory) throws IOException {
+        stop();
+        overrideLogDir = directory;
+        ServerSocket listener = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
+        startListener(listener);
+        return listener.getLocalPort();
+    }
+
+    static synchronized void stopForTest() {
+        stop();
+    }
+
     private static void start(Context context) {
         if (serverSocket != null) return; //already running
+        if (context == null) return;
 
         appContext = context.getApplicationContext();
+        overrideLogDir = null;
 
         try {
+            File dir = logDir();
+            if (dir == null) return;
+
             // "-v time" prefixes each line with its date, the rotation keeps the recent
             // history bounded without any manual cleanup
             logcatProcess = new ProcessBuilder(
@@ -95,18 +138,15 @@ public final class DebugLogServer {
                 "-v",
                 "time",
                 "-f",
-                new File(logDir(), "debug.log").getAbsolutePath(),
+                new File(dir, "debug.log").getAbsolutePath(),
                 "-r",
                 String.valueOf(ROTATE_KB),
                 "-n",
                 String.valueOf(ROTATE_COUNT)
             ).start();
 
-            serverSocket = new ServerSocket(PORT);
-
-            acceptThread = new Thread(DebugLogServer::acceptLoop);
-            acceptThread.setDaemon(true);
-            acceptThread.start();
+            ServerSocket listener = new ServerSocket(PORT);
+            startListener(listener);
 
             registerService(appContext);
 
@@ -115,6 +155,30 @@ public final class DebugLogServer {
             Log.e(TAG, "failed to start the debug log server", e);
             stop();
         }
+    }
+
+    private static void startListener(ServerSocket listener) {
+        authToken = generateToken();
+        serverSocket = listener;
+
+        ThreadPoolExecutor executor = new ThreadPoolExecutor(
+            WORKER_THREADS,
+            WORKER_THREADS,
+            30,
+            TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(WORKER_QUEUE_CAPACITY),
+            runnable -> {
+                Thread thread = new Thread(runnable, "SPTV-debuglog-worker");
+                thread.setDaemon(true);
+                return thread;
+            }
+        );
+        executor.allowCoreThreadTimeOut(true);
+        workers = executor;
+
+        acceptThread = new Thread(() -> acceptLoop(listener, executor), "SPTV-debuglog-accept");
+        acceptThread.setDaemon(true);
+        acceptThread.start();
     }
 
     private static synchronized void stop() {
@@ -128,11 +192,27 @@ public final class DebugLogServer {
             nsdListener = null;
         }
 
-        if (serverSocket != null) {
+        ServerSocket listener = serverSocket;
+        serverSocket = null;
+        authToken = null;
+        overrideLogDir = null;
+
+        if (listener != null) {
             try {
-                serverSocket.close();
+                listener.close();
             } catch (IOException ignored) {}
-            serverSocket = null;
+        }
+
+        for (Socket client : activeClients) {
+            try {
+                client.close();
+            } catch (IOException ignored) {}
+        }
+        activeClients.clear();
+
+        if (workers != null) {
+            workers.shutdownNow();
+            workers = null;
         }
 
         acceptThread = null;
@@ -144,56 +224,228 @@ public final class DebugLogServer {
     }
 
     private static File logDir() {
-        File dir = appContext.getExternalFilesDir(null);
-        return dir != null ? dir : appContext.getFilesDir();
+        File testDir = overrideLogDir;
+        if (testDir != null) return testDir;
+        Context ctx = appContext;
+        if (ctx == null) return null;
+        File dir = ctx.getExternalFilesDir(null);
+        return dir != null ? dir : ctx.getFilesDir();
     }
 
-    private static void acceptLoop() {
-        while (serverSocket != null) {
-            try (Socket socket = serverSocket.accept()) {
-                socket.setSoTimeout(5000);
-                handleClient(socket);
-            } catch (Exception e) {
-                //One bad client (a stall past the read timeout, an early close) must not end
-                //the accept loop: serverSocket would stay non-null so start() never brings the
-                //server back. A real stop() nulls the socket, end the loop only then.
-                if (serverSocket == null) return;
+    private static void acceptLoop(ServerSocket listener, ThreadPoolExecutor executor) {
+        int consecutiveFailures = 0;
+
+        while (serverSocket == listener && !listener.isClosed()) {
+            try {
+                Socket socket = listener.accept();
+                consecutiveFailures = 0;
+                activeClients.add(socket);
+                try {
+                    executor.execute(() -> {
+                        try (Socket client = socket) {
+                            client.setSoTimeout(CLIENT_TIMEOUT_MS);
+                            handleClient(client);
+                        } catch (Exception ignored) {
+                            //One bad client (a stall past the read timeout, an early close) must not
+                            //affect other connections or end the accept loop.
+                        } finally {
+                            activeClients.remove(socket);
+                        }
+                    });
+                } catch (RuntimeException rejected) {
+                    try {
+                        socket.close();
+                    } catch (IOException ignored) {}
+                    activeClients.remove(socket);
+                }
+            } catch (IOException e) {
+                //A real stop() closes/nulls serverSocket; end the loop only then.
+                if (serverSocket != listener || listener.isClosed()) return;
+                consecutiveFailures++;
+                if (consecutiveFailures >= 10) {
+                    try {
+                        Thread.sleep(1000);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                }
             }
         }
     }
 
+    private static String readLine(InputStream input) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        int value;
+        while ((value = input.read()) != -1) {
+            if (value == '\n') return new String(bytes.toByteArray(), StandardCharsets.US_ASCII).trim();
+            if (bytes.size() >= 4096) throw new IOException("Header too large");
+            bytes.write(value);
+        }
+        throw new IOException("Incomplete request");
+    }
+
     private static void handleClient(Socket socket) throws IOException {
-        BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
-        String request = reader.readLine();
-
-        if (request == null || !request.startsWith("GET ")) return;
-
-        int end = request.indexOf(' ', 4);
-        String path = end > 4 ? request.substring(4, end) : "/";
-
-        String header;
-        while ((header = reader.readLine()) != null && !header.isEmpty()) {
-            //consume the headers, a malformed request with no blank line ends on the read timeout,
-            //a client that closes early ends on the null read instead of crashing the reader
+        InputStream input = socket.getInputStream();
+        String[] request = readLine(input).split(" ");
+        if (request.length != 3) {
+            respond(socket, 400, "text/plain; charset=utf-8", "Bad request");
+            return;
         }
 
-        byte[] body;
-        String contentType;
-
-        if (path.startsWith("/log")) {
-            body = collectLogs();
-            contentType = "text/plain; charset=utf-8";
-        } else {
-            body = infoPage().getBytes(StandardCharsets.UTF_8);
-            contentType = "text/html; charset=utf-8";
+        Map<String, String> headers = new HashMap<>();
+        int total = 0;
+        for (int i = 0; i < 32; i++) {
+            String line = readLine(input);
+            if (line.isEmpty()) break;
+            total += line.length();
+            if (total > 8192 || i == 31) throw new IOException("Too many headers");
+            int colon = line.indexOf(':');
+            if (colon <= 0) throw new IOException("Malformed header");
+            headers.put(line.substring(0, colon).toLowerCase(Locale.US), line.substring(colon + 1).trim());
         }
 
+        if (!"GET".equals(request[0])) {
+            respond(socket, 405, "text/plain; charset=utf-8", "GET required");
+            return;
+        }
+
+        String origin = headers.get("origin");
+        if (origin != null) {
+            String host = headers.get("host");
+            if (host == null || host.isEmpty() || !origin.equalsIgnoreCase("http://" + host)) {
+                respond(socket, 403, "text/plain; charset=utf-8", "Forbidden");
+                return;
+            }
+        }
+
+        String target = request[1];
+        int queryIdx = target.indexOf('?');
+        String path = queryIdx >= 0 ? target.substring(0, queryIdx) : target;
+        String query = queryIdx >= 0 ? target.substring(queryIdx + 1) : "";
+
+        if ("/".equals(path) || "/index.html".equals(path)) {
+            respond(socket, 200, "text/html; charset=utf-8", infoPage());
+            return;
+        }
+
+        if ("/log".equals(path)) {
+            String expected = authToken;
+            String supplied = extractToken(headers, query);
+            if (expected == null || expected.isEmpty() || !constantTimeEquals(expected, supplied)) {
+                respond(
+                    socket,
+                    401,
+                    "text/plain; charset=utf-8",
+                    "Unauthorized: provide the per-session pairing token via Authorization: Bearer <token>, X-SPTV-Debug-Token, or ?token=<token>."
+                );
+                return;
+            }
+            respond(socket, 200, "text/plain; charset=utf-8", collectLogs());
+            return;
+        }
+
+        respond(socket, 404, "text/plain; charset=utf-8", "Not found");
+    }
+
+    private static void respond(Socket socket, int status, String type, String body) throws IOException {
+        respond(socket, status, type, body.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void respond(Socket socket, int status, String type, byte[] body) throws IOException {
+        String reason;
+        switch (status) {
+            case 200:
+                reason = "OK";
+                break;
+            case 400:
+                reason = "Bad Request";
+                break;
+            case 401:
+                reason = "Unauthorized";
+                break;
+            case 403:
+                reason = "Forbidden";
+                break;
+            case 404:
+                reason = "Not Found";
+                break;
+            case 405:
+                reason = "Method Not Allowed";
+                break;
+            default:
+                reason = "Error";
+                break;
+        }
+        String extra = status == 401 ? "WWW-Authenticate: Bearer realm=\"SPTV Debug Logs\"\r\n" : "";
         OutputStream output = socket.getOutputStream();
         output.write(
-            ("HTTP/1.0 200 OK\r\nContent-Type: " + contentType + "\r\nContent-Length: " + body.length + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII)
+            ("HTTP/1.1 "
+                + status
+                + " "
+                + reason
+                + "\r\nContent-Type: "
+                + type
+                + "\r\nContent-Length: "
+                + body.length
+                + "\r\n"
+                + extra
+                + "Cache-Control: no-store"
+                + "\r\nX-Content-Type-Options: nosniff"
+                + "\r\nReferrer-Policy: no-referrer"
+                + "\r\nContent-Security-Policy: frame-ancestors 'none'"
+                + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII)
         );
         output.write(body);
         output.flush();
+    }
+
+    private static String generateToken() {
+        byte[] random = new byte[16];
+        new SecureRandom().nextBytes(random);
+        StringBuilder token = new StringBuilder(random.length * 2);
+        for (byte value : random) {
+            token.append(String.format(Locale.US, "%02x", value & 255));
+        }
+        return token.toString();
+    }
+
+    private static String extractToken(Map<String, String> headers, String query) {
+        String auth = headers.get("authorization");
+        if (auth != null && auth.length() > 7 && auth.substring(0, 7).equalsIgnoreCase("Bearer ")) {
+            return auth.substring(7).trim();
+        }
+        String headerToken = headers.get("x-sptv-debug-token");
+        if (headerToken != null && !headerToken.isEmpty()) return headerToken;
+        String pairingToken = headers.get("x-sptv-pairing");
+        if (pairingToken != null && !pairingToken.isEmpty()) return pairingToken;
+        if (query != null && !query.isEmpty()) {
+            for (String param : query.split("&")) {
+                if (param.startsWith("token=")) {
+                    try {
+                        return URLDecoder.decode(param.substring(6), "UTF-8").trim();
+                    } catch (IllegalArgumentException | UnsupportedEncodingException ignored) {
+                        return "";
+                    }
+                }
+            }
+        }
+        return "";
+    }
+
+    private static boolean constantTimeEquals(String expected, String supplied) {
+        if (expected == null || supplied == null || supplied.isEmpty()) return false;
+        return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), supplied.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String escapeHtml(String value) {
+        if (value == null) return "";
+        return value
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace("\"", "&quot;")
+            .replace("'", "&#39;");
     }
 
     /**
@@ -205,6 +457,7 @@ public final class DebugLogServer {
     }
 
     static byte[] collectLogFiles(File directory) {
+        if (directory == null) return new byte[0];
         ByteArrayOutputStream output = new ByteArrayOutputStream(64 * 1024);
 
         try {
@@ -256,15 +509,20 @@ public final class DebugLogServer {
     private static String infoPage() {
         return "<!DOCTYPE html><html><head><meta charset='utf-8'><title>SPTV debug logs</title></head><body>"
             + "<h3>Smarter Purple TV debug logs</h3>"
-            + "<p><a href='/log'>Download the logs</a> (plain text, most recent "
+            + "<form method='get' action='/log'>"
+            + "<label for='token'>Pairing token: </label>"
+            + "<input id='token' name='token' type='password' autocomplete='off' required> "
+            + "<button type='submit'>Download the logs</button>"
+            + "</form>"
+            + "<p>Plain text, most recent "
             + (ROTATE_KB * (ROTATE_COUNT + 1))
-            + "kb max)</p>"
+            + "kb max. You can also send <code>Authorization: Bearer &lt;token&gt;</code> or <code>X-SPTV-Debug-Token: &lt;token&gt;</code>.</p>"
             + "<p>Device: "
-            + Build.MANUFACTURER
+            + escapeHtml(Build.MANUFACTURER)
             + " "
-            + Build.MODEL
+            + escapeHtml(Build.MODEL)
             + ", android "
-            + Build.VERSION.RELEASE
+            + escapeHtml(Build.VERSION.RELEASE)
             + "</p>"
             + "<p>This server only exposes this app's own logs and only on the local network. It can be disabled in the app settings.</p>"
             + "</body></html>";

@@ -707,6 +707,9 @@ function en_USLang() {
     STR_DEBUG_LOG = 'Debug logs';
     STR_DEBUG_LOG_SUMMARY =
         'When enabled, the app saves its own logs and serves them over the local network (http port 8977), so they can be read from a computer on the same network to help diagnose issues. Only this app logs are exposed, and only inside your network.';
+    STR_DEBUG_LOG_TOKEN = 'Debug log pairing token';
+    STR_DEBUG_LOG_TOKEN_SUMMARY =
+        'Enter this per-session token at http://<TV-IP>:8977/ (or send Authorization: Bearer <token>) to download logs. Rotates when restarted.';
     STR_HIDE_LIVE_SEEK_BAR = 'Hide live seek bar';
     STR_HIDE_LIVE_SEEK_BAR_SUMMARY =
         'When enabled, live streams no longer show the seek bar (timeline) while the player menu is open, and its once a second updates stop, which can prevent frame drops on slower TVs. VODs and clips keep their bar.';

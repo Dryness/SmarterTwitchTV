@@ -1960,14 +1960,14 @@ public class PlayerActivity extends Activity {
         }
 
         WebSettings websettings = mWebView.getSettings();
+        final boolean allowLocalAssets = Constants.PageUrl.startsWith("file:///android_asset/");
 
         websettings.setJavaScriptEnabled(true);
         websettings.setDomStorageEnabled(true);
-        websettings.setAllowFileAccess(true);
-        websettings.setAllowContentAccess(true);
-        //TODO check deprecation
-        websettings.setAllowFileAccessFromFileURLs(true);
-        websettings.setAllowUniversalAccessFromFileURLs(true);
+        websettings.setAllowFileAccess(allowLocalAssets);
+        websettings.setAllowContentAccess(false);
+        websettings.setAllowFileAccessFromFileURLs(allowLocalAssets);
+        websettings.setAllowUniversalAccessFromFileURLs(allowLocalAssets);
         websettings.setUseWideViewPort(true);
         websettings.setCacheMode(WebSettings.LOAD_NO_CACHE);
 
@@ -1983,13 +1983,18 @@ public class PlayerActivity extends Activity {
                 @SuppressWarnings({ "deprecation", "RedundantSuppression" })
                 @Override
                 public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                    return false;
+                    return !Tools.isAllowedWebViewUrl(url, allowLocalAssets, true);
                 }
 
                 @TargetApi(Build.VERSION_CODES.N)
                 @Override
                 public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                    return false;
+                    if (request == null || request.getUrl() == null) return true;
+                    String url = request.getUrl().toString();
+                    if (request.isForMainFrame()) {
+                        return !Tools.isAllowedWebViewUrl(url, allowLocalAssets, true);
+                    }
+                    return !(Tools.isAllowedWebViewUrl(url, allowLocalAssets, true) || Tools.isHttpsUrl(url));
                 }
 
                 @Override
@@ -2015,13 +2020,8 @@ public class PlayerActivity extends Activity {
                     CheckURL(request.getUrl().toString());
                 }
 
-                @SuppressLint("WebViewClientOnReceivedSslError")
                 @Override
                 public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
-                    if (Objects.equals(error.getUrl(), Constants.PageUrl)) {
-                        handler.proceed();
-                    }
-
                     handler.cancel();
                 }
 
@@ -2084,14 +2084,14 @@ public class PlayerActivity extends Activity {
         }
 
         WebSettings websettings = mWebViewKey.getSettings();
+        final boolean allowKeyLocalAssets = Constants.KeyPageUrl.startsWith("file:///android_asset/");
 
         websettings.setJavaScriptEnabled(true);
         websettings.setDomStorageEnabled(true);
-        websettings.setAllowFileAccess(true);
-        websettings.setAllowContentAccess(true);
-        //TODO check deprecation
-        websettings.setAllowFileAccessFromFileURLs(true);
-        websettings.setAllowUniversalAccessFromFileURLs(true);
+        websettings.setAllowFileAccess(allowKeyLocalAssets);
+        websettings.setAllowContentAccess(false);
+        websettings.setAllowFileAccessFromFileURLs(allowKeyLocalAssets);
+        websettings.setAllowUniversalAccessFromFileURLs(allowKeyLocalAssets);
         websettings.setUseWideViewPort(true);
         websettings.setCacheMode(WebSettings.LOAD_NO_CACHE);
 
@@ -2109,13 +2109,14 @@ public class PlayerActivity extends Activity {
                 @SuppressWarnings({ "deprecation", "RedundantSuppression" })
                 @Override
                 public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                    return false;
+                    return !Tools.isAllowedWebViewUrl(url, allowKeyLocalAssets, false);
                 }
 
                 @TargetApi(Build.VERSION_CODES.N)
                 @Override
                 public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                    return false;
+                    if (request == null || request.getUrl() == null) return true;
+                    return !Tools.isAllowedWebViewUrl(request.getUrl().toString(), allowKeyLocalAssets, false);
                 }
 
                 @Override
@@ -2144,19 +2145,14 @@ public class PlayerActivity extends Activity {
                     CheckURL(request.getUrl().toString());
                 }
 
-                @SuppressLint("WebViewClientOnReceivedSslError")
                 @Override
                 public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
-                    if (Objects.equals(error.getUrl(), Constants.KeyPageUrl)) {
-                        handler.proceed();
-                    }
-
                     handler.cancel();
                 }
 
                 void CheckURL(String url) {
                     if (Objects.equals(url, Constants.KeyPageUrl)) {
-                        mWebView.loadUrl(Constants.KeyPageUrlBackup);
+                        mWebViewKey.loadUrl(Constants.KeyPageUrlBackup);
                     }
                 }
             }
@@ -2606,12 +2602,30 @@ public class PlayerActivity extends Activity {
         }
 
         void loadUrlInternal(String url) {
+            boolean allowLocalAssets = Constants.PageUrl.startsWith("file:///android_asset/");
+            if (!Tools.isAllowedWebViewUrl(url, allowLocalAssets, true)) {
+                Tools.recordException(
+                    TAG,
+                    "loadUrlInternal blocked disallowed URL: " + url,
+                    new IllegalArgumentException("Disallowed WebView URL")
+                );
+                return;
+            }
             isAppUrlPageUrl = url.contains(AppUrl);
             LoadUrlWebView(url);
         }
 
         @JavascriptInterface
         public void CleanAndLoadUrl(String url) {
+            boolean allowLocalAssets = Constants.PageUrl.startsWith("file:///android_asset/");
+            if (!Tools.isAllowedWebViewUrl(url, allowLocalAssets, true)) {
+                Tools.recordException(
+                    TAG,
+                    "CleanAndLoadUrl blocked disallowed URL: " + url,
+                    new IllegalArgumentException("Disallowed WebView URL")
+                );
+                return;
+            }
             requests.post(PlayerActivity.this::runOnUiThread, () -> {
                 requests.navigate();
                 ClearWebViewCache(false);
@@ -2790,6 +2804,11 @@ public class PlayerActivity extends Activity {
         public void SetDebugLog(boolean enable) {
             appPreferences.put(Constants.PREF_DEBUG_LOGS, enable);
             DebugLogServer.setEnabled(mWebViewContext, enable);
+        }
+
+        @JavascriptInterface
+        public String GetDebugLogToken() {
+            return DebugLogServer.getAuthToken();
         }
 
         @JavascriptInterface

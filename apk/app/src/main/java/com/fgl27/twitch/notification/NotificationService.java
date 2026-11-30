@@ -67,6 +67,11 @@ public class NotificationService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         startNotification();
 
+        if (intent == null) {
+            startService();
+            return START_STICKY;
+        }
+
         try {
             String action = intent.getAction();
 
@@ -158,8 +163,6 @@ public class NotificationService extends Service {
     }
 
     private void startService() {
-        super.onCreate();
-
         appPreferences = new AppPreferences(context);
 
         String tempUserId = Tools.getString(Constants.PREF_USER_ID, null, appPreferences);
