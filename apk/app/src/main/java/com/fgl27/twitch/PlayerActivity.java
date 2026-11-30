@@ -260,6 +260,7 @@ public class PlayerActivity extends Activity {
     private final int PlayerAccountPlus = PlayerAccount + 1;
 
     private final ProgressBar[] loadingView = new ProgressBar[PlayerAccount + 3];
+    private ProgressBar previewLoadingView;
 
     private boolean IsUsingSurfaceView;
     private boolean reUsePlayer = true;
@@ -502,6 +503,8 @@ public class PlayerActivity extends Activity {
 
         loadingView[5] = findViewById(R.id.loading);
         loadingView[5].setLayoutParams(DefaultLoadingLayout);
+
+        previewLoadingView = findViewById(R.id.loading_preview);
 
         //Set default warning text size base on screen size
         float textSize = (ScreenSize.y / 100.0f) * ScaleDensity * 2;
@@ -870,6 +873,7 @@ public class PlayerActivity extends Activity {
         }
 
         PlayerObj[position].CheckHandler.removeCallbacksAndMessages(null);
+        if (position == 0) hidePreviewLoading();
         resetPreviewFade(PlayerObj[position].playerView);
         PlayerObj[position].playerView.setVisibility(View.GONE);
         //A stopped player is no longer held, drops its ads in progress label
@@ -1005,6 +1009,25 @@ public class PlayerActivity extends Activity {
 
     private void hideLoading(int position) {
         loadingView[position].setVisibility(View.GONE);
+    }
+
+    private void showPreviewLoading(FrameLayout.LayoutParams box) {
+        if (previewLoadingView == null || box == null || DefaultLoadingLayout == null) return;
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+            DefaultLoadingLayout.width,
+            DefaultLoadingLayout.height,
+            Gravity.LEFT | Gravity.BOTTOM
+        );
+        params.leftMargin = box.leftMargin + Math.max(0, (box.width - DefaultLoadingLayout.width) / 2);
+        params.bottomMargin = box.bottomMargin + Math.max(0, (box.height - DefaultLoadingLayout.height) / 2);
+        previewLoadingView.setLayoutParams(params);
+        previewLoadingView.setVisibility(View.VISIBLE);
+    }
+
+    private void hidePreviewLoading() {
+        if (previewLoadingView != null && previewLoadingView.getVisibility() != View.GONE) {
+            previewLoadingView.setVisibility(View.GONE);
+        }
     }
 
     private void SetDefaultLayouts() {
@@ -3157,6 +3180,7 @@ public class PlayerActivity extends Activity {
                         ResetPPView();
                     }
 
+                    if (position == 0) hidePreviewLoading();
                     VideoWebHolder.bringChildToFront(mWebView);
 
                     Set_PlayerObj(
@@ -3193,6 +3217,7 @@ public class PlayerActivity extends Activity {
 
         void mFixViewPosition(int position, int Type) {
             hideLoading(5);
+            if (position == 0) hidePreviewLoading();
             PlayerObj[position].isScreenPreview = false;
             PlayerObj[position].Type = Type;
             resetPreviewFade(PlayerObj[position].playerView);
@@ -3441,6 +3466,7 @@ public class PlayerActivity extends Activity {
                 VideoWebHolder.bringChildToFront(mWebView);
 
                 Set_PlayerObj(true, 1, 0, 0, 0);
+                showPreviewLoading(PlayerViewSidePanel);
 
                 SetupPlayer(0);
             });
@@ -3475,6 +3501,7 @@ public class PlayerActivity extends Activity {
                 VideoWebHolder.bringChildToFront(mWebView);
 
                 Set_PlayerObj(true, Type, ResumePosition, 0, 0);
+                showPreviewLoading(PlayerViewScreensLayout);
 
                 SetupPlayer(0);
             });
@@ -3486,7 +3513,10 @@ public class PlayerActivity extends Activity {
                 PlayerObj[0].isScreenPreview = true;
                 PlayerObj[0].playerView.setLayoutParams(PlayerViewSidePanel);
                 if (PlayerObj[0].previewFrameRendered) {
+                    hidePreviewLoading();
                     VideoWebHolder.bringChildToFront(VideoHolder);
+                } else if (PlayerObj[0].player != null) {
+                    showPreviewLoading(PlayerViewSidePanel);
                 }
             });
         }
@@ -3499,7 +3529,10 @@ public class PlayerActivity extends Activity {
                     PlayerViewScreensLayout = Tools.BasePreviewLayout(bottom, right, left, web_height, ScreenSize, bigger);
                     PlayerObj[0].playerView.setLayoutParams(PlayerViewScreensLayout);
                     if (PlayerObj[0].previewFrameRendered) {
+                        hidePreviewLoading();
                         VideoWebHolder.bringChildToFront(VideoHolder);
+                    } else {
+                        showPreviewLoading(PlayerViewScreensLayout);
                     }
                 }
             });
@@ -4083,6 +4116,7 @@ public class PlayerActivity extends Activity {
             PlayerObj[position].previewFrameRendered = true;
             if (position == 4 || PlayerObj[position].isScreenPreview) {
                 if (position == 0 && PlayerObj[position].isScreenPreview) {
+                    hidePreviewLoading();
                     VideoWebHolder.bringChildToFront(VideoHolder);
                     LoadUrlWebView("javascript:smartTwitchTV.Play_UpdateDuration(" + PlayerObj[0].player.getDuration() + ")");
                 }

@@ -174,6 +174,15 @@
         android:indeterminateTint="@android:color/white"
         android:visibility="gone" />
 
+    <ProgressBar
+        android:id="@+id/loading_preview"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/shadow"
+        android:indeterminate="true"
+        android:indeterminateTint="@android:color/white"
+        android:visibility="gone" />
+
     <TextView
         android:id="@+id/warning"
         android:layout_width="match_parent"
