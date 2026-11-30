@@ -18,6 +18,7 @@ var child = require('child_process');
 var TESTS = [
     'account-navigation',
     'ad-filter',
+    'android-security',
     'background-screen',
     'channel-points',
     'chat-badge',

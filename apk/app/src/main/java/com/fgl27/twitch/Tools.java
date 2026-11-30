@@ -88,6 +88,7 @@ import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.lang.reflect.Type;
 import java.net.HttpURLConnection;
+import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -300,14 +301,78 @@ public final class Tools {
         }
     }
 
+    static final int MAX_READ_FULLY_BYTES = 16 * 1024 * 1024;
+    private static final int MAX_APK_REDIRECTS = 5;
+
+    static boolean isAllowedApkDownloadUrl(@Nullable String rawUrl) {
+        if (rawUrl == null || rawUrl.isEmpty()) return false;
+        try {
+            URI uri = URI.create(rawUrl.trim());
+            if (!"https".equalsIgnoreCase(uri.getScheme())) return false;
+            if (uri.getRawUserInfo() != null) return false;
+            String host = uri.getHost();
+            if (host == null || host.isEmpty()) return false;
+            host = host.toLowerCase(Locale.ROOT);
+            return (
+                host.equals("github.com") ||
+                host.equals("objects.githubusercontent.com") ||
+                host.equals("release-assets.githubusercontent.com") ||
+                host.equals("github-releases.githubusercontent.com")
+            );
+        } catch (IllegalArgumentException ignore) {
+            return false;
+        }
+    }
+
+    static boolean isAllowedWebViewUrl(@Nullable String rawUrl, boolean allowLocalAssets, boolean allowAuthHosts) {
+        if (rawUrl == null || rawUrl.isEmpty()) return false;
+        String trimmed = rawUrl.trim();
+        if (allowLocalAssets && trimmed.startsWith("file:///android_asset/app/") && !trimmed.contains("..")) {
+            return true;
+        }
+        try {
+            URI uri = URI.create(trimmed);
+            if (!"https".equalsIgnoreCase(uri.getScheme())) return false;
+            if (uri.getRawUserInfo() != null) return false;
+            String host = uri.getHost();
+            if (host == null || host.isEmpty()) return false;
+            host = host.toLowerCase(Locale.ROOT);
+            if (
+                host.equals("yofardev.github.io") ||
+                host.equals("fgl27.github.io") ||
+                host.equals("smarttv-client-for-twitch.web.app")
+            ) {
+                return true;
+            }
+            return allowAuthHosts && (host.equals("twitch.tv") || host.endsWith(".twitch.tv"));
+        } catch (IllegalArgumentException ignore) {
+            return false;
+        }
+    }
+
+    static boolean isHttpsUrl(@Nullable String rawUrl) {
+        if (rawUrl == null || rawUrl.isEmpty()) return false;
+        try {
+            URI uri = URI.create(rawUrl.trim());
+            return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && !uri.getHost().isEmpty();
+        } catch (IllegalArgumentException ignore) {
+            return false;
+        }
+    }
+
     static String readFullyString(InputStream in) throws Throwable { //OutOfMemoryError, IOException or NullPointerException
         if (in == null) return "";
 
         try {
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            byte[] buffer = new byte[1024];
+            byte[] buffer = new byte[8192];
             int count;
+            int totalRead = 0;
             while ((count = in.read(buffer)) != -1) {
+                totalRead += count;
+                if (totalRead > MAX_READ_FULLY_BYTES) {
+                    throw new IOException("Stream exceeded maximum length of " + MAX_READ_FULLY_BYTES + " bytes");
+                }
                 bytes.write(buffer, 0, count);
             }
             return bytes.toString("UTF-8");
@@ -1009,50 +1074,82 @@ public final class Tools {
     }
 
     static String DownloadAPK(String apkURL, Context context) {
+        if (!isAllowedApkDownloadUrl(apkURL)) {
+            recordException(TAG, "DownloadAPK rejected URL: " + apkURL, new SecurityException("Disallowed APK URL"));
+            return null;
+        }
+
         HttpURLConnection urlConnection = null;
         InputStream input = null;
         OutputStream output = null;
+        File file = null;
 
         try {
-            urlConnection = (HttpURLConnection) new URL(apkURL).openConnection();
-            urlConnection.setConnectTimeout(15000);
-            urlConnection.setReadTimeout(15000);
+            String currentUrl = apkURL;
+            int status = -1;
 
-            urlConnection.connect();
-
-            int status = urlConnection.getResponseCode();
-
-            if (status != -1) {
-                if (status == 200) {
-                    File file = GetUpdateFile(context);
-                    if (file == null) return null;
-
-                    input = urlConnection.getInputStream();
-                    output = new FileOutputStream(file);
-
-                    byte[] buffer = new byte[1024];
-                    int count;
-                    long started = android.os.SystemClock.elapsedRealtime();
-                    long received = 0;
-                    while ((count = input.read(buffer)) != -1) {
-                        if (android.os.SystemClock.elapsedRealtime() - started > 90000) {
-                            throw new java.io.IOException("APK download exceeded 90 seconds");
-                        }
-                        output.write(buffer, 0, count);
-                        received += count;
-                    }
-                    if (received == 0 || (urlConnection.getContentLength() > 0 && received != urlConnection.getContentLength())) {
-                        throw new java.io.IOException("Incomplete APK download");
-                    }
-
-                    return file.getAbsolutePath();
-                } else {
-                    return null;
+            for (int redirects = 0; redirects <= MAX_APK_REDIRECTS; redirects++) {
+                if (!isAllowedApkDownloadUrl(currentUrl)) {
+                    throw new IOException("Disallowed APK download redirect target");
                 }
-            } else {
-                return null;
+
+                urlConnection = (HttpURLConnection) new URL(currentUrl).openConnection();
+                urlConnection.setInstanceFollowRedirects(false);
+                urlConnection.setConnectTimeout(15000);
+                urlConnection.setReadTimeout(15000);
+
+                urlConnection.connect();
+                status = urlConnection.getResponseCode();
+
+                if (
+                    status == HttpURLConnection.HTTP_MOVED_PERM ||
+                    status == HttpURLConnection.HTTP_MOVED_TEMP ||
+                    status == HttpURLConnection.HTTP_SEE_OTHER ||
+                    status == 307 ||
+                    status == 308
+                ) {
+                    String location = urlConnection.getHeaderField("Location");
+                    urlConnection.disconnect();
+                    urlConnection = null;
+                    if (location == null || location.isEmpty()) {
+                        throw new IOException("Redirect without Location header");
+                    }
+                    currentUrl = new URL(new URL(currentUrl), location).toString();
+                    continue;
+                }
+                break;
             }
+
+            if (status == HttpURLConnection.HTTP_OK && urlConnection != null) {
+                file = GetUpdateFile(context);
+                if (file == null) return null;
+
+                input = urlConnection.getInputStream();
+                output = new FileOutputStream(file);
+
+                byte[] buffer = new byte[8192];
+                int count;
+                long started = android.os.SystemClock.elapsedRealtime();
+                long received = 0;
+                while ((count = input.read(buffer)) != -1) {
+                    if (android.os.SystemClock.elapsedRealtime() - started > 90000) {
+                        throw new java.io.IOException("APK download exceeded 90 seconds");
+                    }
+                    output.write(buffer, 0, count);
+                    received += count;
+                }
+                if (received == 0 || (urlConnection.getContentLength() > 0 && received != urlConnection.getContentLength())) {
+                    throw new java.io.IOException("Incomplete APK download");
+                }
+
+                return file.getAbsolutePath();
+            }
+            return null;
         } catch (Throwable e) {
+            if (file != null && file.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                file.delete();
+            }
             recordException(TAG, "DownloadAPK ", e);
             return null;
         } finally {
