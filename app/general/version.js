@@ -23,9 +23,17 @@ var version = {
     VersionBase: '3.0',
     publishVersionCode: 405, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
     ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/405/SmarterPurpleTV_3_0_405.apk',
-    WebVersion: 'November 29 2026',
-    WebTag: 812, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    WebVersion: 'November 30 2026',
+    WebTag: 813, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'November 30 2026 (Web 813)',
+            changes: [
+                'Fix: malformed or empty responses from Twitch, Google Drive or the app no longer crash screens, players or dialogs; they now fall back to the normal error handling (#55, thanks jarvis-98)',
+                'Fix: live chat no longer keeps an old connection open when it reconnects, and late messages from a closed connection are ignored (#55)',
+                'Fix: chat, the side panel and offline-channel banners no longer break when no user is logged in or the channel returns no data; stale clip and VOD info is ignored after switching quickly (#55)'
+            ]
+        },
         {
             title: 'November 29 2026 (Web 812)',
             changes: [

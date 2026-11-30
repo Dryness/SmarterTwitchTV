@@ -8765,9 +8765,17 @@
         VersionBase: '3.0',
         publishVersionCode: 405, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
         ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/405/SmarterPurpleTV_3_0_405.apk',
-        WebVersion: 'November 29 2026',
-        WebTag: 812, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebVersion: 'November 30 2026',
+        WebTag: 813, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'November 30 2026 (Web 813)',
+                changes: [
+                    'Fix: malformed or empty responses from Twitch, Google Drive or the app no longer crash screens, players or dialogs; they now fall back to the normal error handling (#55, thanks jarvis-98)',
+                    'Fix: live chat no longer keeps an old connection open when it reconnects, and late messages from a closed connection are ignored (#55)',
+                    'Fix: chat, the side panel and offline-channel banners no longer break when no user is logged in or the channel returns no data; stale clip and VOD info is ignored after switching quickly (#55)'
+                ]
+            },
             {
                 title: 'November 29 2026 (Web 812)',
                 changes: [
@@ -9479,7 +9487,7 @@
             var obj = OSInterface_mMethodUrlHeaders(AddCode_ValidateUrl, DefaultHttpGetTimeout, null, null, 0, JSON.stringify(header));
 
             if (obj) {
-                obj = JSON.parse(obj);
+                obj = Main_SafeJsonParse(obj, null);
 
                 if (obj) {
                     AddCode_AppTokenCheckReady(obj);
@@ -9495,7 +9503,7 @@
         if (obj.status === 200) {
             Main_initWindowsEnd();
 
-            var data = JSON.parse(obj.responseText);
+            var data = Main_SafeJsonParse(obj.responseText, {});
 
             window.setTimeout(
                 function () {
@@ -9518,7 +9526,7 @@
                 callbackFunc,
                 callbackFuncNOK,
                 key,
-                JSON.parse(OSInterface_mMethodUrlHeaders(url, DefaultHttpGetTimeout, 'POST', null, 0, null))
+                Main_SafeJsonParse(OSInterface_mMethodUrlHeaders(url, DefaultHttpGetTimeout, 'POST', null, 0, null), {status: 0})
             );
         } else {
             if (!Main_IsOn_OSInterface) {
@@ -9558,7 +9566,7 @@
             eval(callbackSucess), // jshint ignore:line
             eval(calbackError), // jshint ignore:line
             key,
-            JSON.parse(result)
+            Main_SafeJsonParse(result, {status: 0})
         ); // jshint ignore:line
     }
 
@@ -9576,7 +9584,7 @@
     }
 
     function AddCode_AppTokenSuccess(responseText, position, callbackFunc, key) {
-        var response = JSON.parse(responseText);
+        var response = Main_SafeJsonParse(responseText, null);
 
         if (response) {
             AddCode_main_token = response.access_token;
@@ -9701,9 +9709,9 @@
     function AddCode_RequestCheckFollowSucess(obj) {
         if (obj.status === 200) {
             //yes
-            var response = JSON.parse(obj.responseText);
+            var response = Main_SafeJsonParse(obj.responseText, null);
 
-            if (response && response.data.length) {
+            if (response && response.data && response.data.length) {
                 AddCode_RequestCheckFollowOK();
             } else {
                 AddCode_RequestCheckFollowError();
@@ -9753,9 +9761,10 @@
 
     function AddCode_FollowSucess(obj) {
         if (obj.status === 200) {
-            var data = JSON.parse(obj.responseText).data;
+            var parsed = Main_SafeJsonParse(obj.responseText, null);
+            var data = parsed && parsed.data;
 
-            AddCode_IsFollowing = Boolean(data.followUser);
+            if (data) AddCode_IsFollowing = Boolean(data.followUser);
         } else if (obj.status === 401 || obj.status === 403) {
             //token expired
 
@@ -9791,9 +9800,10 @@
 
     function AddCode_UnFollowSucess(obj) {
         if (obj.status === 200) {
-            var data = JSON.parse(obj.responseText).data;
+            var parsed = Main_SafeJsonParse(obj.responseText, null);
+            var data = parsed && parsed.data;
 
-            AddCode_IsFollowing = !Boolean(data.unfollowUser);
+            if (data) AddCode_IsFollowing = !Boolean(data.unfollowUser);
         } else if (obj.status === 401 || obj.status === 403) {
             //token expired
 
@@ -9922,7 +9932,11 @@
         if (!AddUser_IsInUserScreen()) return;
 
         if (resultObj.status === 200) {
-            var data = JSON.parse(resultObj.responseText);
+            var data = Main_SafeJsonParse(resultObj.responseText, null);
+            if (!data || !data.device_code) {
+                AddUser_getCodeError();
+                return;
+            }
 
             AddUser_DeviceCode = data.device_code;
             AddUser_ShowCode(data.user_code, data.verification_uri);
@@ -10044,11 +10058,15 @@
 
         var data;
         if (resultObj.status === 200) {
-            data = JSON.parse(resultObj.responseText);
+            data = Main_SafeJsonParse(resultObj.responseText, null);
+            if (!data || !data.access_token) {
+                AddUser_getCodeError();
+                return;
+            }
             AddUser_getDeviceCodeToken = data.access_token;
             AddUser_getUserToken();
         } else if (resultObj.status === 400) {
-            data = JSON.parse(resultObj.responseText);
+            data = Main_SafeJsonParse(resultObj.responseText, {});
             if (Main_A_includes_B(data.message, 'authorization_pending') || Main_A_includes_B(data.message, 'slow_down')) {
                 AddUser_getCodeCheck(AddUser_DeviceCodeTimeout);
             } else {
@@ -10217,9 +10235,9 @@
     }
 
     function AddUser_UpdateUsersSuccess(response, position) {
-        var user = JSON.parse(response);
+        var user = Main_SafeJsonParse(response, null);
 
-        if (user.data.length) {
+        if (user && user.data && user.data.length) {
             user = user.data[0];
 
             if (Main_A_equals_B(AddUser_UsernameArray[position].name, user.login)) {
@@ -10234,7 +10252,8 @@
     }
 
     function AddUser_SaveNewUser(responseText) {
-        var data = JSON.parse(responseText).data;
+        var parsed = Main_SafeJsonParse(responseText, null);
+        var data = parsed && parsed.data;
         if (data && data.length) {
             AddUser_Username = data[0];
             var userObj = {
@@ -10491,12 +10510,14 @@
 
     function GDriveDeviceRefreshSuccess(obj) {
         if (obj.status === 200) {
-            var data = JSON.parse(obj.responseText);
-            GDriveConfig.accessToken = data.access_token;
+            var data = Main_SafeJsonParse(obj.responseText, null);
+            if (data && data.access_token) {
+                GDriveConfig.accessToken = data.access_token;
 
-            GDriveSetHeader();
-            GDriveSetExpires(data);
-            GDriveSaveConfig();
+                GDriveSetHeader();
+                GDriveSetExpires(data);
+                GDriveSaveConfig();
+            }
         } else {
             GDriveGetBackupAPI_Fail();
         }
@@ -10525,7 +10546,8 @@
     }
 
     function GDriveUpFileSuccessSave(obj) {
-        var data = JSON.parse(obj.responseText);
+        var data = Main_SafeJsonParse(obj.responseText, null);
+        if (!data || !data.id) return;
         GDriveConfig.fileID = data.id;
 
         GDriveSaveConfig();
@@ -10861,8 +10883,8 @@
     }
 
     function GDriveSyncFromBackupSyncUser(backup) {
-        var backupUsersArray = JSON.parse(backup[AddUser_UserArrayItemName] || '[]');
-        var backupUsersDeletedArray = JSON.parse(backup[AddUser_UsernameArrayRemovedItemName] || '{}');
+        var backupUsersArray = Main_SafeJsonParse(backup[AddUser_UserArrayItemName], []) || [];
+        var backupUsersDeletedArray = Main_SafeJsonParse(backup[AddUser_UsernameArrayRemovedItemName], {}) || {};
 
         if (
             backupUsersArray &&
@@ -10874,7 +10896,7 @@
     }
 
     function GDriveSyncFromBackupSyncHistoryBlocked(backup) {
-        var historyBlocked = JSON.parse(backup[Main_values_History_data_ItemName] || '{}');
+        var historyBlocked = Main_SafeJsonParse(backup[Main_values_History_data_ItemName], {});
 
         if (historyBlocked) {
             GDriveSyncBackups(historyBlocked);
@@ -10967,7 +10989,7 @@
         if (obj.status === 200) {
             GDriveDownloadBackupFileSuccessSync(obj);
         } else if (obj.status === 404) {
-            var data = JSON.parse(obj.responseText);
+            var data = Main_SafeJsonParse(obj.responseText, null);
 
             if (data && data.error && data.error.message && Main_A_includes_B(data.error.message, 'File not found')) {
                 GDriveConfig.fileID = null;
@@ -10994,7 +11016,7 @@
         if (obj.status === 200) {
             GDriveUpFileSuccessSave(obj);
         } else if (obj.status === 404) {
-            var data = JSON.parse(obj.responseText);
+            var data = Main_SafeJsonParse(obj.responseText, null);
 
             if (data && data.error && data.error.message && Main_A_includes_B(data.error.message, 'File not found')) {
                 console.log('GDriveUpFileSuccess', data.error.message);
@@ -11258,7 +11280,8 @@
 
     function GDriveValidateTokenSuccess(obj) {
         if (obj.status === 200) {
-            GDriveSetExpires(JSON.parse(obj.responseText));
+            var data = Main_SafeJsonParse(obj.responseText, null);
+            if (data) GDriveSetExpires(data);
 
             GDriveRestoreStart();
         } else {
@@ -11283,7 +11306,8 @@
 
     function GDriveGetUserInfoSuccess(obj) {
         if (obj.status === 200) {
-            var data = JSON.parse(obj.responseText);
+            var data = Main_SafeJsonParse(obj.responseText, null);
+            if (!data) return;
 
             GDriveConfig.userEmail = data.email;
             GDriveConfig.userImgURL = data.picture;
@@ -11303,7 +11327,8 @@
 
     function GDriveRefreshSuccess(obj) {
         if (obj.status === 200) {
-            var data = JSON.parse(obj.responseText);
+            var data = Main_SafeJsonParse(obj.responseText, null);
+            if (!data || !data.access_token) return;
             GDriveConfig.accessToken = data.access_token;
 
             GDriveSetHeader();
@@ -11339,9 +11364,9 @@
     }
 
     function GDriveSaveFileInfo(obj) {
-        var data = JSON.parse(obj.responseText);
+        var data = Main_SafeJsonParse(obj.responseText, null);
 
-        if (!data.files || !data.files.length) {
+        if (!data || !data.files || !data.files.length) {
             return;
         }
 
@@ -11412,7 +11437,8 @@
     }
 
     function GDriveSyncBackupFile(backup) {
-        var date = JSON.parse(backup[GDriveConfigItemName] || '{}').lastBackupDate || new Date().getTime(),
+        var configObj = Main_SafeJsonParse(backup[GDriveConfigItemName], {}) || {},
+            date = configObj.lastBackupDate || new Date().getTime(),
             syncEnabled = Settings_value.sync_enabled.defaultValue,
             doUser = syncEnabled && Settings_value.sync_users.defaultValue,
             doHistory = syncEnabled && Settings_value.sync_history.defaultValue,
@@ -11442,7 +11468,7 @@
     }
 
     function GDriveCheckMainUser(backup) {
-        var backupUsersArray = JSON.parse(backup[AddUser_UserArrayItemName] || '[]');
+        var backupUsersArray = Main_SafeJsonParse(backup[AddUser_UserArrayItemName], []) || [];
 
         if (backupUsersArray.length && AddUser_UsernameArray.length && backupUsersArray[0].id !== AddUser_UsernameArray[0].id) {
             var position = AddUser_UserFindPos(backupUsersArray[0].id);
@@ -11486,18 +11512,20 @@
 
     function GDriveGetCodesSuccess(obj) {
         if (obj.status === 200) {
-            var data = JSON.parse(obj.responseText);
-            GDriveDeviceCode = data.device_code;
+            var data = Main_SafeJsonParse(obj.responseText, null);
+            if (data && data.device_code && data.user_code && data.verification_url) {
+                GDriveDeviceCode = data.device_code;
 
-            //update instruction on the screen
-            var urlDiv = STR_DIV_LINK + DefaultMakeLink(data.verification_url) + '</div>',
-                codeDiv = STR_BR + STR_BR + data.user_code.replace(/-/g, '') + STR_BR + STR_BR;
+                //update instruction on the screen
+                var urlDiv = STR_DIV_LINK + DefaultMakeLink(data.verification_url) + '</div>',
+                    codeDiv = STR_BR + STR_BR + data.user_code.replace(/-/g, '') + STR_BR + STR_BR;
 
-            Main_innerHTML('backup_body', STR_ADD_USER_TEXT.replace('%site', urlDiv).replace('%code', codeDiv));
-            GDriveCheckCode(GDriveDeviceCodeTimeout);
-        } else {
-            Main_innerHTML('backup_body', obj.responseText);
+                Main_innerHTML('backup_body', STR_ADD_USER_TEXT.replace('%site', urlDiv).replace('%code', codeDiv));
+                GDriveCheckCode(GDriveDeviceCodeTimeout);
+                return;
+            }
         }
+        Main_innerHTML('backup_body', obj.responseText);
     }
 
     function GDriveCheckCode(counter) {
@@ -11519,7 +11547,13 @@
 
     function GDriveDeviceCodeSuccess(obj) {
         if (obj.status === 200) {
-            GDriveSave(JSON.parse(obj.responseText));
+            var data = Main_SafeJsonParse(obj.responseText, null);
+            if (data && data.access_token) {
+                GDriveSave(data);
+                return;
+            }
+            Main_textContent('backup_body', STR_BACKUP_ACCOUNT_DIALOG_CODE_FAIL);
+            Main_textContent('backup_body_checking', obj.responseText);
         } else if (obj.status === 428) {
             //authorization_pending
             GDriveCheckCode(GDriveDeviceCodeTimeout);
@@ -11573,15 +11607,17 @@
     var GDriveBackupAndSyncValidateBackup;
     function GDriveBackupAndSyncValidate(obj) {
         if (obj.status === 200) {
-            GDriveBackupAndSyncValidateBackup = JSON.parse(obj.responseText);
+            GDriveBackupAndSyncValidateBackup = Main_SafeJsonParse(obj.responseText, null);
 
-            Main_HideElement('backup_dialog');
-            Settings_DialogShowRestoreBackup(!Main_IsOn_OSInterface);
-        } else {
-            console.log('GDriveDoBackupSuccess fail', obj);
-            Main_textContent('backup_body', STR_BACKUP_RESTORE_FAIL);
-            Main_textContent('backup_end_info', STR_CLOSE_THIS);
+            if (GDriveBackupAndSyncValidateBackup) {
+                Main_HideElement('backup_dialog');
+                Settings_DialogShowRestoreBackup(!Main_IsOn_OSInterface);
+                return;
+            }
         }
+        console.log('GDriveDoBackupSuccess fail', obj);
+        Main_textContent('backup_body', STR_BACKUP_RESTORE_FAIL);
+        Main_textContent('backup_end_info', STR_CLOSE_THIS);
     }
 
     function GDriveBackupAndSyncRunRestore() {
@@ -13162,7 +13198,7 @@
     }
 
     function ChannelContent_loadDataRequestSuccess(response) {
-        var obj = JSON.parse(response);
+        var obj = Main_SafeJsonParse(response, null);
 
         if (obj && obj.data && obj.data.length) {
             ChannelContent_responseText = obj.data;
@@ -13184,7 +13220,7 @@
     }
 
     function ChannelContent_GetStreamerInfoSuccess(responseText) {
-        var obj = JSON.parse(responseText);
+        var obj = Main_SafeJsonParse(responseText, null);
         if (obj && obj.data && obj.data.length) {
             var channel = obj.data[0];
             ChannelContent_offline_image = channel.offline_image_url;
@@ -13216,9 +13252,9 @@
 
     function ChannelContent_BannerFollowersResult(responseObj) {
         if (responseObj.status === 200) {
-            var obj = JSON.parse(responseObj.responseText);
+            var obj = Main_SafeJsonParse(responseObj.responseText, null);
 
-            if (obj.data && obj.data.user) {
+            if (obj && obj.data && obj.data.user) {
                 ChannelContent_profile_banner = obj.data.user.bannerImageURL ? obj.data.user.bannerImageURL : IMG_404_BANNER;
                 ChannelContent_selectedChannelFollower =
                     obj.data.user.followers && obj.data.user.followers.totalCount ? obj.data.user.followers.totalCount : '';
@@ -13812,7 +13848,8 @@
             Main_A_includes_B(Main_getElementById('channel_content_thumbdiv0_0').className, 'stream_thumbnail_focused')
         ) {
             if (StreamData) {
-                StreamData = JSON.parse(StreamData);
+                StreamData = Main_SafeJsonParse(StreamData, null);
+                if (!StreamData) return;
 
                 var StreamInfo = Main_Slice(ChannelContent_DataObj);
 
@@ -14300,9 +14337,9 @@
     function ChatLive_checkSharedSuccess(responseText, chat_number, id) {
         if (id !== Chat_Id[chat_number]) return;
 
-        var response = JSON.parse(responseText);
+        var response = Main_SafeJsonParse(responseText, null);
 
-        if (!Settings_value.disabled_shared.defaultValue && response && response.data.length) {
+        if (!Settings_value.disabled_shared.defaultValue && response && response.data && response.data.length) {
             ChatLive_isShared[chat_number] = true;
 
             var i = 0,
@@ -14351,9 +14388,9 @@
     function ChatLive_updateBannerSuccess(responseText, chat_number, id) {
         if (id !== Chat_Id[chat_number]) return;
 
-        var response = JSON.parse(responseText);
+        var response = Main_SafeJsonParse(responseText, null);
 
-        if (response.data && response.data.length) {
+        if (response && response.data && response.data.length) {
             var i = 0,
                 len = response.data.length,
                 chatWarning = '';
@@ -14409,9 +14446,9 @@
     }
 
     function ChatLive_checkFallowSuccessUpdate(responseText, chat_number) {
-        var response = JSON.parse(responseText);
+        var response = Main_SafeJsonParse(responseText, null);
 
-        if (response && response.data.length) {
+        if (response && response.data && response.data.length) {
             ChatLive_FollowState[chat_number] = {
                 created_at: response.data[0].followed_at,
                 follows: true
@@ -14472,7 +14509,7 @@
 
     function ChatLive_loadChannelEmotesSuccess(responseText, chat_number, chat_id) {
         if (chat_id !== Chat_Id[chat_number]) return;
-        var data = JSON.parse(responseText),
+        var data = Main_SafeJsonParse(responseText, null),
             loaded = {};
         if (!data || !Array.isArray(data.data)) return;
         ChatLive_loadTwitchEmotesSuccess(responseText, chat_number, chat_id, loaded);
@@ -14666,9 +14703,9 @@
     function ChatLive_loadTwitchEmotesSuccess(responseText, chat_number, chat_id, extraEmotesDone_obj) {
         if (chat_id !== Chat_Id[chat_number]) return;
 
-        var response = JSON.parse(responseText);
+        var response = Main_SafeJsonParse(responseText, null);
 
-        if (response && response.data.length) {
+        if (response && response.data && response.data.length) {
             var data = response.data;
 
             if (!userEmote.hasOwnProperty(AddUser_UsernameArray[0].id)) {
@@ -14756,7 +14793,7 @@
         if (id !== Chat_Id[chat_number]) return;
         ChatLive_CacheTouch(ChatLive_selectedChannel_id[chat_number]);
 
-        data = JSON.parse(data);
+        data = Main_SafeJsonParse(data, null);
         if (!data || !Array.isArray(data.channelEmotes) || !Array.isArray(data.sharedEmotes)) return;
         ChatLive_loadEmotesbttv(data, chat_number, false);
         ChatLive_EmoteWarmChannel(chat_number);
@@ -14850,7 +14887,8 @@
         if (id !== Chat_Id[chat_number]) return;
         ChatLive_CacheTouch(ChatLive_selectedChannel_id[chat_number]);
         cheers[ChatLive_selectedChannel_id[chat_number]] = {};
-        var data = JSON.parse(responseText);
+        var data = Main_SafeJsonParse(responseText, null);
+        if (!data || !data.data) return;
 
         try {
             data.data.forEach(function (action) {
@@ -15103,7 +15141,7 @@
         if (id !== Chat_Id[chat_number]) return;
         ChatLive_CacheTouch(ChatLive_selectedChannel_id[chat_number]);
 
-        data = JSON.parse(data);
+        data = Main_SafeJsonParse(data, null);
         if (!data || !data.sets) return;
         ChatLive_loadEmotesffz(data, chat_number, false);
         ChatLive_EmoteWarmChannel(chat_number);
@@ -15204,7 +15242,7 @@
         if (id !== Chat_Id[chat_number]) return;
         ChatLive_CacheTouch(ChatLive_selectedChannel_id[chat_number]);
 
-        data = JSON.parse(data);
+        data = Main_SafeJsonParse(data, null);
         if (!data || !data.id) return;
         ChatLive_loadEmotesseven_tv(data, chat_number, false);
         ChatLive_EmoteWarmChannel(chat_number);
@@ -15402,7 +15440,7 @@
     function ChatLive_EmoteRefreshBTTV(data, chat_number, id) {
         if (id !== Chat_Id[chat_number]) return;
 
-        data = JSON.parse(data);
+        data = Main_SafeJsonParse(data, null);
         if (!data || !Array.isArray(data.channelEmotes) || !Array.isArray(data.sharedEmotes)) return;
 
         var next = {};
@@ -15415,7 +15453,7 @@
     function ChatLive_EmoteRefreshFFZ(data, chat_number, id) {
         if (id !== Chat_Id[chat_number]) return;
 
-        data = JSON.parse(data);
+        data = Main_SafeJsonParse(data, null);
         if (!data || !data.sets) return;
 
         var next = {},
@@ -15435,7 +15473,7 @@
     function ChatLive_EmoteRefreshSeven_tv(data, chat_number, id) {
         if (id !== Chat_Id[chat_number]) return;
 
-        data = JSON.parse(data);
+        data = Main_SafeJsonParse(data, null);
         if (!data || !data.id) return;
 
         var next = {},
@@ -15808,8 +15846,10 @@
     function ChatLive_PreLoadChatSuccess(data, chat_number, id) {
         if (id !== Chat_Id[chat_number]) return;
 
-        var obj = JSON.parse(data),
-            len = obj.messages.length,
+        var obj = Main_SafeJsonParse(data, null);
+        if (!obj || !Array.isArray(obj.messages)) return;
+
+        var len = obj.messages.length,
             i = len - 1,
             message;
 
@@ -15848,24 +15888,30 @@
         if (id !== Chat_Id[chat_number]) return;
         //Main_Log('ChatLive_loadChatRequest');
 
-        ChatLive_socket[chat_number] = new WebSocket('wss://irc-ws.chat.twitch.tv:443', 'irc');
+        ChatLive_Close(chat_number);
 
-        ChatLive_socket[chat_number].onopen = function () {
-            if (useToken[chat_number]) {
+        var socket = new WebSocket('wss://irc-ws.chat.twitch.tv:443', 'irc');
+        ChatLive_socket[chat_number] = socket;
+
+        socket.onopen = function () {
+            if (socket !== ChatLive_socket[chat_number] || id !== Chat_Id[chat_number]) return;
+            var hasUser = AddUser_UsernameArray.length > 0 && AddUser_UsernameArray[0];
+            if (useToken[chat_number] && hasUser) {
                 var username = AddUser_UsernameArray[0].name.toLowerCase();
 
-                ChatLive_socket[chat_number].send('PASS oauth:' + AddUser_UsernameArray[0].access_token);
-                ChatLive_socket[chat_number].send('NICK ' + username);
-                ChatLive_socket[chat_number].send('USER ' + username + ' 8 * :' + username);
+                socket.send('PASS oauth:' + AddUser_UsernameArray[0].access_token);
+                socket.send('NICK ' + username);
+                socket.send('USER ' + username + ' 8 * :' + username);
             } else {
-                ChatLive_socket[chat_number].send('PASS blah');
-                ChatLive_socket[chat_number].send('NICK justinfan12345');
-                ChatLive_socket[chat_number].send('CAP REQ :twitch.tv/commands twitch.tv/tags');
-                ChatLive_socket[chat_number].send('JOIN #' + ChatLive_selectedChannel[chat_number]);
+                socket.send('PASS blah');
+                socket.send('NICK justinfan12345');
+                socket.send('CAP REQ :twitch.tv/commands twitch.tv/tags');
+                socket.send('JOIN #' + ChatLive_selectedChannel[chat_number]);
             }
         };
 
-        ChatLive_socket[chat_number].onmessage = function (data) {
+        socket.onmessage = function (data) {
+            if (socket !== ChatLive_socket[chat_number] || id !== Chat_Id[chat_number]) return;
             if (!data.data) return;
 
             var message = window.parseIRC(data.data.trim());
@@ -15885,12 +15931,17 @@
                 case 'PING':
                     //Main_Log('ChatLive_socket[chat_number] ' + chat_number + ' PING');
                     //Main_Log(JSON.stringify(message));
-                    ChatLive_socket[chat_number].send('PONG ' + message.params[0]);
+                    socket.send('PONG ' + message.params[0]);
                     break;
                 case '001':
-                    if (useToken[chat_number] && Main_A_includes_B(message.params[1], AddUser_UsernameArray[0].name.toLowerCase())) {
+                    if (
+                        useToken[chat_number] &&
+                        AddUser_UsernameArray.length > 0 &&
+                        AddUser_UsernameArray[0] &&
+                        Main_A_includes_B(message.params[1], AddUser_UsernameArray[0].name.toLowerCase())
+                    ) {
                         ChatLive_SetCheck(chat_number, id);
-                        ChatLive_socket[chat_number].send('CAP REQ :twitch.tv/tags twitch.tv/commands');
+                        socket.send('CAP REQ :twitch.tv/tags twitch.tv/commands');
                     }
                     break;
                 case 'CAP':
@@ -15898,7 +15949,9 @@
                         //Delay the joing so the cap get fully accepted
                         ChatLive_JoinID[chat_number] = Main_setTimeout(
                             function () {
-                                ChatLive_socket[chat_number].send('JOIN #' + ChatLive_selectedChannel[chat_number]);
+                                if (socket === ChatLive_socket[chat_number] && socket.readyState === 1 && id === Chat_Id[chat_number]) {
+                                    socket.send('JOIN #' + ChatLive_selectedChannel[chat_number]);
+                                }
                             },
                             500,
                             ChatLive_JoinID[chat_number]
@@ -15911,15 +15964,13 @@
                         ChatLive_loaded[chat_number] = true;
 
                         if (!SkipStartLine) {
+                            var connectedUser =
+                                useToken[chat_number] && AddUser_UsernameArray.length > 0 && AddUser_UsernameArray[0]
+                                    ? AddUser_UsernameArray[0].display_name
+                                    : STR_ANONYMOUS;
                             ChatLive_LineAdd({
                                 chat_number: chat_number,
-                                message: ChatLive_LineAddSimple(
-                                    STR_CHAT_CONNECTED +
-                                        STR_SPACE_HTML +
-                                        STR_AS +
-                                        STR_SPACE_HTML +
-                                        (useToken[chat_number] ? AddUser_UsernameArray[0].display_name : STR_ANONYMOUS)
-                                )
+                                message: ChatLive_LineAddSimple(STR_CHAT_CONNECTED + STR_SPACE_HTML + STR_AS + STR_SPACE_HTML + connectedUser)
                             });
                         }
 
@@ -16038,14 +16089,16 @@
             }
         };
 
-        ChatLive_socket[chat_number].onclose = function (event) {
+        socket.onclose = function (event) {
+            if (socket !== ChatLive_socket[chat_number] || id !== Chat_Id[chat_number]) return;
             //Main_Log(JSON.stringify(event) + ' onclose main ');
             ChatLive_LineAddErro('Websocket closed remotely... ' + JSON.stringify(event), chat_number);
             ChatLive_loaded[chat_number] = false;
             ChatLive_Check(chat_number, id, ChatLive_ReTryDelay, true);
         };
 
-        ChatLive_socket[chat_number].onerror = function (error) {
+        socket.onerror = function (error) {
+            if (socket !== ChatLive_socket[chat_number] || id !== Chat_Id[chat_number]) return;
             //Main_Log(JSON.stringify(error) + ' erro main');
             ChatLive_LineAddErro('Error... ' + JSON.stringify(error), chat_number);
             ChatLive_loaded[chat_number] = false;
@@ -16076,11 +16129,13 @@
     }
 
     function ChatLive_Close(chat_number) {
+        Main_clearTimeout(ChatLive_JoinID[chat_number]);
         if (ChatLive_socket[chat_number]) {
             if (ChatLive_socket[chat_number].readyState === 1) ChatLive_socket[chat_number].send('PART #' + ChatLive_selectedChannel[chat_number]);
 
             ChatLive_reset(chat_number);
             ChatLive_socket[chat_number].close(1000);
+            ChatLive_socket[chat_number] = null;
         }
         ChatLive_loaded[chat_number] = false;
         Main_clearInterval(ChatLive_PingId[chat_number]);
@@ -16132,7 +16187,9 @@
                 //try a join again so the ROOMSTATE get send
                 ChatLive_JoinID[chat_number] = Main_setTimeout(
                     function () {
-                        ChatLive_socket[chat_number].send('JOIN #' + ChatLive_selectedChannel[chat_number]);
+                        if (ChatLive_socket[chat_number] && ChatLive_socket[chat_number].readyState === 1) {
+                            ChatLive_socket[chat_number].send('JOIN #' + ChatLive_selectedChannel[chat_number]);
+                        }
                     },
                     1000,
                     ChatLive_JoinID[chat_number]
@@ -17119,6 +17176,7 @@
         ChatLive_DelayClear(chat_number);
         ChatLive_InsertClear(chat_number);
         ChatLive_CheckClear(chat_number);
+        Main_clearTimeout(ChatLive_JoinID[chat_number]);
         if (!keepSender) Main_clearTimeout(ChatLive_socketSendCheckID);
         Main_clearTimeout(ChatLive_loadBadgesChannelId);
         Main_clearTimeout(ChatLive_LatencyId[chat_number]);
@@ -17711,7 +17769,7 @@
     }
 
     function ChatLiveControls_SetEmojisObj() {
-        emojis = JSON.parse(emojis_string);
+        emojis = Main_SafeJsonParse(emojis_string, []);
 
         //gen the array in case is needed
         // for (i = 0; i < emojis.length; i++) {
@@ -18686,7 +18744,8 @@
     }
 
     function Chat_loadEmotesSuccessBttv(data) {
-        Chat_loadEmotesbttvGlobal(JSON.parse(data));
+        var parsed = Main_SafeJsonParse(data, null);
+        if (parsed) Chat_loadEmotesbttvGlobal(parsed);
     }
 
     function Chat_loadEmotesbttvGlobal(data) {
@@ -18746,7 +18805,8 @@
     }
 
     function Chat_loadEmotesSuccessSeven_tv(data) {
-        ChatLive_loadEmotesseven_tv(JSON.parse(data), 0, true);
+        var parsed = Main_SafeJsonParse(data, null);
+        if (parsed) ChatLive_loadEmotesseven_tv(parsed, 0, true);
     }
 
     function Chat_loadEmotesffz() {
@@ -18759,7 +18819,8 @@
     }
 
     function Chat_loadEmotesSuccessffz(data) {
-        ChatLive_loadEmotesffz(JSON.parse(data), 0, true);
+        var parsed = Main_SafeJsonParse(data, null);
+        if (parsed) ChatLive_loadEmotesffz(parsed, 0, true);
     }
 
     function Chat_loadChat(id) {
@@ -18808,7 +18869,7 @@
     }
 
     function Chat_loadChatSuccess(responseObj, id) {
-        var responseText = JSON.parse(responseObj),
+        var responseText = Main_SafeJsonParse(responseObj, null),
             comments;
 
         var duplicatedCounter = 0,
@@ -18832,7 +18893,13 @@
             msgArray = [],
             messageObj;
 
-        if (responseText.data && responseText.data.video && responseText.data.video.comments && responseText.data.video.comments.edges) {
+        if (
+            responseText &&
+            responseText.data &&
+            responseText.data.video &&
+            responseText.data.video.comments &&
+            responseText.data.video.comments.edges
+        ) {
             comments = responseText.data.video.comments.edges || [];
             Chat_cursor = comments.length ? comments[0].cursor : '';
         } else {
@@ -20660,11 +20727,13 @@
         Main_Ischecking = false;
         Main_UpdateDialogLastCheck = Main_getclock();
 
-        var response = JSON.parse(responseText),
-            webupdate = response.WebTag > version.WebTag,
+        var response = Main_SafeJsonParse(responseText, null);
+        if (!response) return;
+
+        var webupdate = response.WebTag > version.WebTag,
             apkupdate = Main_IsOn_OSInterface && response.publishVersionCode > version.publishVersionCode;
 
-        version.changelog = JSON.parse(JSON.stringify(response.changelog));
+        version.changelog = JSON.parse(JSON.stringify(response.changelog || []));
         version.ApkUrl = response.ApkUrl;
 
         if (webupdate || apkupdate) {
@@ -21079,7 +21148,11 @@
     }
 
     function Main_CheckBroadcastIDStartSucess(response) {
-        response = JSON.parse(response);
+        response = Main_SafeJsonParse(response, null);
+        if (!response) {
+            Main_openStream();
+            return;
+        }
 
         if (response.data && response.data.length) {
             if (Main_values_Play_data[7] === response.data[0].id) {
@@ -21258,9 +21331,9 @@
     function Main_OPenSavedVodEnd(response) {
         var entry = Main_OPenSavedVodEntry;
 
-        response = JSON.parse(response);
+        response = Main_SafeJsonParse(response, null);
 
-        if (response.data && response.data.length && response.data[0].stream_id.toString() === entry.id.toString()) {
+        if (response && response.data && response.data.length && response.data[0].stream_id.toString() === entry.id.toString()) {
             entry.vodid = response.data[0].id;
             Main_setHistoryItem();
 
@@ -21659,8 +21732,23 @@
         return localStorage.getItem(item) || default_value;
     }
 
+    function Main_SafeJsonParse(text, fallback) {
+        var fallbackValue = fallback !== undefined ? fallback : null;
+        if (text === null || text === undefined || text === '') {
+            return fallbackValue;
+        }
+        if (typeof text === 'string' && !text.trim()) {
+            return fallbackValue;
+        }
+        try {
+            return JSON.parse(text);
+        } catch (e) {
+            return fallbackValue;
+        }
+    }
+
     function Main_getItemJson(item, default_value) {
-        return JSON.parse(localStorage.getItem(item)) || default_value;
+        return Main_SafeJsonParse(localStorage.getItem(item), default_value) || default_value;
     }
 
     function Main_getItemBool(item, default_value) {
@@ -21758,7 +21846,7 @@
 
     function Main_CheckBasexmlHttpGet(result, key, callbackSuccess, calbackError, checkResult) {
         Main_BasexmlHttpStatus(
-            JSON.parse(result),
+            Main_SafeJsonParse(result, {status: 0}),
             key,
             eval(callbackSuccess), // jshint ignore:line
             eval(calbackError), // jshint ignore:line
@@ -21767,6 +21855,7 @@
     }
 
     function Main_BasexmlHttpStatus(obj, key, callbackSuccess, calbackError, checkResult) {
+        if (!obj) obj = {status: 0};
         if (obj.status === 200) {
             callbackSuccess(obj.responseText, key, checkResult); // jshint ignore:line
 
@@ -21849,7 +21938,7 @@
     function Main_CheckFullxmlHttpGet(result, key, callbackSuccess, callBackError, checkResult) {
         // prettier-ignore
         eval(callbackSuccess)(// jshint ignore:line
-        JSON.parse(result),
+        Main_SafeJsonParse(result, {status: 0}),
         key,
         checkResult
         //eval(callBackError)// jshint ignore:line
@@ -22385,6 +22474,15 @@
                     '(',
 
                     function () {
+                        function safeParse(text) {
+                            if (!text) return null;
+                            try {
+                                return JSON.parse(text);
+                            } catch (e) {
+                                return null;
+                            }
+                        }
+
                         this.addEventListener('message', function (event) {
                             var theUrl, onload;
 
@@ -22395,7 +22493,8 @@
 
                                 onload = function (obj) {
                                     if (obj.status === 200) {
-                                        var response = JSON.parse(obj.responseText);
+                                        var response = safeParse(obj.responseText);
+                                        if (!response) return;
 
                                         if (response.data && response.data.length) {
                                             if (obj.mData.obj.data[7].toString() !== response.data[0].id.toString()) {
@@ -22427,8 +22526,11 @@
                                 theUrl = 'https://api.twitch.tv/helix/videos?id=' + (isLiveVod ? event.data.obj.vodid : event.data.obj.data[7]);
 
                                 onload = function (obj) {
+                                    var parsed = safeParse(obj.responseText);
+                                    if (!parsed) return;
+
                                     if (obj.status !== 200) {
-                                        var message = JSON.parse(obj.responseText).message;
+                                        var message = parsed.message;
 
                                         //VOD was deleted
                                         if (message && typeof message === 'string') {
@@ -22447,13 +22549,11 @@
                                         this.postMessage({
                                             data: obj.mData.obj.data[7],
                                             type: obj.mData.type,
-                                            updateobj: JSON.parse(obj.responseText),
+                                            updateobj: parsed,
                                             delete: false
                                         });
                                     } else {
-                                        var response = JSON.parse(obj.responseText);
-
-                                        if (response.data && !response.data[0]) {
+                                        if (parsed.data && !parsed.data[0]) {
                                             this.postMessage({
                                                 data: obj.mData.obj.data[7],
                                                 type: obj.mData.type,
@@ -22469,10 +22569,11 @@
 
                                 onload = function (obj) {
                                     if (obj.status === 200) {
-                                        var data = JSON.parse(obj.responseText).data;
+                                        var parsed = safeParse(obj.responseText);
+                                        var data = parsed && parsed.data;
 
                                         //Clip was deleted
-                                        if (!data.length) {
+                                        if (data && !data.length) {
                                             this.postMessage({
                                                 data: obj.mData.obj.data[7],
                                                 type: obj.mData.type,
@@ -23182,8 +23283,10 @@
     }
 
     function Main_onNewIntent(mobj) {
-        var obj = JSON.parse(mobj),
-            isLive = Main_A_equals_B(obj.type, 'LIVE'),
+        var obj = Main_SafeJsonParse(mobj, null);
+        if (!obj) return;
+
+        var isLive = Main_A_equals_B(obj.type, 'LIVE'),
             isDEEPLINK = Main_A_equals_B(obj.type, 'DEEPLINK');
 
         //TODO check more cases for problems
@@ -26549,9 +26652,14 @@
 
     function Play_CheckIfIsLiveResultEnd(response, isOn, callback, callbackError) {
         if (isOn && response) {
-            var responseObj = JSON.parse(response);
+            var responseObj = Main_SafeJsonParse(response, null);
 
-            if (UserLiveFeed_ObjNotNull(UserLiveFeed_FeedPosX) && responseObj.checkResult > 0 && responseObj.checkResult === Play_PreviewCheckId) {
+            if (
+                responseObj &&
+                UserLiveFeed_ObjNotNull(UserLiveFeed_FeedPosX) &&
+                responseObj.checkResult > 0 &&
+                responseObj.checkResult === Play_PreviewCheckId
+            ) {
                 var StreamInfo = UserLiveFeed_GetObj(UserLiveFeed_FeedPosX),
                     isVod = UserLiveFeed_FeedPosX >= UserLiveFeedobj_UserVodPos,
                     error = StreamInfo[6] + STR_SPACE_HTML;
@@ -26829,9 +26937,9 @@
     }
 
     function Play_updateStreamInfoStartValues(response, key, ID) {
-        var obj = JSON.parse(response);
+        var obj = Main_SafeJsonParse(response, null);
 
-        if (Play_isOn && obj.data && obj.data.length && Play_updateStreamInfoStartId === ID) {
+        if (Play_isOn && obj && obj.data && obj.data.length && Play_updateStreamInfoStartId === ID) {
             Play_updateStreamInfoEnd(obj.data[0]);
 
             Play_updateVodInfo(obj.data[0].user_id, obj.data[0].id);
@@ -26895,9 +27003,9 @@
     }
 
     function Play_updateVodInfoSuccess(response, BroadcastID) {
-        response = JSON.parse(response);
+        response = Main_SafeJsonParse(response, null);
 
-        if (response.data && response.data.length) {
+        if (response && response.data && response.data.length) {
             var firstVod = response.data[0];
 
             if (firstVod.stream_id.toString() === BroadcastID.toString()) {
@@ -26938,8 +27046,8 @@
             return;
         }
 
-        var response = JSON.parse(responseText);
-        if (response.data && response.data.length && Play_updateStreamLogoValuesId === id) {
+        var response = Main_SafeJsonParse(responseText, null);
+        if (response && response.data && response.data.length && Play_updateStreamLogoValuesId === id) {
             //TODO update this with a API that provides logo and is partner
             var objData = response.data[0];
 
@@ -27014,9 +27122,9 @@
     }
 
     function Play_updateStreamInfoValues(response, Is_play, ID) {
-        var obj = JSON.parse(response);
+        var obj = Main_SafeJsonParse(response, null);
 
-        if (Play_isOn && obj.data && obj.data.length && Play_updateStreamInfoGetId === ID) {
+        if (Play_isOn && obj && obj.data && obj.data.length && Play_updateStreamInfoGetId === ID) {
             if (Is_play) {
                 Play_updateStreamInfoEnd(obj.data[0]);
 
@@ -27068,8 +27176,11 @@
             if (synchronous) {
                 var StreamData = Play_getStreamData(Play_data.data[6]);
 
-                if (StreamData) Play_loadDataResultEnd(JSON.parse(StreamData));
-                else Play_loadDataErrorFinish();
+                if (StreamData) {
+                    var parsedStream = Main_SafeJsonParse(StreamData, null);
+                    if (parsedStream) Play_loadDataResultEnd(parsedStream);
+                    else Play_loadDataErrorFinish();
+                } else Play_loadDataErrorFinish();
             } else {
                 PlayHLS_GetPlayListAsync(true, Play_data.data[6], Play_loadDataId, null, Play_loadDataResult);
             }
@@ -27133,9 +27244,9 @@
         //Play_loadDataId and is still dropped below
         if (Play_isOn && (Play_EndDialogEnter || !Play_isEndDialogVisible())) {
             if (response) {
-                var responseObj = JSON.parse(response);
+                var responseObj = Main_SafeJsonParse(response, null);
 
-                if (responseObj.checkResult > 0 && responseObj.checkResult === Play_loadDataId) {
+                if (responseObj && responseObj.checkResult > 0 && responseObj.checkResult === Play_loadDataId) {
                     Play_loadDataResultEnd(responseObj);
                 }
             } else {
@@ -27310,8 +27421,9 @@
         var result;
 
         if (baseQualities) {
+            result = Main_SafeJsonParse(baseQualities, null);
+            if (!result || !result.length) return;
             Play_getQualitiesFail = false;
-            result = JSON.parse(baseQualities);
 
             var i = 0,
                 len = result.length;
@@ -28106,7 +28218,8 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     function Play_ShowVideoStatus(showLatency, Who_Called, valueString) {
         if (!valueString) return;
 
-        var value = JSON.parse(valueString);
+        var value = Main_SafeJsonParse(valueString, null);
+        if (!value) return;
 
         if (Play_Status_Visible !== 2) {
             Play_UpdateVideoStatus(
@@ -29175,13 +29288,14 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         if (!Main_values.ChannelVod_vodId) return;
 
         var theUrl = Main_helix_api + 'videos?id=' + Main_values.ChannelVod_vodId;
-        BaseXmlHttpGet(theUrl, PlayClip_updateVodInfoSuccess, noop_fun, null, null, true);
+        BaseXmlHttpGet(theUrl, PlayClip_updateVodInfoSuccess, noop_fun, Main_values.ChannelVod_vodId, null, true);
     }
 
-    function PlayClip_updateVodInfoSuccess(response) {
-        response = JSON.parse(response);
+    function PlayClip_updateVodInfoSuccess(response, vodId) {
+        if (!PlayClip_isOn || (vodId && vodId !== Main_values.ChannelVod_vodId)) return;
+        response = Main_SafeJsonParse(response, null);
 
-        if (response.data && response.data.length) {
+        if (response && response.data && response.data.length) {
             response = response.data[0];
 
             ChannelVod_title = Main_ReplaceLargeFont(response.title);
@@ -29210,9 +29324,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     function PlayClip_loadVodOffsetStartVodResult(responseObj, key, id) {
         if (PlayClip_isOn && PlayClip_loadVodOffsetStartVodId === id) {
             if (responseObj.status === 200) {
-                var obj = JSON.parse(responseObj.responseText);
+                var obj = Main_SafeJsonParse(responseObj.responseText, null);
 
-                if (obj.data && obj.data.clip && (obj.data.clip.videoOffsetSeconds || obj.data.clip.videoOffsetSeconds === 0)) {
+                if (obj && obj.data && obj.data.clip && (obj.data.clip.videoOffsetSeconds || obj.data.clip.videoOffsetSeconds === 0)) {
                     ChannelVod_vodOffset = obj.data.clip.videoOffsetSeconds ? obj.data.clip.videoOffsetSeconds : 1;
                     PlayClip_OpenVodEnd();
                     return;
@@ -29242,9 +29356,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     function PlayClip_loadVodOffsettResult(responseObj, key, id) {
         if (PlayClip_isOn && PlayClip_loadVodOffsettId === id) {
             if (responseObj.status === 200) {
-                var obj = JSON.parse(responseObj.responseText);
+                var obj = Main_SafeJsonParse(responseObj.responseText, null);
 
-                if (obj.data && obj.data.clip) {
+                if (obj && obj.data && obj.data.clip) {
                     var clip = obj.data.clip;
 
                     if (ChannelVod_vodOffset === -1) {
@@ -29332,7 +29446,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
     function PlayClip_QualityGenerate(mresponse) {
         var Array = [],
-            response = JSON.parse(mresponse),
+            response = Main_SafeJsonParse(mresponse, null),
             token;
 
         if (response && response.hasOwnProperty('data') && response.data.hasOwnProperty('clip') && response.data.clip) {
@@ -30032,9 +30146,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     function PlayClip_SetOpenLive(response, key, ID) {
         if (ID !== PlayClip_CheckIsLiveId) return;
 
-        var obj = JSON.parse(response);
+        var obj = Main_SafeJsonParse(response, null);
 
-        if (obj.data && obj.data.length) {
+        if (obj && obj.data && obj.data.length) {
             var tempData = ScreensObj_LiveCellArray(obj.data[0]),
                 playing =
                     (tempData[3] !== STR_IS_LIVE ? STR_PLAYING + tempData[3] + ', ' : '') +
@@ -30093,9 +30207,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
     function Play_ClipCheckIfIsLiveEnd(response) {
         if ((PlayClip_isOn || PlayVod_isOn) && response) {
-            var responseObj = JSON.parse(response);
+            var responseObj = Main_SafeJsonParse(response, null);
 
-            if (responseObj.checkResult > 0 && responseObj.checkResult === Play_PreviewCheckId) {
+            if (responseObj && responseObj.checkResult > 0 && responseObj.checkResult === Play_PreviewCheckId) {
                 var error = PlayClip_SetOpenLiveData[6] + STR_SPACE_HTML;
 
                 Play_CheckIfIsLiveResultCheck(response, responseObj, error, false, PlayClip_ClipCheckIfIsLiveOpen, PlayClip_SetOpenLiveError);
@@ -31065,8 +31179,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     function Play_StayGetStreamerInfoSucess(responseText) {
-        var channel = JSON.parse(responseText).data[0];
-        var img = channel.offline_image_url;
+        var obj = Main_SafeJsonParse(responseText, null);
+        var channel = obj && obj.data && obj.data.length ? obj.data[0] : null;
+        var img = channel ? channel.offline_image_url : null;
         Play_SetSceneBackground(img ? img : IMG_404_BANNER);
     }
 
@@ -31140,9 +31255,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
     function Play_StayCheckLiveResult(response) {
         if (Play_isOn && response) {
-            var responseObj = JSON.parse(response);
+            var responseObj = Main_SafeJsonParse(response, null);
 
-            if (responseObj.checkResult > 0 && responseObj.checkResult === Play_loadDataId) {
+            if (responseObj && responseObj.checkResult > 0 && responseObj.checkResult === Play_loadDataId) {
                 Play_StayCheckLiveResultEnd(responseObj);
             }
         }
@@ -31326,9 +31441,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     function Play_UpdateGameInfoSuccess(responseText, PlayVodClip) {
-        var response = JSON.parse(responseText);
+        var response = Main_SafeJsonParse(responseText, null);
 
-        if (response.data && response.data.length) {
+        if (response && response.data && response.data.length) {
             Main_values.Main_gameSelected_id = response.data[0].id;
         }
 
@@ -35146,8 +35261,11 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
                 //Do not check host on async, as both player may have endede with will cause a out of sync error
                 //causing the player to stop in a black state
-                if (StreamData) PlayExtra_ResumeResultEnd(JSON.parse(StreamData), false);
-                else PlayExtra_End(false, 0);
+                if (StreamData) {
+                    var parsedStream = Main_SafeJsonParse(StreamData, null);
+                    if (parsedStream) PlayExtra_ResumeResultEnd(parsedStream, false);
+                    else PlayExtra_End(false, 0);
+                } else PlayExtra_End(false, 0);
             } else {
                 PlayHLS_GetPlayListAsync(true, PlayExtra_data.data[6], PlayExtra_ResumeId, null, PlayExtra_ResumeResult);
             }
@@ -35156,9 +35274,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
     function PlayExtra_ResumeResult(response) {
         if (PlayExtra_PicturePicture && Play_isOn && response) {
-            var responseObj = JSON.parse(response);
+            var responseObj = Main_SafeJsonParse(response, null);
 
-            if (responseObj.checkResult > 0 && responseObj.checkResult === PlayExtra_ResumeId) {
+            if (responseObj && responseObj.checkResult > 0 && responseObj.checkResult === PlayExtra_ResumeId) {
                 PlayExtra_ResumeResultEnd(responseObj);
             }
         }
@@ -35418,9 +35536,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             return;
         }
 
-        var response = JSON.parse(responseText);
+        var response = Main_SafeJsonParse(responseText, null);
 
-        if (response.data && response.data.length && PlayExtra_updateStreamLogoValuesId[pp] === ID) {
+        if (response && response.data && response.data.length && PlayExtra_updateStreamLogoValuesId[pp] === ID) {
             //TODO update this with a API that provides logo and is partner
             var objData = response.data[0];
 
@@ -35830,12 +35948,12 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             Channel_or_VOD_Id = check_3,
             CheckId_x = check_5;
 
-        var response = JSON.parse(result);
+        var response = Main_SafeJsonParse(result, null);
 
-        if (response.status === 200) {
-            var obj = JSON.parse(response.responseText);
+        if (response && response.status === 200) {
+            var obj = Main_SafeJsonParse(response.responseText, null);
 
-            if (obj.data && obj.data[isLive ? Play_live_token_prop : Play_vod_token_prop]) {
+            if (obj && obj.data && obj.data[isLive ? Play_live_token_prop : Play_vod_token_prop]) {
                 var tokenObj = obj.data[isLive ? Play_live_token_prop : Play_vod_token_prop];
                 var Token = tokenObj.value;
                 var Sig = tokenObj.signature;
@@ -35862,9 +35980,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             return '0';
         }
 
-        var Token = JSON.parse(tokenString);
+        var Token = Main_SafeJsonParse(tokenString, null);
 
-        if (Token.chansub && Token.chansub.restricted_bitrates) {
+        if (Token && Token.chansub && Token.chansub.restricted_bitrates) {
             var restricted_bitrates = Token.chansub.restricted_bitrates;
 
             return restricted_bitrates.length ? '1' : '0';
@@ -35953,7 +36071,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             Channel_or_VOD_Id = check_3,
             Checked_Token = check_4,
             CheckId_x = check_5,
-            response = JSON.parse(result);
+            response = Main_SafeJsonParse(result, {status: 0});
 
         if (response.status !== 200) {
             //The cached session is gone (stream ended, token expired), drop the channel's entries
@@ -36027,8 +36145,8 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
      * look clean, so the whole variant list has to be checked, not only the one to be played.
      */
     function PlayHLS_AdCheckOrRetry(result, checkResult, check_1, check_3, check_5, callBackSuccess) {
-        var responseObj = JSON.parse(result);
-        var variants = PlayHLS_VariantUrls(responseObj.responseText);
+        var responseObj = Main_SafeJsonParse(result, null);
+        var variants = PlayHLS_VariantUrls(responseObj ? responseObj.responseText : null);
         var state = PlayHLS_AdRetryStates[checkResult];
 
         if (!variants.length) {
@@ -36282,11 +36400,11 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             );
 
             if (obj) {
-                var response = JSON.parse(obj);
+                var response = Main_SafeJsonParse(obj, null);
                 if (response && response.status === 200) {
-                    var tokenResult = JSON.parse(response.responseText);
+                    var tokenResult = Main_SafeJsonParse(response.responseText, null);
 
-                    if (tokenResult.data && tokenResult.data[isLive ? Play_live_token_prop : Play_vod_token_prop]) {
+                    if (tokenResult && tokenResult.data && tokenResult.data[isLive ? Play_live_token_prop : Play_vod_token_prop]) {
                         tokenObj = tokenResult.data[isLive ? Play_live_token_prop : Play_vod_token_prop];
                         Token = tokenObj.value;
                         Sig = tokenObj.signature;
@@ -36312,7 +36430,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         );
 
         if (obj) {
-            var response = JSON.parse(obj);
+            var response = Main_SafeJsonParse(obj, null);
 
             if (response) {
                 if (response.status === 200) {
@@ -36372,10 +36490,11 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     function Play_updateStreamInfoMultiValues(response, pos, ID) {
-        var obj = JSON.parse(response);
+        var obj = Main_SafeJsonParse(response, null);
 
         if (
             Play_isOn &&
+            obj &&
             obj.data &&
             obj.data.length &&
             Play_updateStreamInfoMultiId[pos] === ID &&
@@ -36646,9 +36765,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
     function Play_MultiResult(response, pos) {
         if (Play_MultiEnable && Play_isOn && response) {
-            var responseObj = JSON.parse(response);
+            var responseObj = Main_SafeJsonParse(response, null);
 
-            if (responseObj.checkResult > 0 && responseObj.checkResult === Play_MultiArray[pos].resultId) {
+            if (responseObj && responseObj.checkResult > 0 && responseObj.checkResult === Play_MultiArray[pos].resultId) {
                 if (responseObj.status === 200) {
                     Play_MultiStartQualitySuccess(pos, responseObj.url, responseObj.responseText);
                     return;
@@ -36921,9 +37040,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             return;
         }
 
-        var response = JSON.parse(responseText);
+        var response = Main_SafeJsonParse(responseText, null);
 
-        if (response.data && response.data.length) {
+        if (response && response.data && response.data.length) {
             //TODO update this with a API that provides logo and is partner
             var objData = response.data[0];
             var extraText = Play_Multi_MainBig ? '_big' : '';
@@ -37176,9 +37295,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             return;
         }
 
-        var response = JSON.parse(responseText);
+        var response = Main_SafeJsonParse(responseText, null);
 
-        if (response.data && response.data.length) {
+        if (response && response.data && response.data.length) {
             //TODO update this with a API that provides logo and is partner
             var objData = response.data[0];
             var extraText = Play_Multi_MainBig ? '_big' : '';
@@ -37637,9 +37756,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     function PlayVod_OpenLastVodSuccess(response) {
-        var obj = JSON.parse(response);
+        var obj = Main_SafeJsonParse(response, null);
 
-        if (obj.data && obj.data.length) PlayVod_OpenLastVodEnd(ScreensObj_VodCellArray(obj.data[0], false, '', ''));
+        if (obj && obj.data && obj.data.length) PlayVod_OpenLastVodEnd(ScreensObj_VodCellArray(obj.data[0], false, '', ''));
         else PlayVod_OpenLastVodError();
     }
 
@@ -38012,9 +38131,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
     function PlayVod_loadDataResult(response) {
         if (PlayVod_isOn && response) {
-            var responseObj = JSON.parse(response);
+            var responseObj = Main_SafeJsonParse(response, null);
 
-            if (responseObj.checkResult > 0 && responseObj.checkResult === PlayVod_loadDataId) {
+            if (responseObj && responseObj.checkResult > 0 && responseObj.checkResult === PlayVod_loadDataId) {
                 if (responseObj.status === 200) {
                     PlayVod_autoUrl = responseObj.url;
                     PlayVod_loadDataSuccessEnd(responseObj.responseText);
@@ -38081,7 +38200,11 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             return;
         }
 
-        var responseObj = JSON.parse(response);
+        var responseObj = Main_SafeJsonParse(response, null);
+        if (!responseObj) {
+            PlayVodNoSub_Try(PlayVod_NotSub);
+            return;
+        }
 
         if (responseObj.checkResult > 0 && responseObj.checkResult === PlayVod_loadDataId) {
             if (responseObj.status === 200) {
@@ -39419,8 +39542,8 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     function PlayVod_get_vod_infoResult(responseObj) {
         if (PlayVod_isOn) {
             if (responseObj.status === 200) {
-                var obj = JSON.parse(responseObj.responseText);
-                if (obj.data && obj.data.video) {
+                var obj = Main_SafeJsonParse(responseObj.responseText, null);
+                if (obj && obj.data && obj.data.video && (!obj.data.video.id || obj.data.video.id === Main_values.ChannelVod_vodId)) {
                     if (obj.data.video.seekPreviewsURL) {
                         PlayVod_previews_pre_start(obj.data.video.seekPreviewsURL);
                     }
@@ -39523,14 +39646,16 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     function PlayVod_previews_success(resultObj, key, id) {
         if (PlayVod_isOn && PlayVod_previewsId === id) {
             if (resultObj.status === 200) {
-                resultObj = JSON.parse(resultObj.responseText);
+                resultObj = Main_SafeJsonParse(resultObj.responseText, null);
 
-                if (resultObj.length) {
+                if (resultObj && resultObj.length) {
                     PlayVod_previews_obj = resultObj[resultObj.length - 1];
 
                     if (PlayVod_previews_obj.images.length && Main_A_includes_B(PlayVod_previews_obj.images[0], Main_values.ChannelVod_vodId)) {
                         PlayVod_previews_success_end();
                     } else PlayVod_previews_clear();
+                } else {
+                    PlayVod_previews_clear_img();
                 }
             } else {
                 PlayVod_previews_clear_img();
@@ -41348,17 +41473,18 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
         //
         if (Last_obj) {
-            obj = JSON.parse(Last_obj);
+            obj = Main_SafeJsonParse(Last_obj, null);
+            if (obj) {
+                live_channel_call = Main_A_equals_B(obj.type, 'LIVE');
 
-            live_channel_call = Main_A_equals_B(obj.type, 'LIVE');
+                if (!live_channel_call) {
+                    game_channel_call = Main_A_equals_B(obj.type, 'GAME');
 
-            if (!live_channel_call) {
-                game_channel_call = Main_A_equals_B(obj.type, 'GAME');
+                    if (!game_channel_call) {
+                        screen_channel_call = Main_A_equals_B(obj.type, 'SCREEN');
 
-                if (!game_channel_call) {
-                    screen_channel_call = Main_A_equals_B(obj.type, 'SCREEN');
-
-                    if (!screen_channel_call && !Main_A_equals_B(obj.type, 'DEEPLINK')) OSInterface_mCheckRefreshToast(parseInt(obj));
+                        if (!screen_channel_call && !Main_A_equals_B(obj.type, 'DEEPLINK')) OSInterface_mCheckRefreshToast(parseInt(obj));
+                    }
                 }
             }
         }
@@ -41709,7 +41835,13 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             ScreenObj[key].navigationLoadState = 'auth';
         else if (resultObj.status !== 200) ScreenObj[key].navigationLoadState = 'error';
         if (resultObj.status === 200) {
-            Screens_concatenate(JSON.parse(resultObj.responseText), key);
+            var parsedScreenData = Main_SafeJsonParse(resultObj.responseText, null);
+            if (!parsedScreenData) {
+                ScreenObj[key].navigationLoadState = 'error';
+                Screens_loadDataFail(key);
+                return;
+            }
+            Screens_concatenate(parsedScreenData, key);
 
             //If the scroll position is at the end of the list after a loading success focus
             if (ScreenObj[key].itemsCount && Main_ThumbOpenIsNull(ScreenObj[key].posY + 1 + '_0', ScreenObj[key].ids[0])) {
@@ -42830,10 +42962,12 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         ) {
             if (StreamData && Screens_ObjNotNull(x)) {
                 var isClip = ScreenObj[x].screenType === 2,
-                    StreamDataObj = !isClip ? JSON.parse(StreamData) : StreamData,
+                    StreamDataObj = !isClip ? Main_SafeJsonParse(StreamData, null) : StreamData,
                     StreamInfo = Screens_GetObj(x),
                     index,
                     UserIsSet = AddUser_UserIsSet();
+
+                if (!StreamDataObj) return;
 
                 if (StreamDataObj.status === 200) {
                     Play_PreviewURL = StreamDataObj.url;
@@ -44759,9 +44893,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
     var Screens_ThumbUpdateGameInfoName = null;
     function Screens_ThumbUpdateGameInfoSuccess(response) {
-        response = JSON.parse(response);
+        response = Main_SafeJsonParse(response, null);
 
-        if (response.data && response.data.length) {
+        if (response && response.data && response.data.length) {
             Main_innerHTML('dialog_thumb_opt_val_1', response.data[0].name);
             Main_innerHTML('dialog_thumb_opt_val_4', response.data[0].name);
             Screens_ThumbUpdateGameInfoName = response.data[0].name;
@@ -44794,9 +44928,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
     function Screens_ThumbOption_RequestCheckFollowSuccess(obj, key, ID) {
         if (Screens_ThumbOption_CheckFollow_ID === ID) {
-            var response = JSON.parse(obj);
+            var response = Main_SafeJsonParse(obj, null);
 
-            if (response && response.data.length) {
+            if (response && response.data && response.data.length) {
                 Screens_ThumbOption_RequestCheckFollowEnd(key, true);
             } else {
                 Screens_ThumbOption_RequestCheckFollowEnd(key, false);
@@ -45265,10 +45399,10 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     function Screens_BlockChannelUpdateInfoEnd(response) {
-        response = JSON.parse(response);
+        response = Main_SafeJsonParse(response, null);
         var blockedObj = Main_values_History_data[AddUser_UsernameArray[0].id];
 
-        if (response.data && response.data.length && blockedObj.blocked && blockedObj.blocked.channel) {
+        if (response && response.data && response.data.length && blockedObj.blocked && blockedObj.blocked.channel) {
             var array = response.data;
 
             var i = 0,
@@ -45403,10 +45537,10 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     function Screens_BlockGameUpdateInfoEnd(response) {
-        response = JSON.parse(response);
+        response = Main_SafeJsonParse(response, null);
         var blockedObj = Main_values_History_data[AddUser_UsernameArray[0].id];
 
-        if (response.data && response.data.length && blockedObj.blocked && blockedObj.blocked.game) {
+        if (response && response.data && response.data.length && blockedObj.blocked && blockedObj.blocked.game) {
             var array = response.data;
 
             var i = 0,
@@ -45544,17 +45678,19 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
     function Screens_UnFollowRequestReady(obj, key, ID) {
         if (Screens_ThumbOption_Follow_ID === ID && obj.status === 200) {
-            var data = JSON.parse(obj.responseText).data;
+            var parsed = Main_SafeJsonParse(obj.responseText, null);
+            var data = parsed && parsed.data;
 
-            Screens_FollowRequestEnd(key, !Boolean(data.unfollowUser));
+            if (data) Screens_FollowRequestEnd(key, !Boolean(data.unfollowUser));
         }
     }
 
     function Screens_FollowRequestReady(obj, key, ID) {
         if (Screens_ThumbOption_Follow_ID === ID && obj.status === 200) {
-            var data = JSON.parse(obj.responseText).data;
+            var parsed = Main_SafeJsonParse(obj.responseText, null);
+            var data = parsed && parsed.data;
 
-            Screens_FollowRequestEnd(key, Boolean(data.followUser));
+            if (data) Screens_FollowRequestEnd(key, Boolean(data.followUser));
         }
     }
 
@@ -45606,9 +45742,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     function Screens_UpdateGameInfoSuccess(responseText, PlayVodClip) {
-        var response = JSON.parse(responseText);
+        var response = Main_SafeJsonParse(responseText, null);
 
-        if (response.data && response.data.length) {
+        if (response && response.data && response.data.length) {
             Main_values.Main_gameSelected_id = response.data[0].id;
             Screens_OpenGameEnd(PlayVodClip);
         } else {
@@ -45946,7 +46082,8 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
     function AGame_CheckFollowGameReady(obj, key, ID) {
         if (AGame_CheckFollowGameId === ID && obj.status === 200) {
-            var data = JSON.parse(obj.responseText).data;
+            var parsed = Main_SafeJsonParse(obj.responseText, null);
+            var data = parsed && parsed.data;
 
             AGame_following = Boolean(data && data.game && data.game.self && data.game.self.follow);
         }
@@ -46006,17 +46143,19 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
     function Screens_UnFollowGmaeRequestReady(obj, key, ID) {
         if (Screens_FollowUnfollowGameId === ID && obj.status === 200) {
-            var data = JSON.parse(obj.responseText).data;
+            var parsed = Main_SafeJsonParse(obj.responseText, null);
+            var data = parsed && parsed.data;
 
-            Screens_FollowGameRequestEnd(!Boolean(data.unfollowGame));
+            if (data) Screens_FollowGameRequestEnd(!Boolean(data.unfollowGame));
         }
     }
 
     function Screens_FollowGameRequestReady(obj, key, ID) {
         if (Screens_FollowUnfollowGameId === ID && obj.status === 200) {
-            var data = JSON.parse(obj.responseText).data;
+            var parsed = Main_SafeJsonParse(obj.responseText, null);
+            var data = parsed && parsed.data;
 
-            Screens_FollowGameRequestEnd(Boolean(data.followGame));
+            if (data) Screens_FollowGameRequestEnd(Boolean(data.followGame));
         }
     }
 
@@ -49599,9 +49738,10 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
     function ScreensObj_getVodAnimatedUrlResult(resultObj, key, vodId) {
         if (resultObj.status === 200) {
-            var obj = JSON.parse(resultObj.responseText);
+            var obj = Main_SafeJsonParse(resultObj.responseText, null);
 
             if (
+                obj &&
                 Screens_ObjNotNull(key) &&
                 parseInt(ScreenObj[key].DataObj[ScreenObj[key].posY + '_' + ScreenObj[key].posX][7], 10) === vodId &&
                 obj.data &&
@@ -49661,8 +49801,8 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     function ScreensObj_UpdateGameInfoSuccess(response, PlayVodClip, key) {
-        response = JSON.parse(response);
-        if (response.data && response.data.length) {
+        response = Main_SafeJsonParse(response, null);
+        if (response && response.data && response.data.length) {
             Main_values.Main_gameSelected = response.data[0].name;
         }
 
@@ -49833,7 +49973,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
     function BaseXmlHttpGetFull_Process(result, checkResult, check_1, check_2, check_3, check_4, check_5, callBackSuccess, callBackError) {
         BaseXmlHttpGetFull_Process_End(
-            JSON.parse(result),
+            Main_SafeJsonParse(result, {status: 0}),
             checkResult,
             check_1,
             check_2,
@@ -49846,14 +49986,17 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     function BaseXmlHttpGetFull_Process_End(response, checkResult, check_1, check_2, check_3, check_4, check_5, callBackSuccess, callBackError) {
-        if (response.status === 200) {
-            // prettier-ignore
-            eval(callBackSuccess)( // jshint ignore:line
-            JSON.parse(response.responseText), checkResult, check_1, check_2, check_3, check_4, check_5
-        );
+        if (response && response.status === 200) {
+            var parsedResponse = Main_SafeJsonParse(response.responseText, null);
+            if (parsedResponse !== null) {
+                // prettier-ignore
+                eval(callBackSuccess)( // jshint ignore:line
+                parsedResponse, checkResult, check_1, check_2, check_3, check_4, check_5
+            );
 
-            return;
-        } else if (response.status === 401 || response.status === 403) {
+                return;
+            }
+        } else if (response && (response.status === 401 || response.status === 403)) {
             //token expired
 
             if (AddUser_UserHasToken()) {
@@ -55635,7 +55778,8 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             !Main_isChangeDialogVisible()
         ) {
             if (StreamData && Sidepannel_ObjNotNull()) {
-                StreamData = JSON.parse(StreamData);
+                StreamData = Main_SafeJsonParse(StreamData, null);
+                if (!StreamData) return;
 
                 var StreamInfo = Sidepannel_GetObj();
 
@@ -55738,6 +55882,10 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     function Sidepannel_KeyEnterUser() {
+        if (Sidepannel_Sidepannel_Pos >= 3 && Sidepannel_Sidepannel_Pos <= 7 && !AddUser_UserIsSet()) {
+            Sidepannel_ShowNoUserWarning();
+            return;
+        }
         if (Sidepannel_Sidepannel_Pos >= 3 && Sidepannel_Sidepannel_Pos <= 6 && !AddUser_UsernameArray[0].access_token) {
             Sidepannel_ShowNoUserWarning();
             return;
@@ -57334,8 +57482,10 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             !Main_isChangeDialogVisible()
         ) {
             if (StreamData && UserLiveFeed_ObjNotNull(UserLiveFeed_FeedPosX)) {
-                var StreamDataObj = JSON.parse(StreamData),
-                    StreamInfo = UserLiveFeed_GetObj(UserLiveFeed_FeedPosX),
+                var StreamDataObj = Main_SafeJsonParse(StreamData, null);
+                if (!StreamDataObj) return;
+
+                var StreamInfo = UserLiveFeed_GetObj(UserLiveFeed_FeedPosX),
                     isVod = UserLiveFeed_FeedPosX >= UserLiveFeedobj_UserVodPos,
                     error;
 
@@ -58332,7 +58482,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
     function UserLiveFeedobj_HistoryGetLiveSuccess(responseText) {
         var pos = UserLiveFeedobj_UserHistoryPos,
-            responseObj = JSON.parse(responseText),
+            responseObj = Main_SafeJsonParse(responseText, {}) || {},
             response = [],
             hasData = responseObj.data && responseObj.data.users;
 
@@ -58553,9 +58703,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     function UserLiveFeedobj_loadCurrentGameGetGamesSuccess(responseText) {
-        var response = JSON.parse(responseText);
+        var response = Main_SafeJsonParse(responseText, null);
 
-        if (response.data && response.data.length) {
+        if (response && response.data && response.data.length) {
             Play_data.data[18] = response.data[0].id;
             UserLiveFeedobj_loadCurrentGameGetGames();
         } else {
@@ -58860,9 +59010,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     function UserLiveFeedobj_loadCurrentAGameGetGameIdSuccess(responseText) {
-        var response = JSON.parse(responseText);
+        var response = Main_SafeJsonParse(responseText, null);
 
-        if (response.data && response.data.length) {
+        if (response && response.data && response.data.length) {
             UserLiveFeedobj_CurrentAGameIdEnter = response.data[0].id;
             UserLiveFeedobj_loadCurrentAGameGetGames();
         } else {
@@ -59296,7 +59446,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
     function UserLiveFeedobj_loadDataSuccess(responseText) {
         var pos = UserLiveFeedobj_UserLivePos,
-            responseObj = JSON.parse(responseText),
+            responseObj = Main_SafeJsonParse(responseText, {}) || {},
             response = [],
             hasData =
                 responseObj.data &&
@@ -59547,7 +59697,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     function UserLiveFeedobj_loadDataBaseVodSuccess(responseText, pos) {
-        var response = JSON.parse(responseText),
+        var response = Main_SafeJsonParse(responseText, {}) || {},
             response_items,
             id,
             mArray,
@@ -59666,8 +59816,12 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     //User VOD history end
 
     function UserLiveFeedobj_loadDataBaseLiveSuccess(responseText, pos, game) {
-        var responseObj = JSON.parse(responseText),
-            itemsCount = UserLiveFeed_itemsCount[pos],
+        var responseObj = Main_SafeJsonParse(responseText, null);
+        if (!responseObj) {
+            UserLiveFeedobj_loadDataError(pos);
+            return;
+        }
+        var itemsCount = UserLiveFeed_itemsCount[pos],
             response = responseObj[UserLiveFeed_obj[pos].StreamType],
             total;
 
@@ -59937,8 +60091,12 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
     //Base game fun
     function UserLiveFeedobj_loadDataBaseGamesSuccess(responseText, pos, type) {
-        var responseObj = JSON.parse(responseText),
-            itemsCount = UserLiveFeed_itemsCount[pos],
+        var responseObj = Main_SafeJsonParse(responseText, null);
+        if (!responseObj) {
+            UserLiveFeedobj_loadDataError(pos);
+            return;
+        }
+        var itemsCount = UserLiveFeed_itemsCount[pos],
             response = responseObj[type],
             total,
             hasData;
