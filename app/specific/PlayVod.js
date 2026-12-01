@@ -46,6 +46,7 @@ var PlayVod_PressedKeyCode = 0;
 var PlayVod_HoldKeyCode = 0;
 var PlayVod_HoldDir = 0;
 var PlayVod_HoldActive = false;
+var PlayVod_ScrubHoldUsed = false;
 var PlayVod_HoldRafId = 0;
 var PlayVod_HoldStartMs = 0;
 var PlayVod_HoldLastMs = 0;
@@ -700,6 +701,7 @@ function PlayVod_ClearVod() {
 
 function PlayVod_ClearProgressJumptime(jumpCount) {
     PlayVod_ScrubHoldStop(false);
+    PlayVod_ScrubHoldUsed = false;
     Play_ProgresBarrElm.style.transition = Settings_Obj_default('app_animations') ? '' : 'none';
     PlayVod_jumpCount = jumpCount;
     PlayVod_IsJumping = false;
@@ -938,6 +940,8 @@ function PlayVod_getQualitiesCount() {
 
 function PlayVod_jump() {
     PlayVod_ScrubHoldStop(false);
+    var useClosestSync = Boolean(PlayVod_ScrubHoldUsed);
+    PlayVod_ScrubHoldUsed = false;
     if (!Play_isEndDialogVisible()) {
         if (PlayVod_isOn) {
             Chat_Pause();
@@ -949,7 +953,7 @@ function PlayVod_jump() {
         } else Chat_offset = ChannelVod_vodOffset;
 
         if (Main_IsOn_OSInterface) {
-            OSInterface_mseekTo(PlayVod_TimeToJump > 0 ? PlayVod_TimeToJump * 1000 : 0);
+            OSInterface_mseekTo(PlayVod_TimeToJump > 0 ? PlayVod_TimeToJump * 1000 : 0, useClosestSync);
         } else if (PlayClip_isOn) {
             clip_player.currentTime = PlayVod_TimeToJump;
             Chat_fakeClock = PlayVod_TimeToJump;
@@ -1095,6 +1099,7 @@ function PlayVod_ScrubHoldStart(keyCode, dir) {
 
     PlayVod_IsJumping = true;
     PlayVod_HoldActive = true;
+    PlayVod_ScrubHoldUsed = true;
     PlayVod_HoldKeyCode = keyCode;
     PlayVod_HoldDir = dir;
     PlayVod_HoldLastStepRate = -1;
@@ -1253,6 +1258,7 @@ function PlayVod_jumpStart(multiplier, duration_seconds) {
 
     Main_clearTimeout(PlayVod_SizeClearID);
     PlayVod_IsJumping = true;
+    PlayVod_ScrubHoldUsed = false;
 
     var timeNow = new Date().getTime();
 
@@ -1758,6 +1764,7 @@ function PlayVod_NumberKey_QuickJump(key) {
             defaultTimeout
         );
 
+        PlayVod_ScrubHoldUsed = false;
         PlayVod_jump();
     } else if (position !== null) {
         //show warning then jump if click again
@@ -1824,6 +1831,7 @@ function PlayVod_QuickJump(time) {
     Play_showWarningDialog(STR_JUMP_TIME + STR_SPACE_HTML + timeToDisplay, duration);
 
     PlayVod_TimeToJump = OSInterface_gettime() / 1000 + time;
+    PlayVod_ScrubHoldUsed = false;
     PlayVod_jump();
 }
 

@@ -806,8 +806,6 @@ function ChannelContent_LoadPreviewResult(StreamData, x) {
                     window.innerHeight,
                     1
                 );
-
-                Main_AddClassWithEle(img, 'opacity_zero');
             } else {
                 ChannelContent_LoadPreviewWarn(
                     StreamData.status === 1 || StreamData.status === 403 ? STR_FORBIDDEN : STR_LIVE + STR_IS_OFFLINE,

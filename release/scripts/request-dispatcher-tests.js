@@ -10,7 +10,17 @@ const output = fs.mkdtempSync(path.join(os.tmpdir(), 'sptv-dispatcher-'));
 const bin = process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, 'bin') + path.sep : '';
 try {
     for (const [command, args] of [
-        ['javac', ['--release', '8', '-d', output, 'apk/app/src/main/java/com/fgl27/twitch/RequestDispatcher.java', 'release/scripts/java/RequestDispatcherTest.java']],
+        [
+            'javac',
+            [
+                '--release',
+                '8',
+                '-d',
+                output,
+                'apk/app/src/main/java/com/fgl27/twitch/RequestDispatcher.java',
+                'release/scripts/java/RequestDispatcherTest.java'
+            ]
+        ],
         ['java', ['-cp', output, 'com.fgl27.twitch.RequestDispatcherTest']]
     ]) {
         const result = spawnSync(bin + command, args, {encoding: 'utf8'});
@@ -22,15 +32,19 @@ try {
                 if (line) console.log(line);
                 continue;
             }
-            const script = Buffer.from(line.slice('CALLBACK_SCRIPT:'.length), 'base64').toString().replace(/^javascript:/, '');
+            const script = Buffer.from(line.slice('CALLBACK_SCRIPT:'.length), 'base64')
+                .toString()
+                .replace(/^javascript:/, '');
             for (const scenario of ['current', 'navigated', 'not-ready', 'abandoned', 'navigation-during-getter']) {
-                let current = scenario !== 'navigated', reads = 0;
+                let current = scenario !== 'navigated',
+                    reads = 0;
                 const calls = [];
                 const context = {
                     Android: {
                         IsRequestPageCurrent: page => current && page === 3,
                         BasexmlHttpGetResult: id => {
-                            assert.strictEqual(id, 17); reads++;
+                            assert.strictEqual(id, 17);
+                            reads++;
                             if (scenario === 'navigation-during-getter') current = false;
                             return scenario === 'abandoned' ? null : 'owned-payload';
                         }
@@ -53,7 +67,31 @@ try {
     bridge.Android.IsRequestPageCurrent = page => page === 3;
     assert.strictEqual(bridge.OSInterface_IsRequestPageCurrent(3), true);
     assert.strictEqual(bridge.OSInterface_IsRequestPageCurrent(2), false);
-    console.log(callbackScenarios + ' native-generated callback scenarios and 3 bridge compatibility checks passed');
+
+    // Native player perf & bridge invariants
+    const playerSrc = fs.readFileSync('apk/app/src/main/java/com/fgl27/twitch/PlayerActivity.java', 'utf8');
+    const dispatcherSrc = fs.readFileSync('apk/app/src/main/java/com/fgl27/twitch/RequestDispatcher.java', 'utf8');
+    assert.ok(!/return\s+"javascript:/.test(dispatcherSrc), 'RequestDispatcher.callbackScript emits raw JS for evaluateJavascript');
+    assert.ok(/view\.evaluateJavascript\(js,\s*null\)/.test(playerSrc), 'PlayerActivity executes JS via evaluateJavascript');
+    assert.ok(
+        !/\.loadUrl\(\s*"javascript:/.test(playerSrc) && !/\.loadUrl\(\s*RequestDispatcher\.callbackScript/.test(playerSrc),
+        'PlayerActivity has no loadUrl(javascript:) calls'
+    );
+    assert.ok(
+        !/postDelayed\([^)]*(?:bringChildToFront|PlayerViewSidePanel|PlayerViewScreensLayout)[^)]*100\)/.test(playerSrc),
+        'PlayerActivity has no 100ms postDelayed view swaps'
+    );
+    assert.ok(
+        /public\s+void\s+mseekToScrub\(long\s+position\)/.test(playerSrc) &&
+            /closestSync\s*&&\s*PlayerObj\[0\]\.Type\s*==\s*2\s*\?\s*SeekParameters\.CLOSEST_SYNC\s*:\s*SeekParameters\.DEFAULT/.test(playerSrc),
+        'PlayerActivity uses SeekParameters.CLOSEST_SYNC only for mseekToScrub on VODs and SeekParameters.DEFAULT for direct jumps'
+    );
+    assert.ok(
+        /public\s+void\s+onRenderedFirstFrame\(\)/.test(playerSrc) && /fadePreviewReveal/.test(playerSrc),
+        'PlayerActivity fades preview reveal on onRenderedFirstFrame'
+    );
+
+    console.log(callbackScenarios + ' native-generated callback scenarios, 3 bridge compatibility checks, and 6 native player perf checks passed');
 } finally {
     fs.rmSync(output, {recursive: true, force: true});
 }

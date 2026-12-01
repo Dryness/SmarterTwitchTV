@@ -7,10 +7,12 @@ const fs = require('fs');
 const vm = require('vm');
 const UglifyJS = require('uglify-js');
 
-const NAMES = /^PlayVod_(handleKeyDown|handleKeyUp|handleSeekKey|FastBackForward|jumpStart|jumpSteps|SizeClear|jump|RequestFrame|CancelFrame|ScrubHoldBlur|ScrubHoldStart|ScrubHoldRate|ScrubHoldTick|ScrubHoldStop|ArmKeyUp)$/;
+const NAMES =
+    /^PlayVod_(handleKeyDown|handleKeyUp|handleSeekKey|FastBackForward|jumpStart|jumpSteps|SizeClear|jump|RequestFrame|CancelFrame|ScrubHoldBlur|ScrubHoldStart|ScrubHoldRate|ScrubHoldTick|ScrubHoldStop|ArmKeyUp)$/;
 const SHOWPANEL_NAMES = /^PlayVod_showPanel$/;
 const UIFOCUS_NAMES = /^UIFocus_(Push|Pop|Dispatch|Listener)$/;
-const PREVIEW_NAMES = /^PlayVod_(jumpTime|ClearProgressJumptime|ProgressBarrUpdateNoAnimation|previews_(success_end|can_preload|apply_pending_sheet|preload_sheet|next_preload_index|sheet_index|tmp_images_load|tmp_images_next|clear|clear_img|move|set_background|carousel_load_img|carousel_hide|carousel_show))$/;
+const PREVIEW_NAMES =
+    /^PlayVod_(jumpTime|ClearProgressJumptime|ProgressBarrUpdateNoAnimation|previews_(success_end|can_preload|apply_pending_sheet|preload_sheet|next_preload_index|sheet_index|tmp_images_load|tmp_images_next|clear|clear_img|move|set_background|carousel_load_img|carousel_hide|carousel_show))$/;
 const definitions = [];
 const integrationDefs = [];
 const previewDefs = [];
@@ -97,6 +99,7 @@ const s = {
     PlayVod_HoldKeyCode: 0,
     PlayVod_HoldDir: 0,
     PlayVod_HoldActive: false,
+    PlayVod_ScrubHoldUsed: false,
     PlayVod_HoldRafId: 0,
     PlayVod_HoldStartMs: 0,
     PlayVod_HoldLastMs: 0,
@@ -563,19 +566,31 @@ check(
 );
 
 sheet1Requests[0].img.onload();
-check(tiles.every(t => !t.classList.contains('hideimp')), 'all 7 carousel tiles appear together once sheet 1 loads');
+check(
+    tiles.every(t => !t.classList.contains('hideimp')),
+    'all 7 carousel tiles appear together once sheet 1 loads'
+);
 
 /* Crossing onto cold sheet 0 hides tiles immediately instead of leaving stale sheet 1 frames frozen */
 previewCtx.PlayVod_previews_move(0.1, '360'); // offset 10 -> cold sheet 0
-check(tiles.every(t => t.classList.contains('hideimp')), 'tiles hide while crossing onto an unloaded sprite sheet');
+check(
+    tiles.every(t => t.classList.contains('hideimp')),
+    'tiles hide while crossing onto an unloaded sprite sheet'
+);
 /* Failed cold sheet load resets requested flag so a later retry can re-fetch */
 previewCtx.PlayVod_previews_tmp_images[0].onerror();
 check(previewCtx.PlayVod_previews_tmp_images_requested[0] === false, 'preload onerror resets requested flag for retry');
-check(tiles.every(t => t.classList.contains('hideimp')), 'failed sheet load keeps tiles hidden');
+check(
+    tiles.every(t => t.classList.contains('hideimp')),
+    'failed sheet load keeps tiles hidden'
+);
 previewCtx.PlayVod_previews_move(0.1, '360');
 check(previewCtx.PlayVod_previews_tmp_images_requested[0] === true, 'subsequent scrub retries previously failed sheet');
 previewCtx.PlayVod_previews_tmp_images[0].onload();
-check(tiles.every(t => !t.classList.contains('hideimp')), 'tiles reveal together once retried sheet 0 finishes loading');
+check(
+    tiles.every(t => !t.classList.contains('hideimp')),
+    'tiles reveal together once retried sheet 0 finishes loading'
+);
 
 carouselLoadLog.length = 0;
 previewCtx.PlayVod_previews_move(0.61, '2196'); // back to cached sheet 1
@@ -583,15 +598,24 @@ check(carouselLoadLog.length === 0, 'scrubbing onto loaded sheet 1 triggers zero
 
 /* Re-opening scrub on the same VOD after clear_img displays cached sprites immediately */
 previewCtx.PlayVod_previews_clear_img();
-check(tiles.every(t => t.classList.contains('hideimp')), 'clear_img hides carousel tiles');
+check(
+    tiles.every(t => t.classList.contains('hideimp')),
+    'clear_img hides carousel tiles'
+);
 previewCtx.PlayVod_previews_move(0.62, '2232');
 check(carouselLoadLog.length === 0, 're-entering scrub on cached sheet triggers zero image reloads');
-check(tiles.every(t => !t.classList.contains('hideimp')), 'cached carousel tiles re-show synchronously');
+check(
+    tiles.every(t => !t.classList.contains('hideimp')),
+    'cached carousel tiles re-show synchronously'
+);
 
 /* End-of-VOD bounds hide trailing carousel tiles (+1, +2, +3) */
 previewCtx.PlayVod_previews_move(1, '3600');
 check(!tiles[3].classList.contains('hideimp'), 'center tile stays visible at end of VOD');
-check(tiles[4].classList.contains('hideimp') && tiles[5].classList.contains('hideimp') && tiles[6].classList.contains('hideimp'), 'trailing carousel tiles past count are hidden');
+check(
+    tiles[4].classList.contains('hideimp') && tiles[5].classList.contains('hideimp') && tiles[6].classList.contains('hideimp'),
+    'trailing carousel tiles past count are hidden'
+);
 
 /* Single-preview mode clamps holder transform inside [1.1%, 98.9%] */
 previewCtx.PlayVod_PreviewType = 1;
@@ -682,8 +706,7 @@ check(hidePanelCount === 1, 'keyup re-arms panel auto-hide timer');
 previewCtx.PlayVod_handleKeyDown({keyCode: previewCtx.KEY_RIGHT, repeat: false, preventDefault: () => {}});
 previewCtx.PlayVod_handleKeyUp({keyCode: previewCtx.KEY_RIGHT});
 check(
-    previewCtx.PlayVod_TimeToJump > afterHalfSec + 9 &&
-        previewCtx.Play_ProgresBarrElm.style.transition === previewCtx.PlayVod_SeekTransition,
+    previewCtx.PlayVod_TimeToJump > afterHalfSec + 9 && previewCtx.Play_ProgresBarrElm.style.transition === previewCtx.PlayVod_SeekTransition,
     'subsequent tap after release steps +10s with 90ms glide'
 );
 
@@ -701,7 +724,10 @@ check(previewCtx.PlayVod_TimeToJump > beforeRepeatFalseHold + 20, 'repeat=false 
 /* Switching to opposite key with repeat=false stops prior hold cleanly and steps once */
 const beforeSwitchDir = previewCtx.PlayVod_TimeToJump;
 previewCtx.PlayVod_handleKeyDown({keyCode: previewCtx.KEY_LEFT, repeat: false, preventDefault: () => {}});
-check(!previewCtx.PlayVod_HoldActive && previewCtx.PlayVod_TimeToJump === beforeSwitchDir - 10, 'opposite key with repeat=false stops prior hold and steps once');
+check(
+    !previewCtx.PlayVod_HoldActive && previewCtx.PlayVod_TimeToJump === beforeSwitchDir - 10,
+    'opposite key with repeat=false stops prior hold and steps once'
+);
 previewCtx.PlayVod_ScrubHoldBlur();
 previewCtx.PlayVod_handleKeyDown({keyCode: previewCtx.KEY_LEFT, repeat: false, preventDefault: () => {}});
 check(!previewCtx.PlayVod_HoldActive, 'blur clears pressed key tracking so next press stays a discrete tap');
@@ -762,10 +788,46 @@ check(fastRampMid > slowRampMid, 'vod_seek_time controls hold acceleration ramp 
 
 previewCtx.PlayVod_jumpStepsIncreaseLock = true;
 previewCtx.PlayVod_jumpCount = 3; //60s locked
-check(previewCtx.PlayVod_ScrubHoldRate(0) === 60 && previewCtx.PlayVod_ScrubHoldRate(10) === 60, 'Up-arrow step lock holds constant at locked step rate');
+check(
+    previewCtx.PlayVod_ScrubHoldRate(0) === 60 && previewCtx.PlayVod_ScrubHoldRate(10) === 60,
+    'Up-arrow step lock holds constant at locked step rate'
+);
 previewCtx.PlayVod_jumpStepsIncreaseLock = false;
 previewCtx.Settings_value.vod_seek_min.defaultValue = 1;
 previewCtx.Settings_value.vod_seek_max.defaultValue = 11;
 previewCtx.Settings_value.vod_seek_time.defaultValue = 3;
+
+/* Direct taps vs D-pad hold scrubbing: CLOSEST_SYNC flag is passed only for hold scrubbing */
+const mseekCalls = [];
+previewCtx.OSInterface_mseekTo = (ms, scrub) => mseekCalls.push([ms, Boolean(scrub)]);
+previewCtx.PlayVod_ClearProgressJumptime(1);
+check(!previewCtx.PlayVod_ScrubHoldUsed, 'clearing jump state clears PlayVod_ScrubHoldUsed');
+
+// 1. Discrete tap -> Enter: scrub=false (SeekParameters.DEFAULT)
+previewCtx.PlayVod_handleKeyDown({keyCode: previewCtx.KEY_RIGHT, repeat: false, preventDefault: () => {}});
+previewCtx.PlayVod_handleKeyUp({keyCode: previewCtx.KEY_RIGHT});
+previewCtx.PlayVod_jump();
+check(mseekCalls.length === 1 && mseekCalls[0][1] === false, 'discrete tap seek uses SeekParameters.DEFAULT (scrub=false)');
+
+// 2. Hold scrub -> Enter: scrub=true (SeekParameters.CLOSEST_SYNC)
+mseekCalls.length = 0;
+previewCtx.PlayVod_handleKeyDown({keyCode: previewCtx.KEY_RIGHT, repeat: false, preventDefault: () => {}});
+previewCtx.PlayVod_handleKeyDown({keyCode: previewCtx.KEY_RIGHT, repeat: true, preventDefault: () => {}});
+advancePreview(32);
+previewCtx.PlayVod_handleKeyUp({keyCode: previewCtx.KEY_RIGHT});
+previewCtx.PlayVod_jump();
+check(mseekCalls.length === 1 && mseekCalls[0][1] === true, 'D-pad hold scrub seek uses SeekParameters.CLOSEST_SYNC (scrub=true)');
+check(!previewCtx.PlayVod_ScrubHoldUsed, 'PlayVod_jump resets PlayVod_ScrubHoldUsed after executing');
+
+// 3. Hold scrub followed by a discrete tap before Enter: reverts to scrub=false
+mseekCalls.length = 0;
+previewCtx.PlayVod_handleKeyDown({keyCode: previewCtx.KEY_RIGHT, repeat: false, preventDefault: () => {}});
+previewCtx.PlayVod_handleKeyDown({keyCode: previewCtx.KEY_RIGHT, repeat: true, preventDefault: () => {}});
+advancePreview(32);
+previewCtx.PlayVod_handleKeyUp({keyCode: previewCtx.KEY_RIGHT});
+previewCtx.PlayVod_handleKeyDown({keyCode: previewCtx.KEY_RIGHT, repeat: false, preventDefault: () => {}});
+previewCtx.PlayVod_handleKeyUp({keyCode: previewCtx.KEY_RIGHT});
+previewCtx.PlayVod_jump();
+check(mseekCalls.length === 1 && mseekCalls[0][1] === false, 'discrete tap after hold scrub restores SeekParameters.DEFAULT (scrub=false)');
 
 console.log(checks + ' VOD seek checks passed');

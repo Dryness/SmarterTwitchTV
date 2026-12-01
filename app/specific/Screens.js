@@ -1730,7 +1730,6 @@ function Screens_LoadPreviewResult(StreamData, x, y) {
                 );
 
                 Screens_ClearAnimation(x);
-                Main_AddClassWithEle(img, 'opacity_zero');
 
                 if (isClip || isVod) {
                     Screens_UpdatePlaybackTimeStart(x);
