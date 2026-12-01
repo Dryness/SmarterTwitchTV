@@ -7939,6 +7939,9 @@
         STR_DEBUG_LOG = 'Журнали налагодження';
         STR_DEBUG_LOG_SUMMARY =
             'Якщо увімкнено, застосунок зберігає власні журнали та надає до них доступ у локальній мережі (HTTP-порт 8977) для діагностики з комп’ютера. Доступні лише журнали цього застосунка і лише всередині локальної мережі.';
+        STR_DEBUG_LOG_TOKEN = 'Токен журналу налагодження';
+        STR_DEBUG_LOG_TOKEN_SUMMARY =
+            'Введіть цей токен за адресою http://<TV-IP>:8977/ (або надішліть Authorization: Bearer <token>), щоб завантажити журнали. Токен оновиться після перезапуску.';
         STR_HIDE_LIVE_SEEK_BAR = 'Приховати шкалу перемотування в ефірі';
         STR_HIDE_LIVE_SEEK_BAR_SUMMARY =
             'Якщо увімкнено, прямі ефіри більше не показують шкалу перемотування (часову шкалу), поки відкрите меню плеєра, і її щосекундне оновлення припиняється — це може прибрати втрату кадрів на слабших телевізорах. VOD та кліпи зберігають свою шкалу.';
@@ -8286,7 +8289,7 @@
 
         STR_SPEED_ADJUST = 'Перегляд з низькою затримкою';
         STR_SPEED_ADJUST_SUMMARY =
-            'При увімкнені низької затримки, автоматично коригує її, якщо вона відхиляється від цільової, сповільнюючи чи прискорюючи потік на 1%. Зміна швидкості може викликати незначні перешкоди в аудіо.';
+            'При увімкнені низької затримки, плеєр автоматично коригує її, якщо вона відхиляється від цільової, сповільнюючи чи прискорюючи потік на 1%. Зміна швидкості може викликати незначні перешкоди в аудіо.';
 
         STR_SW_CODEC = 'Програмний кодек';
         STR_HW_CODEC = 'Апаратний кодек';
@@ -8378,7 +8381,7 @@
         STR_REMOTE_BASICS = 'База керування пультом';
         STR_REMOTE_BROWSING = 'Навігація';
         STR_REMOTE_WATCHING = 'Перегляд';
-        STR_REMOTE_HOLD_OK = 'Утримувати {ok}';
+        STR_REMOTE_HOLD_OK = 'Утрим {ok}';
         STR_REMOTE_MOVE = 'Переміщення між ефірами';
         STR_REMOTE_OPEN = 'Переглянути або відкрити';
         STR_REMOTE_OPTIONS = 'Опції ефіру';
@@ -8768,11 +8771,24 @@
     //Spacing for release maker not trow errors from jshint
     var version = {
         VersionBase: '3.0',
-        publishVersionCode: 405, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
-        ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/405/SmarterPurpleTV_3_0_405.apk',
-        WebVersion: 'November 30 2026',
-        WebTag: 814, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        publishVersionCode: 406, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
+        ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/406/SmarterPurpleTV_3_0_406.apk',
+        WebVersion: 'December 01 2026',
+        WebTag: 815, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'December 01 2026 (Web 815 / APK 406)',
+                changes: [
+                    'APK: stream and VOD previews keep the thumbnail on screen with a loading spinner until the first video frame is ready, then fade the video in (#57, thanks jarvis-98)',
+                    'APK: after holding Left/Right to scrub a VOD, playback resumes sooner by starting at a nearby video segment, up to about 10 seconds before the chosen time; single steps, number keys, quick jumps and chapters still seek to the exact time (#57, #59)',
+                    'APK: switching between full screen and preview no longer waits an extra moment, and the app talks to the interface through a faster path (#57)',
+                    'APK security: invalid certificates are rejected, the app only opens its own and Twitch pages, and update downloads only come from GitHub over HTTPS (#56, thanks jarvis-98)',
+                    'APK security: downloading the debug log now needs the pairing token shown in Advanced Settings (#56)',
+                    'APK: fixed a possible crash when Android restarts the notification service (#56)',
+                    'APK: on Android 7.1 and older the app now verifies GitHub certificates with the newer roots those versions are missing, for loading the app, checking for updates and downloading them',
+                    'Needs APK 406, older APKs keep the previous behaviour'
+                ]
+            },
             {
                 title: 'November 30 2026 (Web 814)',
                 changes: [
@@ -13882,8 +13898,6 @@
                         window.innerHeight,
                         1
                     );
-
-                    Main_AddClassWithEle(img, 'opacity_zero');
                 } else {
                     ChannelContent_LoadPreviewWarn(
                         StreamData.status === 1 || StreamData.status === 403 ? STR_FORBIDDEN : STR_LIVE + STR_IS_OFFLINE,
@@ -25056,11 +25070,13 @@
     }
 
     //public void mseekTo(long position)
-    //position in ms to seek to
+    //public void mseekToScrub(long position)
+    //position in ms to seek to; scrub=true uses keyframe-snapped hold scrubbing on VODs
     //Android specific: false
     //Allows to seek to a position
-    function OSInterface_mseekTo(position) {
-        Android.mseekTo(position);
+    function OSInterface_mseekTo(position, scrub) {
+        if (scrub && typeof Android.mseekToScrub === 'function') Android.mseekToScrub(position);
+        else Android.mseekTo(position);
     }
 
     //public void PlayPauseChange()
@@ -33187,6 +33203,8 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             defaultValue: 0,
             enterKey: function () {
                 PlayVod_TimeToJump = PlayVod_ChaptersArray[this.defaultValue].posMs / 1000;
+                //A direct jump: don't inherit the keyframe snap of a hold scrub left pending
+                PlayVod_ScrubHoldUsed = false;
                 PlayVod_jump();
             },
             updown: function (adder) {
@@ -37732,6 +37750,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     var PlayVod_HoldKeyCode = 0;
     var PlayVod_HoldDir = 0;
     var PlayVod_HoldActive = false;
+    var PlayVod_ScrubHoldUsed = false;
     var PlayVod_HoldRafId = 0;
     var PlayVod_HoldStartMs = 0;
     var PlayVod_HoldLastMs = 0;
@@ -38387,6 +38406,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
     function PlayVod_ClearProgressJumptime(jumpCount) {
         PlayVod_ScrubHoldStop(false);
+        PlayVod_ScrubHoldUsed = false;
         Play_ProgresBarrElm.style.transition = Settings_Obj_default('app_animations') ? '' : 'none';
         PlayVod_jumpCount = jumpCount;
         PlayVod_IsJumping = false;
@@ -38633,6 +38653,8 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
     function PlayVod_jump() {
         PlayVod_ScrubHoldStop(false);
+        var useClosestSync = Boolean(PlayVod_ScrubHoldUsed);
+        PlayVod_ScrubHoldUsed = false;
         if (!Play_isEndDialogVisible()) {
             if (PlayVod_isOn) {
                 Chat_Pause();
@@ -38644,7 +38666,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             } else Chat_offset = ChannelVod_vodOffset;
 
             if (Main_IsOn_OSInterface) {
-                OSInterface_mseekTo(PlayVod_TimeToJump > 0 ? PlayVod_TimeToJump * 1000 : 0);
+                OSInterface_mseekTo(PlayVod_TimeToJump > 0 ? PlayVod_TimeToJump * 1000 : 0, useClosestSync);
             } else if (PlayClip_isOn) {
                 clip_player.currentTime = PlayVod_TimeToJump;
                 Chat_fakeClock = PlayVod_TimeToJump;
@@ -38796,6 +38818,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
         PlayVod_IsJumping = true;
         PlayVod_HoldActive = true;
+        PlayVod_ScrubHoldUsed = true;
         PlayVod_HoldKeyCode = keyCode;
         PlayVod_HoldDir = dir;
         PlayVod_HoldLastStepRate = -1;
@@ -38949,6 +38972,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
         Main_clearTimeout(PlayVod_SizeClearID);
         PlayVod_IsJumping = true;
+        PlayVod_ScrubHoldUsed = false;
 
         var timeNow = new Date().getTime();
 
@@ -39457,6 +39481,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
                 defaultTimeout
             );
 
+            PlayVod_ScrubHoldUsed = false;
             PlayVod_jump();
         } else if (position !== null) {
             //show warning then jump if click again
@@ -39523,6 +39548,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         Play_showWarningDialog(STR_JUMP_TIME + STR_SPACE_HTML + timeToDisplay, duration);
 
         PlayVod_TimeToJump = OSInterface_gettime() / 1000 + time;
+        PlayVod_ScrubHoldUsed = false;
         PlayVod_jump();
     }
 
@@ -43085,7 +43111,6 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
                     );
 
                     Screens_ClearAnimation(x);
-                    Main_AddClassWithEle(img, 'opacity_zero');
 
                     if (isClip || isVod) {
                         Screens_UpdatePlaybackTimeStart(x);

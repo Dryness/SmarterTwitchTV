@@ -21,11 +21,24 @@
 //Spacing for release maker not trow errors from jshint
 var version = {
     VersionBase: '3.0',
-    publishVersionCode: 405, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
-    ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/405/SmarterPurpleTV_3_0_405.apk',
-    WebVersion: 'November 30 2026',
-    WebTag: 814, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    publishVersionCode: 406, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
+    ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/406/SmarterPurpleTV_3_0_406.apk',
+    WebVersion: 'December 01 2026',
+    WebTag: 815, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'December 01 2026 (Web 815 / APK 406)',
+            changes: [
+                'APK: stream and VOD previews keep the thumbnail on screen with a loading spinner until the first video frame is ready, then fade the video in (#57, thanks jarvis-98)',
+                'APK: after holding Left/Right to scrub a VOD, playback resumes sooner by starting at a nearby video segment, up to about 10 seconds before the chosen time; single steps, number keys, quick jumps and chapters still seek to the exact time (#57, #59)',
+                'APK: switching between full screen and preview no longer waits an extra moment, and the app talks to the interface through a faster path (#57)',
+                'APK security: invalid certificates are rejected, the app only opens its own and Twitch pages, and update downloads only come from GitHub over HTTPS (#56, thanks jarvis-98)',
+                'APK security: downloading the debug log now needs the pairing token shown in Advanced Settings (#56)',
+                'APK: fixed a possible crash when Android restarts the notification service (#56)',
+                'APK: on Android 7.1 and older the app now verifies GitHub certificates with the newer roots those versions are missing, for loading the app, checking for updates and downloading them',
+                'Needs APK 406, older APKs keep the previous behaviour'
+            ]
+        },
         {
             title: 'November 30 2026 (Web 814)',
             changes: [
