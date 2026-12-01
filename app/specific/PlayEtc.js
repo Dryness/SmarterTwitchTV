@@ -2912,6 +2912,8 @@ function Play_MakeControls() {
         defaultValue: 0,
         enterKey: function () {
             PlayVod_TimeToJump = PlayVod_ChaptersArray[this.defaultValue].posMs / 1000;
+            //A direct jump: don't inherit the keyframe snap of a hold scrub left pending
+            PlayVod_ScrubHoldUsed = false;
             PlayVod_jump();
         },
         updown: function (adder) {

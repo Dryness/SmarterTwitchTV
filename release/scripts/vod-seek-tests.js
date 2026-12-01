@@ -830,4 +830,30 @@ previewCtx.PlayVod_handleKeyUp({keyCode: previewCtx.KEY_RIGHT});
 previewCtx.PlayVod_jump();
 check(mseekCalls.length === 1 && mseekCalls[0][1] === false, 'discrete tap after hold scrub restores SeekParameters.DEFAULT (scrub=false)');
 
+// 4. Hold scrub left pending, then a chapter picked from the player menu: scrub=false
+let chapterEnter = '';
+UglifyJS.parse(
+    fs.readFileSync(process.argv.includes('--built') ? 'release/githubio/js/main_uncompressed.js' : 'app/specific/PlayEtc.js', 'utf8')
+).walk(
+    new UglifyJS.TreeWalker(node => {
+        if (node instanceof UglifyJS.AST_Assign && node.left.print_to_string() === 'Play_controls[Play_controlsChapters]') {
+            const enterKey = node.right.properties.find(p => p.key === 'enterKey');
+            chapterEnter = enterKey.value.print_to_string();
+        }
+    })
+);
+assert.ok(chapterEnter, 'chapter control enterKey missing from source');
+previewCtx.PlayVod_ChaptersArray = [{posMs: 600000}];
+mseekCalls.length = 0;
+previewCtx.PlayVod_handleKeyDown({keyCode: previewCtx.KEY_RIGHT, repeat: false, preventDefault: () => {}});
+previewCtx.PlayVod_handleKeyDown({keyCode: previewCtx.KEY_RIGHT, repeat: true, preventDefault: () => {}});
+advancePreview(32);
+previewCtx.PlayVod_handleKeyUp({keyCode: previewCtx.KEY_RIGHT});
+check(previewCtx.PlayVod_ScrubHoldUsed, 'hold scrub is still pending before the chapter is picked');
+vm.runInContext('(' + chapterEnter + ').call({defaultValue: 0})', previewCtx);
+check(
+    mseekCalls.length === 1 && mseekCalls[0][0] === 600000 && mseekCalls[0][1] === false,
+    'chapter jump after a pending hold scrub uses SeekParameters.DEFAULT (scrub=false)'
+);
+
 console.log(checks + ' VOD seek checks passed');
