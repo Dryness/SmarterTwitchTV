@@ -1,6 +1,6 @@
 /* Android security & lifecycle checks: extracts and compiles the pure-Java URL validation and
- * stream-cap helpers from Tools.java and compiles DebugLogServer.java against minimal Android
- * stubs with javac --release 8, plus checks source invariants in PlayerActivity.java,
+ * stream-cap helpers from Tools.java, compiles DebugLogServer.java against minimal Android
+ * stubs and LegacyTrust.java against a local TLS server with javac --release 8, plus checks source invariants in PlayerActivity.java,
  * NotificationService.java, and DebugLogServer.java. */
 const assert = require('assert');
 const child = require('child_process');
@@ -279,6 +279,151 @@ try {
     if (res.status !== 0) throw new Error('DebugLogServerHarness failed: ' + res.stderr);
     process.stdout.write(res.stdout);
 
+    // LegacyTrust (Android 7.1 and older ISRG roots): bundled roots, trust composition and the leaf re-check,
+    // run against a local TLS server whose chain comes from a throwaway keytool CA
+    const legacyDir = path.join(tempDir, 'legacy');
+    fs.mkdirSync(legacyDir);
+    const keytool = args => {
+        const r = child.spawnSync('keytool', args, {encoding: 'utf8', cwd: legacyDir});
+        if (r.status !== 0) throw new Error('keytool ' + args[0] + ' failed: ' + r.stderr + r.stdout);
+        return r.stdout;
+    };
+    const ks = ['-keystore', 'test.p12', '-storetype', 'PKCS12', '-storepass', 'changeit'];
+    keytool([
+        '-genkeypair',
+        '-alias',
+        'root',
+        '-keyalg',
+        'RSA',
+        '-keysize',
+        '2048',
+        '-dname',
+        'CN=SPTV Test Root',
+        '-ext',
+        'bc:c',
+        '-validity',
+        '2',
+        ...ks
+    ]);
+    keytool(['-genkeypair', '-alias', 'leaf', '-keyalg', 'RSA', '-keysize', '2048', '-dname', 'CN=localhost', '-validity', '2', ...ks]);
+    keytool(['-certreq', '-alias', 'leaf', '-file', 'leaf.csr', ...ks]);
+    keytool([
+        '-gencert',
+        '-alias',
+        'root',
+        '-infile',
+        'leaf.csr',
+        '-outfile',
+        'leaf.pem',
+        '-rfc',
+        '-ext',
+        'san=dns:localhost',
+        '-validity',
+        '2',
+        ...ks
+    ]);
+    keytool(['-importcert', '-alias', 'leaf', '-file', 'leaf.pem', '-noprompt', ...ks]);
+    keytool(['-exportcert', '-alias', 'root', '-file', 'root.pem', '-rfc', ...ks]);
+    keytool(['-genkeypair', '-alias', 'other', '-keyalg', 'RSA', '-keysize', '2048', '-dname', 'CN=localhost', '-validity', '2', ...ks]);
+    keytool(['-exportcert', '-alias', 'other', '-file', 'other.pem', '-rfc', ...ks]);
+
+    const legacyHarness = writeStub(
+        'com/fgl27/twitch/LegacyTrustHarness.java',
+        [
+            'package com.fgl27.twitch;',
+            'import java.io.*;',
+            'import java.security.*;',
+            'import java.security.cert.*;',
+            'import java.util.*;',
+            'import javax.net.ssl.*;',
+            'public final class LegacyTrustHarness {',
+            '    static int checks = 0;',
+            '    static void check(boolean cond, String msg) {',
+            '        if (!cond) throw new AssertionError(msg);',
+            '        checks++;',
+            '    }',
+            '    static List<X509Certificate> pem(String file) throws Exception {',
+            '        try (InputStream in = new FileInputStream(file)) { return LegacyTrust.parsePemCertificates(in); }',
+            '    }',
+            '    static String sha256(X509Certificate c) throws Exception {',
+            '        StringBuilder sb = new StringBuilder();',
+            '        for (byte b : MessageDigest.getInstance("SHA-256").digest(c.getEncoded())) sb.append(String.format("%02X", b));',
+            '        return sb.toString();',
+            '    }',
+            '    static boolean trusted(X509TrustManager tm, X509Certificate[] chain) {',
+            '        try { tm.checkServerTrusted(chain, "RSA"); return true; } catch (CertificateException e) { return false; }',
+            '    }',
+            '    public static void main(String[] args) throws Exception {',
+            '        String dir = args[0];',
+            '        List<X509Certificate> isrg = pem(args[1]);',
+            '        check(isrg.size() == 2, "isrg_roots.pem holds two certificates");',
+            '        check(sha256(isrg.get(0)).equals("96BCEC06264976F37460779ACF28C5A7CFE8A3C0AAE11A8FFCEE05C0BDDF08C6"), "first bundled root is ISRG Root X1");',
+            '        check(sha256(isrg.get(1)).equals("69729B8E15A86EFC177A57AFB7171DFC64ADD28C2FCA8CF1507E34453CCB1470"), "second bundled root is ISRG Root X2");',
+            '',
+            '        X509Certificate root = pem(dir + "/root.pem").get(0);',
+            '        X509Certificate leaf = pem(dir + "/leaf.pem").get(0);',
+            '        X509Certificate other = pem(dir + "/other.pem").get(0);',
+            '        X509Certificate[] chain = { leaf, root };',
+            '        X509TrustManager system = LegacyTrust.trustManagerFor(null);',
+            '        X509TrustManager withTestRoot = LegacyTrust.withExtraRoots(system, LegacyTrust.rootsTrustManager(Collections.singletonList(root)));',
+            '        X509TrustManager withIsrg = LegacyTrust.withExtraRoots(system, LegacyTrust.rootsTrustManager(isrg));',
+            '        check(!trusted(system, chain), "system roots alone reject the test chain");',
+            '        check(trusted(withTestRoot, chain), "extra root validates a chain that the system roots reject");',
+            '        check(!trusted(withIsrg, chain), "bundled ISRG roots do not accept an unrelated chain");',
+            '        check(!trusted(withTestRoot, new X509Certificate[] { other }), "self-signed leaf still rejected with extra roots");',
+            '',
+            '        KeyStore serverKeys = KeyStore.getInstance("PKCS12");',
+            '        try (InputStream in = new FileInputStream(dir + "/test.p12")) { serverKeys.load(in, "changeit".toCharArray()); }',
+            '        KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());',
+            '        KeyStore leafOnly = KeyStore.getInstance("PKCS12");',
+            '        leafOnly.load(null, null);',
+            '        leafOnly.setKeyEntry("leaf", serverKeys.getKey("leaf", "changeit".toCharArray()), "changeit".toCharArray(), serverKeys.getCertificateChain("leaf"));',
+            '        kmf.init(leafOnly, "changeit".toCharArray());',
+            '        SSLContext serverContext = SSLContext.getInstance("TLS");',
+            '        serverContext.init(kmf.getKeyManagers(), null, null);',
+            '        final SSLServerSocket server = (SSLServerSocket) serverContext.getServerSocketFactory().createServerSocket(0);',
+            '        Thread acceptor = new Thread(() -> {',
+            '            while (!server.isClosed()) {',
+            '                try (java.net.Socket s = server.accept()) {',
+            '                    s.setSoTimeout(3000);',
+            '                    BufferedReader r = new BufferedReader(new InputStreamReader(s.getInputStream(), "US-ASCII"));',
+            '                    String line;',
+            '                    while ((line = r.readLine()) != null && !line.isEmpty()) {}',
+            '                    s.getOutputStream().write("HTTP/1.1 200 OK\\r\\nContent-Length: 0\\r\\nConnection: close\\r\\n\\r\\n".getBytes("US-ASCII"));',
+            '                } catch (IOException ignored) {}',
+            '            }',
+            '        });',
+            '        acceptor.setDaemon(true);',
+            '        acceptor.start();',
+            '        int port = server.getLocalPort();',
+            '        try {',
+            '            SSLSocketFactory trusting = LegacyTrust.socketFactory(withTestRoot);',
+            '            check(LegacyTrust.serverPresentsLeaf("localhost", port, leaf.getEncoded(), trusting, 3000), "validated server presenting the WebView leaf is accepted");',
+            '            check(!LegacyTrust.serverPresentsLeaf("localhost", port, other.getEncoded(), trusting, 3000), "a different leaf than the validated one is refused");',
+            '            check(!LegacyTrust.serverPresentsLeaf("localhost", port, leaf.getEncoded(), LegacyTrust.socketFactory(withIsrg), 3000), "server not chaining to system or ISRG roots is refused");',
+            '            check(!LegacyTrust.serverPresentsLeaf("127.0.0.1", port, leaf.getEncoded(), trusting, 3000), "hostname mismatch is refused");',
+            '            check(!LegacyTrust.serverPresentsLeaf("localhost", port, new byte[0], trusting, 3000), "empty leaf is refused");',
+            '            check(!LegacyTrust.serverPresentsLeaf("localhost", port, leaf.getEncoded(), null, 3000), "missing factory is refused");',
+            '        } finally {',
+            '            server.close();',
+            '        }',
+            '        System.out.println(checks + " LegacyTrust checks passed");',
+            '    }',
+            '}'
+        ].join('\n')
+    );
+    res = child.spawnSync('javac', ['--release', '8', '-d', tempDir, 'apk/app/src/main/java/com/fgl27/twitch/LegacyTrust.java', legacyHarness], {
+        encoding: 'utf8'
+    });
+    if (res.status !== 0) throw new Error('LegacyTrust javac failed: ' + res.stderr);
+    res = child.spawnSync(
+        'java',
+        ['-cp', tempDir, 'com.fgl27.twitch.LegacyTrustHarness', legacyDir, path.resolve('apk/app/src/main/res/raw/isrg_roots.pem')],
+        {encoding: 'utf8'}
+    );
+    if (res.status !== 0) throw new Error('LegacyTrustHarness failed: ' + res.stderr + res.stdout);
+    process.stdout.write(res.stdout);
+
     // Source invariants for PlayerActivity, NotificationService, DebugLogServer, and web bridge/settings
     const osInterfaceSrc = fs.readFileSync('app/specific/OSInterface.js', 'utf8');
     const settingsSrc = fs.readFileSync('app/specific/Settings.js', 'utf8');
@@ -287,8 +432,35 @@ try {
         assert.ok(cond, msg);
         srcChecks++;
     };
-    check(!/handler\.proceed\(\)/.test(playerSrc), 'PlayerActivity has no handler.proceed() SSL bypass');
+    const sslOverrides = playerSrc.match(/public void onReceivedSslError\([^)]*\)\s*\{[^}]*\}/g) || [];
+    check(
+        sslOverrides.length === 2 && sslOverrides.every(body => /\{\s*onWebViewSslError\(handler, error\);\s*\}$/.test(body)),
+        'Both WebViewClients route onReceivedSslError through onWebViewSslError'
+    );
+    check((playerSrc.match(/handler\.proceed\(\)/g) || []).length === 1, 'PlayerActivity has a single handler.proceed() call');
+    const sslHandler = extractSlice(playerSrc, '    private void onWebViewSslError(', '    // A web app that loads all thumbnails');
+    check(
+        /trusted = LegacyTrust\.serverPresentsLeaf\(/.test(sslHandler) &&
+            /final boolean proceed = trusted;/.test(sslHandler) &&
+            /if \(proceed\) handler\.proceed\(\);\s*else handler\.cancel\(\);/.test(sslHandler),
+        'handler.proceed() only runs after the native ISRG-rooted check saw the same leaf'
+    );
+    check(
+        /SDK_INT > Build\.VERSION_CODES\.N_MR1/.test(sslHandler) &&
+            /getPrimaryError\(\) != SslError\.SSL_UNTRUSTED/.test(sslHandler) &&
+            /hasError\(SslError\.SSL_EXPIRED\)/.test(sslHandler) &&
+            /hasError\(SslError\.SSL_NOTYETVALID\)/.test(sslHandler) &&
+            /hasError\(SslError\.SSL_IDMISMATCH\)/.test(sslHandler) &&
+            /Tools\.isAllowedWebViewUrl\(error\.getUrl\(\), false, false\)/.test(sslHandler),
+        'SSL retry is limited to Android 7.1 and older, untrusted-root errors and the app hosts'
+    );
     check(!/WebViewClientOnReceivedSslError/.test(playerSrc), 'PlayerActivity no longer suppresses SSL lint warnings');
+    check(
+        /SDK_INT > Build\.VERSION_CODES\.N_MR1/.test(
+            extractSlice(toolsSrc, '    static SSLSocketFactory getLegacySslSocketFactory(', '    static final int MAX_READ_FULLY_BYTES')
+        ) && /setSSLSocketFactory\(legacyFactory\)/.test(extractSlice(toolsSrc, '    static String DownloadAPK(', '        } catch (Throwable e) {')),
+        'Bundled ISRG roots are only used on Android 7.1 and older, including for APK downloads'
+    );
     check(/mWebViewKey\.loadUrl\(Constants\.KeyPageUrlBackup\)/.test(playerSrc), 'mWebViewKey CheckURL loads backup into mWebViewKey');
     check(
         /setAllowFileAccessFromFileURLs\(allowLocalAssets\)/.test(playerSrc) &&

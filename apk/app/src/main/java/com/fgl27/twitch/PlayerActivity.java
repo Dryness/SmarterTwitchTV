@@ -34,6 +34,7 @@ import android.graphics.Color;
 import android.graphics.Point;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.net.http.SslCertificate;
 import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
@@ -68,6 +69,7 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.media3.common.C;
 import androidx.media3.common.Format;
 import androidx.media3.common.Metadata;
@@ -104,6 +106,7 @@ import java.util.WeakHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.net.ssl.SSLSocketFactory;
 import net.grandcentrix.tray.AppPreferences;
 
 @SuppressWarnings("WeakerAccess")
@@ -2020,6 +2023,60 @@ public class PlayerActivity extends Activity {
         });
     }
 
+    //Android 7.1 and older lack ISRG Root X1/X2, so their WebView rejects the Let's Encrypt chain GitHub Pages serves
+    //and the app page never loads. The WebView only exposes the leaf certificate, so open the same host natively,
+    //validating chain, dates and hostname against the system roots plus the bundled ISRG roots, and proceed only if
+    //that validated server presents the exact leaf the WebView got. Everything else, and every newer device, cancels.
+    private void onWebViewSslError(SslErrorHandler handler, SslError error) {
+        final byte[] leaf = legacySslErrorLeaf(error);
+        final SSLSocketFactory factory = leaf == null ? null : Tools.getLegacySslSocketFactory(this);
+        if (factory == null) {
+            handler.cancel();
+            return;
+        }
+
+        final Uri uri = Uri.parse(error.getUrl());
+        new Thread(
+            () -> {
+                boolean trusted = false;
+                try {
+                    trusted = LegacyTrust.serverPresentsLeaf(uri.getHost(), uri.getPort(), leaf, factory, 10000);
+                } catch (Throwable e) {
+                    Tools.recordException(TAG, "onWebViewSslError ", e);
+                }
+                final boolean proceed = trusted;
+                runOnUiThread(() -> {
+                    if (proceed) handler.proceed();
+                    else handler.cancel();
+                });
+            },
+            "LegacySslCheck"
+        ).start();
+    }
+
+    @Nullable
+    private static byte[] legacySslErrorLeaf(SslError error) {
+        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.N_MR1 || error == null) return null;
+
+        //Only a missing root qualifies: expired, not yet valid, mismatched or invalid certificates are never retried
+        if (
+            error.getPrimaryError() != SslError.SSL_UNTRUSTED ||
+            error.hasError(SslError.SSL_EXPIRED) ||
+            error.hasError(SslError.SSL_NOTYETVALID) ||
+            error.hasError(SslError.SSL_IDMISMATCH)
+        ) {
+            return null;
+        }
+        if (!Tools.isAllowedWebViewUrl(error.getUrl(), false, false)) return null;
+
+        SslCertificate certificate = error.getCertificate();
+        if (certificate == null) return null;
+
+        //SslCertificate.getX509Certificate() is API 29; saveState has carried the DER leaf since API 17
+        Bundle state = SslCertificate.saveState(certificate);
+        return state == null ? null : state.getByteArray("x509-certificate");
+    }
+
     // A web app that loads all thumbnails content and interact with the player
     private void initializeWebview() {
         mWebView = findViewById(R.id.WebView);
@@ -2092,7 +2149,7 @@ public class PlayerActivity extends Activity {
 
                 @Override
                 public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
-                    handler.cancel();
+                    onWebViewSslError(handler, error);
                 }
 
                 void CheckURL(String url) {
@@ -2217,7 +2274,7 @@ public class PlayerActivity extends Activity {
 
                 @Override
                 public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
-                    handler.cancel();
+                    onWebViewSslError(handler, error);
                 }
 
                 void CheckURL(String url) {

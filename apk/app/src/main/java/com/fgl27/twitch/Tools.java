@@ -100,6 +100,8 @@ import java.util.Map;
 import java.util.Scanner;
 import java.util.Set;
 import java.util.StringTokenizer;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLSocketFactory;
 import net.grandcentrix.tray.AppPreferences;
 
 @SuppressLint("UnsafeOptInUsageError")
@@ -299,6 +301,37 @@ public final class Tools {
         } finally {
             if (urlConnection != null) urlConnection.disconnect();
         }
+    }
+
+    private static volatile SSLSocketFactory legacySslSocketFactory;
+
+    //Android 7.1 and older lack the ISRG roots that GitHub Pages and release assets (Let's Encrypt) chain to.
+    //Returns a factory that trusts the system roots plus the bundled ISRG roots there; null on newer devices or on failure.
+    @Nullable
+    static SSLSocketFactory getLegacySslSocketFactory(Context context) {
+        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.N_MR1 || context == null) return null;
+
+        if (legacySslSocketFactory == null) {
+            synchronized (Tools.class) {
+                if (legacySslSocketFactory == null) {
+                    InputStream in = null;
+                    try {
+                        in = context.getResources().openRawResource(R.raw.isrg_roots);
+                        legacySslSocketFactory = LegacyTrust.socketFactory(
+                            LegacyTrust.withExtraRoots(
+                                LegacyTrust.trustManagerFor(null),
+                                LegacyTrust.rootsTrustManager(LegacyTrust.parsePemCertificates(in))
+                            )
+                        );
+                    } catch (Throwable e) {
+                        recordException(TAG, "getLegacySslSocketFactory ", e);
+                    } finally {
+                        closeQuietly(in);
+                    }
+                }
+            }
+        }
+        return legacySslSocketFactory;
     }
 
     static final int MAX_READ_FULLY_BYTES = 16 * 1024 * 1024;
@@ -1094,6 +1127,11 @@ public final class Tools {
                 }
 
                 urlConnection = (HttpURLConnection) new URL(currentUrl).openConnection();
+                //Release assets are served with a Let's Encrypt chain that Android 7.1 and older can't verify on their own
+                SSLSocketFactory legacyFactory = getLegacySslSocketFactory(context);
+                if (legacyFactory != null && urlConnection instanceof HttpsURLConnection) {
+                    ((HttpsURLConnection) urlConnection).setSSLSocketFactory(legacyFactory);
+                }
                 urlConnection.setInstanceFollowRedirects(false);
                 urlConnection.setConnectTimeout(15000);
                 urlConnection.setReadTimeout(15000);
