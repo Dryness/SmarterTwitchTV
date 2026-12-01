@@ -76,6 +76,7 @@ import com.fgl27.twitch.DataSource.DefaultHttpDataSource;
 import com.fgl27.twitch.notification.NotificationService;
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
 import java.io.File;
@@ -90,6 +91,7 @@ import java.lang.reflect.Type;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URL;
+import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -255,6 +257,7 @@ public final class Tools {
 
         try {
             urlConnection = (HttpURLConnection) new URL(urlString).openConnection();
+            applyLegacyTrust(urlConnection);
 
             for (String[] header : HEADERS) urlConnection.setRequestProperty(header[0], header[1]);
 
@@ -308,30 +311,39 @@ public final class Tools {
     //Android 7.1 and older lack the ISRG roots that GitHub Pages and release assets (Let's Encrypt) chain to.
     //Returns a factory that trusts the system roots plus the bundled ISRG roots there; null on newer devices or on failure.
     @Nullable
-    static SSLSocketFactory getLegacySslSocketFactory(Context context) {
-        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.N_MR1 || context == null) return null;
+    static SSLSocketFactory getLegacySslSocketFactory() {
+        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.N_MR1) return null;
 
         if (legacySslSocketFactory == null) {
             synchronized (Tools.class) {
                 if (legacySslSocketFactory == null) {
-                    InputStream in = null;
                     try {
-                        in = context.getResources().openRawResource(R.raw.isrg_roots);
                         legacySslSocketFactory = LegacyTrust.socketFactory(
                             LegacyTrust.withExtraRoots(
                                 LegacyTrust.trustManagerFor(null),
-                                LegacyTrust.rootsTrustManager(LegacyTrust.parsePemCertificates(in))
+                                LegacyTrust.rootsTrustManager(
+                                    LegacyTrust.parsePemCertificates(
+                                        new ByteArrayInputStream(LegacyTrust.ISRG_ROOTS_PEM.getBytes(StandardCharsets.US_ASCII))
+                                    )
+                                )
                             )
                         );
                     } catch (Throwable e) {
                         recordException(TAG, "getLegacySslSocketFactory ", e);
-                    } finally {
-                        closeQuietly(in);
                     }
                 }
             }
         }
         return legacySslSocketFactory;
+    }
+
+    //Native requests to the app's own GitHub hosts (update check, APK download, fallback images) need the bundled ISRG
+    //roots on Android 7.1 and older; every other host and every newer device keeps the platform default
+    public static void applyLegacyTrust(@Nullable URLConnection connection) {
+        if (!(connection instanceof HttpsURLConnection) || !LegacyTrust.needsIsrgRoots(connection.getURL().getHost())) return;
+
+        SSLSocketFactory factory = getLegacySslSocketFactory();
+        if (factory != null) ((HttpsURLConnection) connection).setSSLSocketFactory(factory);
     }
 
     static final int MAX_READ_FULLY_BYTES = 16 * 1024 * 1024;
@@ -1127,11 +1139,7 @@ public final class Tools {
                 }
 
                 urlConnection = (HttpURLConnection) new URL(currentUrl).openConnection();
-                //Release assets are served with a Let's Encrypt chain that Android 7.1 and older can't verify on their own
-                SSLSocketFactory legacyFactory = getLegacySslSocketFactory(context);
-                if (legacyFactory != null && urlConnection instanceof HttpsURLConnection) {
-                    ((HttpsURLConnection) urlConnection).setSSLSocketFactory(legacyFactory);
-                }
+                applyLegacyTrust(urlConnection);
                 urlConnection.setInstanceFollowRedirects(false);
                 urlConnection.setConnectTimeout(15000);
                 urlConnection.setReadTimeout(15000);

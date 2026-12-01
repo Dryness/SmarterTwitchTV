@@ -355,10 +355,14 @@ try {
             '    }',
             '    public static void main(String[] args) throws Exception {',
             '        String dir = args[0];',
-            '        List<X509Certificate> isrg = pem(args[1]);',
-            '        check(isrg.size() == 2, "isrg_roots.pem holds two certificates");',
+            '        List<X509Certificate> isrg = LegacyTrust.parsePemCertificates(new ByteArrayInputStream(LegacyTrust.ISRG_ROOTS_PEM.getBytes("US-ASCII")));',
+            '        check(isrg.size() == 2, "ISRG_ROOTS_PEM holds two certificates");',
             '        check(sha256(isrg.get(0)).equals("96BCEC06264976F37460779ACF28C5A7CFE8A3C0AAE11A8FFCEE05C0BDDF08C6"), "first bundled root is ISRG Root X1");',
             '        check(sha256(isrg.get(1)).equals("69729B8E15A86EFC177A57AFB7171DFC64ADD28C2FCA8CF1507E34453CCB1470"), "second bundled root is ISRG Root X2");',
+            '        check(LegacyTrust.needsIsrgRoots("yofardev.github.io") && LegacyTrust.needsIsrgRoots("YOFARDEV.GITHUB.IO"), "app GitHub Pages host gets the ISRG roots");',
+            '        check(LegacyTrust.needsIsrgRoots("release-assets.githubusercontent.com") && LegacyTrust.needsIsrgRoots("objects.githubusercontent.com"), "release asset hosts get the ISRG roots");',
+            '        check(!LegacyTrust.needsIsrgRoots("api.twitch.tv") && !LegacyTrust.needsIsrgRoots("gql.twitch.tv") && !LegacyTrust.needsIsrgRoots("github.com"), "other hosts keep the platform default");',
+            '        check(!LegacyTrust.needsIsrgRoots("evil.yofardev.github.io") && !LegacyTrust.needsIsrgRoots("yofardev.github.io.evil.com") && !LegacyTrust.needsIsrgRoots(null), "lookalike hosts are not scoped in");',
             '',
             '        X509Certificate root = pem(dir + "/root.pem").get(0);',
             '        X509Certificate leaf = pem(dir + "/leaf.pem").get(0);',
@@ -416,11 +420,7 @@ try {
         encoding: 'utf8'
     });
     if (res.status !== 0) throw new Error('LegacyTrust javac failed: ' + res.stderr);
-    res = child.spawnSync(
-        'java',
-        ['-cp', tempDir, 'com.fgl27.twitch.LegacyTrustHarness', legacyDir, path.resolve('apk/app/src/main/res/raw/isrg_roots.pem')],
-        {encoding: 'utf8'}
-    );
+    res = child.spawnSync('java', ['-cp', tempDir, 'com.fgl27.twitch.LegacyTrustHarness', legacyDir], {encoding: 'utf8'});
     if (res.status !== 0) throw new Error('LegacyTrustHarness failed: ' + res.stderr + res.stdout);
     process.stdout.write(res.stdout);
 
@@ -455,11 +455,31 @@ try {
         'SSL retry is limited to Android 7.1 and older, untrusted-root errors and the app hosts'
     );
     check(!/WebViewClientOnReceivedSslError/.test(playerSrc), 'PlayerActivity no longer suppresses SSL lint warnings');
+    const notifyUtilsSrc = fs.readFileSync('apk/app/src/main/java/com/fgl27/twitch/notification/NotificationUtils.java', 'utf8');
     check(
         /SDK_INT > Build\.VERSION_CODES\.N_MR1/.test(
-            extractSlice(toolsSrc, '    static SSLSocketFactory getLegacySslSocketFactory(', '    static final int MAX_READ_FULLY_BYTES')
-        ) && /setSSLSocketFactory\(legacyFactory\)/.test(extractSlice(toolsSrc, '    static String DownloadAPK(', '        } catch (Throwable e) {')),
-        'Bundled ISRG roots are only used on Android 7.1 and older, including for APK downloads'
+            extractSlice(toolsSrc, '    static SSLSocketFactory getLegacySslSocketFactory(', '    public static void applyLegacyTrust(')
+        ) &&
+            /instanceof HttpsURLConnection\) \|\| !LegacyTrust\.needsIsrgRoots\(connection\.getURL\(\)\.getHost\(\)\)\) return;/.test(
+                extractSlice(toolsSrc, '    public static void applyLegacyTrust(', '    static final int MAX_READ_FULLY_BYTES')
+            ),
+        'Bundled ISRG roots are only used on Android 7.1 and older and only for the app GitHub hosts'
+    );
+    check(
+        /new URL\(urlString\)\.openConnection\(\);\s*applyLegacyTrust\(urlConnection\);/.test(
+            extractSlice(toolsSrc, '    public static ResponseObj Internal_MethodUrl(', '        } catch (')
+        ),
+        'Internal_MethodUrl (update check via BaseXmlHttpGet) applies the legacy roots'
+    );
+    check(
+        /new URL\(currentUrl\)\.openConnection\(\);\s*applyLegacyTrust\(urlConnection\);/.test(
+            extractSlice(toolsSrc, '    static String DownloadAPK(', '        } catch (Throwable e) {')
+        ),
+        'DownloadAPK applies the legacy roots on every redirect hop'
+    );
+    check(
+        /newUrl\.openConnection\(\);\s*Tools\.applyLegacyTrust\(connection\);/.test(notifyUtilsSrc),
+        'Notification GetBitmap (LOGO_404 fallback) applies the legacy roots'
     );
     check(/mWebViewKey\.loadUrl\(Constants\.KeyPageUrlBackup\)/.test(playerSrc), 'mWebViewKey CheckURL loads backup into mWebViewKey');
     check(

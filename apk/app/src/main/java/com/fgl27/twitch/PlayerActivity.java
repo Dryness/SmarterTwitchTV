@@ -2029,7 +2029,7 @@ public class PlayerActivity extends Activity {
     //that validated server presents the exact leaf the WebView got. Everything else, and every newer device, cancels.
     private void onWebViewSslError(SslErrorHandler handler, SslError error) {
         final byte[] leaf = legacySslErrorLeaf(error);
-        final SSLSocketFactory factory = leaf == null ? null : Tools.getLegacySslSocketFactory(this);
+        final SSLSocketFactory factory = leaf == null ? null : Tools.getLegacySslSocketFactory();
         if (factory == null) {
             handler.cancel();
             return;

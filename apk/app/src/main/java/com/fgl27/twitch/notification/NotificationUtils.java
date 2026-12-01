@@ -513,6 +513,7 @@ public final class NotificationUtils {
             InputStream input = null;
             try {
                 URLConnection connection = newUrl.openConnection();
+                Tools.applyLegacyTrust(connection);
                 //A stalled CDN must not block the notification sweep thread forever
                 connection.setConnectTimeout(Constants.DEFAULT_HTTP_TIMEOUT);
                 connection.setReadTimeout(Constants.DEFAULT_HTTP_TIMEOUT);
