@@ -8,7 +8,7 @@ const fs = require('fs'),
 const built = process.argv.includes('--built');
 
 const wanted =
-    /^(Main_formatCompactViewers|Main_formatCompactScaled|Main_GetCompactViewerStrings|Main_GetViewerStrings|Main_formatLiveDuration|Main_formatNumber|Main_Slice|Screens_AriaEscape|Screens_createCellLive|Screens_ActionsButtonHtml|Screens_ScreenIds|Screens_GetObjId|Screens_ObjNotNull|Screens_GetObj|Screens_IsDivFocused|Screens_IsInUse|Screens_UpdateSince|ScreensObj_LiveCellArray|ScreensObj_ThumbInfoUpdate|Navigation_UpdateDetails|Navigation_DetailData)$/;
+    /^(Main_formatCompactViewers|Main_formatCompactScaled|Main_GetCompactViewerStrings|Main_GetViewerStrings|Main_formatLiveDuration|Main_formatNumber|Main_Slice|Screens_AriaEscape|Screens_createCellLive|Screens_ScreenIds|Screens_GetObjId|Screens_ObjNotNull|Screens_GetObj|Screens_IsDivFocused|Screens_IsInUse|Screens_UpdateSince|ScreensObj_LiveCellArray|ScreensObj_ThumbInfoUpdate|Navigation_UpdateDetails|Navigation_DetailData)$/;
 const sources = built
     ? ['release/githubio/js/main_uncompressed.js']
     : ['app/specific/Main.js', 'app/specific/Screens.js', 'app/specific/ScreensObj.js', 'app/specific/Navigation.js'];
@@ -80,7 +80,6 @@ let settingsVisible = false;
 let directInput = false;
 s.Settings_isVisible = () => settingsVisible;
 s.Screens_DirectInputMode = () => directInput;
-s.Screens_SubActions = 1;
 s.twemoji = {parse: text => text};
 s.Main_ReplaceLargeFont = text => text;
 s.Main_VideoSize = '320x180';
@@ -102,8 +101,6 @@ s.STR_SPACE_HTML = '&nbsp;';
 s.STR_SPACE = ' ';
 s.STR_VIEWER = 'viewer';
 s.STR_VIEWERS = 'viewers';
-s.STR_ACTIONS = 'Options';
-s.STR_ACTIONS_SHORT = 'OPTIONS';
 s.STR_PLAYING = 'Playing ';
 s.STR_SINCE = 'Since ';
 s.STR_FOR = 'for ';
@@ -118,7 +115,6 @@ s.STR_UI = {
     railHelp: '{up}{down} Navigate    {ok} Select    {back} Return',
     tabsHelp: '{left}{right} Navigate tabs    {ok} Select    {back} Return',
     recoveryHelp: '{left}{right} Choose    {ok} Select    {back} Navigation',
-    actionsHelp: '{ok} Options    {left} Card    {up}{down} Browse    {back} Card / Return',
     searchHelp: '{ok} Edit search / type    {left}{right} Choose type    {up}{down} Form / results    {back} Return',
     settingsNavHelp: '{ok} Select    {left}{right} Adjust    {up} Navigation    {back} Return',
     compactK: 'K',
@@ -199,7 +195,6 @@ s.ScreenObj[key] = {
     Cells: [{}],
     posY: 0,
     posX: 0,
-    posSub: 0,
     focusPos: '0_0',
     itemsCount: 1,
     addFocus: () => {}
@@ -222,6 +217,15 @@ const vodValues = s.ScreensObj_LiveCellArray(streamFixture());
 const vodHtml = s.Screens_createCellLive('0_2', idArray, vodValues, key, null, 'https://vod.jpg', true);
 check(vodHtml.indexOf('Since') !== -1 && vodHtml.indexOf('21,074') !== -1, 'VOD-badge cells keep the Since/for copy');
 check(vodHtml.indexOf('stream_info_live_duration') === -1, 'VOD-badge cells never claim a live duration');
+
+/* #60: cards carry no Options pill. It could not be focused with the remote and covered the game
+ * line; Hold OK already opens the same menu. */
+for (const [name, html] of [['live', liveHtml], ['VOD', vodHtml]]) {
+    check(html.indexOf('stream_actions') === -1, name + ' card markup has no Options pill');
+    check(html.indexOf('_actions"') === -1, name + ' card markup has no Actions button id');
+}
+check(typeof s.Screens_ActionsButtonHtml === 'undefined', 'the pill renderer is gone');
+check(typeof s.Screens_SubActions === 'undefined' && typeof s.Screens_SubBody === 'undefined', 'the card subtarget constants are gone');
 
 /* Viewer refresh: same broadcast updates the compact span, a different broadcast never does. */
 s.ScreensObj_ThumbInfoUpdate({data: [streamFixture({viewer_count: 21500})]}, key + '', '0', '0', 'broadcast-1');
@@ -275,10 +279,6 @@ s.ScreenObj[key].isHistory = true;
 s.Navigation_UpdateDetails(key);
 check(detailsHidden, 'history screens hide the detail band');
 s.ScreenObj[key].isHistory = false;
-s.ScreenObj[key].posSub = s.Screens_SubActions;
-s.Navigation_UpdateDetails(key);
-check(!detailsHidden, 'the Actions subtarget still counts as card focus');
-s.ScreenObj[key].posSub = 0;
 s.Navigation_UpdateDetails(s.Main_Live);
 check(detailsHidden, 'a stale screen key never paints over the current screen');
 
@@ -310,10 +310,6 @@ settingsVisible = true;
 s.Navigation_UpdateHint(key);
 check(footer() === s.Navigation_KeyHintHtml(s.STR_UI.settingsNavHelp), 'settings resolves the settings hint');
 settingsVisible = false;
-s.ScreenObj[key].posSub = s.Screens_SubActions;
-s.Navigation_UpdateHint(key);
-check(footer() === s.Navigation_KeyHintHtml(s.STR_UI.actionsHelp), 'Actions subtarget resolves the actions hint');
-s.ScreenObj[key].posSub = 0;
 directInput = true;
 s.Navigation_UpdateHint(key);
 check(footer() === s.Navigation_KeyHintHtml(s.STR_UI.browseHelpDirect), 'direct input resolves the direct hint');

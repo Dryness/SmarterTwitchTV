@@ -737,67 +737,14 @@ function Screens_AriaEscape(text) {
         .replace(/</g, '&lt;');
 }
 
-/* Card presentation subtarget: the body carries the primary action, its trailing Actions
- * button opens the same options menu the old hidden holds exposed. */
-var Screens_SubBody = 0;
-var Screens_SubActions = 1;
-var Screens_ActionsClass = 'stream_actions_focused';
-
-function Screens_ActionsId(key, id) {
-    return ScreenObj[key].ids[0] + id + '_actions';
-}
-
-function Screens_HasActionsTarget(key, id) {
-    // Real items only: placeholders, banners and empty cells never gain a dead button.
-    var data = ScreenObj[key].DataObj[id];
-    return Boolean(data && !data.image && Main_getElementById(Screens_ActionsId(key, id)));
-}
-
-function Screens_ActionsButtonHtml(idArray, id, label) {
-    return (
-        '<button id="' +
-        idArray[0] +
-        id +
-        '_actions" type="button" class="stream_actions_btn" tabindex="-1" aria-label="' +
-        STR_OPTIONS +
-        ' ' +
-        Screens_AriaEscape(label) +
-        '">' +
-        // Dots at rest; the focused card says the word, matching the footer's "Hold OK Options"
-        '<span class="stream_actions_dots">' +
-        STR_ACTIONS_SHORT +
-        '</span><span class="stream_actions_word">' +
-        STR_OPTIONS +
-        '</span>' +
-        '</button>'
-    );
-}
-
-/* Apply the focus treatment for the current subtarget. Changing subtarget on the same card
- * must not restart the preview or refetch metadata, so this never reloads data. */
+/* Apply the focus treatment for the focused card. */
 function Screens_ApplySubFocus(key, id) {
     var obj = ScreenObj[key];
     obj.focusPos = id;
-    if (obj.posSub === Screens_SubActions && Screens_HasActionsTarget(key, id)) {
-        var button = Main_getElementById(Screens_ActionsId(key, id));
-        Main_AddClassWithEle(button, Screens_ActionsClass);
-        if (Screens_CardMayOwnDomFocus(key)) UIFocus_DomFocus(button);
-    } else {
-        obj.posSub = Screens_SubBody;
-        Main_AddClass(obj.ids[0] + id, Main_classThumb);
-        Screens_SyncCardFocus(key, id);
-    }
+    Main_AddClass(obj.ids[0] + id, Main_classThumb);
+    Screens_SyncCardFocus(key, id);
     Navigation_UpdateDetails(key);
     if (key === Main_values.Main_Go) Navigation_UpdateHint(key);
-}
-
-/* The focused item can change or leave while its options menu is open; fall back to its body. */
-function Screens_ValidateSubFocus(key) {
-    var obj = ScreenObj[key],
-        id;
-    if (!obj || obj.posY < 0 || !obj.itemsCount) return;
-    id = obj.posY + '_' + obj.posX;
-    if (obj.posSub === Screens_SubActions && !Screens_HasActionsTarget(key, id)) Screens_ApplySubFocus(key, id);
 }
 
 /* DOM focus follows the visible focus treatment, but only when this grid owns input:
@@ -830,7 +777,6 @@ function Screens_createCellChannel(id, idArray, valuesArray, key) {
         '" class="stream_thumbnail_channel" tabindex="-1" aria-label="' +
         Screens_AriaEscape((valuesArray[5] ? STR_LIVE + STR_UI.separator : '') + valuesArray[3]) +
         '">' +
-        Screens_ActionsButtonHtml(idArray, id, valuesArray[3]) +
         '<div class="stream_thumbnail_channel_img"><img id="' +
         idArray[1] +
         id +
@@ -874,7 +820,6 @@ function Screens_createCellGame(id, idArray, valuesArray, key) {
         '" class="stream_thumbnail_game" tabindex="-1" aria-label="' +
         Screens_AriaEscape(valuesArray[1]) +
         '">' +
-        Screens_ActionsButtonHtml(idArray, id, valuesArray[1]) +
         '<div class="stream_thumbnail_live_game"><img id="' +
         idArray[1] +
         id +
@@ -909,7 +854,6 @@ function Screens_createCellClip(id, idArray, valuesArray, key, Extra_when, Extra
         '" class="stream_thumbnail_live" tabindex="-1" aria-label="' +
         Screens_AriaEscape(valuesArray[4]) +
         '">' +
-        Screens_ActionsButtonHtml(idArray, id, valuesArray[4]) +
         '<div class="stream_thumbnail_live_img"><img id="' +
         idArray[1] +
         id +
@@ -980,7 +924,6 @@ function Screens_createCellVod(id, idArray, valuesArray, key, Extra_when, Extra_
         '" class="stream_thumbnail_live" tabindex="-1" aria-label="' +
         Screens_AriaEscape(valuesArray[1]) +
         '">' +
-        Screens_ActionsButtonHtml(idArray, id, valuesArray[1]) +
         '<div id="' +
         idArray[5] +
         id +
@@ -1066,7 +1009,6 @@ function Screens_createCellLive(id, idArray, valuesArray, key, Extra_when, Extra
         '" class="stream_thumbnail_live" tabindex="-1" aria-label="' +
         Screens_AriaEscape((force_VOD ? 'VOD' + STR_UI.separator : STR_LIVE + STR_UI.separator) + valuesArray[1]) +
         '">' +
-        Screens_ActionsButtonHtml(idArray, id, valuesArray[1]) +
         '<div class="stream_thumbnail_live_img"><img id="' +
         idArray[1] +
         id +
@@ -2436,7 +2378,6 @@ function Screens_handleKeyUp(key, e) {
             if (!ScreenObj[key].posX) Screens_OpenSidePanel(false, key);
             else {
                 // Left moves straight to the previous card.
-                ScreenObj[key].posSub = Screens_SubBody;
                 Screens_ChangeFocus(0, ScreenObj[key].posX - 1, key);
                 Main_addEventListener('keydown', ScreenObj[key].key_fun);
             }
@@ -2515,13 +2456,6 @@ function Screens_handleKeyDown(key, event) {
         Navigation_Open(ScreenObj[key].key_fun, event.keyCode === KEY_UP ? 'tabs' : 'rail');
         return;
     }
-    // The Actions target can disappear with refreshed data; resume as the body instead of holding a dead target.
-    if (
-        ScreenObj[key].posSub === Screens_SubActions &&
-        ScreenObj[key].posY > -1 &&
-        !Screens_HasActionsTarget(key, ScreenObj[key].posY + '_' + ScreenObj[key].posX)
-    )
-        ScreenObj[key].posSub = Screens_SubBody;
     // Legacy: UP acts on release so holding it can refresh the screen; Direct keeps scrolling on key-down.
     if (event.keyCode === KEY_UP && !Screens_DirectInputMode() && !Main_CantClick()) {
         Screens_clear = false;
@@ -2616,7 +2550,6 @@ function Screens_handleKeyDown(key, event) {
                     Screens_RemoveAllFocus(key);
                     Navigation_Open(ScreenObj[key].key_fun, 'rail');
                 } else {
-                    ScreenObj[key].posSub = Screens_SubBody;
                     Screens_ChangeFocus(0, ScreenObj[key].posX - 1, key);
                 }
                 break;
@@ -3729,7 +3662,6 @@ function Screens_ThumbOptionDialogHide(Update, key) {
     Main_removeEventListener('keydown', ScreenObj[key].key_thumb);
     Main_addEventListener('keydown', ScreenObj[key].key_fun);
     Main_HideElementWithEle(Screens_dialog_thumb_div);
-    Screens_ValidateSubFocus(key);
 
     if (Update) {
         if (Screens_ThumbOptionPosY === -1) {

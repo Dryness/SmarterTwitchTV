@@ -163,14 +163,12 @@ s.Main_HideElement = () => {};
 s.Main_RemoveClass = () => {};
 s.Settings_isVisible = () => false;
 s.Screens_DirectInputMode = () => false;
-s.Screens_SubActions = 1;
 s.STR_UI = {
     browseHelp: 'grid',
     browseHelpDirect: 'direct',
     railHelp: 'rail',
     tabsHelp: 'tabs',
     recoveryHelp: 'recovery',
-    actionsHelp: 'actions',
     searchHelp: 'search',
     channelHelp: 'channel',
     settingsNavHelp: 'settings'

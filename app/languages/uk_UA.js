@@ -34,11 +34,10 @@ function uk_UALang() {
         welcomeCopy: 'Додайте обліковий запис, щоб бачити, на кого ви підписані, або переглядайте канали в ефірі без нього.',
         browseHelp: '{up}{down} Прокрутка    {left}{right} Навігація    {ok} Дивитися    Утримуйте {up} Оновити    Утримуйте {ok} Опції    {back} Назад',
         channelHelp: '{ok} Дивитися    {up} Вкладки    Утримуйте {up} Оновити    {left} Навігація    {back} Назад',
-        browseHelpDirect: '{up}{down} Прокрутка    {left}{right} Картки та дії    {ok} Дивитися    Утримуйте {ok} Опції    {back} Назад',
+        browseHelpDirect: '{up}{down} Прокрутка    {left}{right} Навігація    {ok} Дивитися    Утримуйте {ok} Опції    {back} Назад',
         railHelp: '{up}{down} Навігація    {ok} Обрати    {back} Назад',
         tabsHelp: '{left}{right} Вкладки    {ok} Обрати    {back} Назад',
         recoveryHelp: '{left}{right} Вибір    {ok} Обрати    {back} Навігація',
-        actionsHelp: '{ok} Опції    {left} Картка    {up}{down} Огляд    {back} Картка / Назад',
         searchHelp: '{ok} Редагувати пошук / ввести    {left}{right} Обрати тип    {up}{down} Форма / результати    {back} Назад',
         settingsNavHelp: '{ok} Обрати    {left}{right} Змінити    {up} Навігація    {back} Назад',
         playerHelp: '{up}{down} Обрати    {left}{right} Змінити    {ok} Застосувати    {back} Назад',
@@ -1076,7 +1075,6 @@ function uk_UALang() {
         'Локальний чат на телефоні потребує APK 386 або новішого та підключення Wi-Fi або Ethernet. Оновіть застосунок на телевізорі або перевірте його мережеве підключення.';
     STR_PHONE_CHAT_FOLLOWS = 'Ваш телефон автоматично слідує за змінами потоку. Тримайте SPTV відкритим на TV.';
     STR_PHONE_CHAT_SHORTCUT = 'QR чату на телефоні: натисніть 6 під час прямого ефіру, щоб показати або приховати його.';
-    STR_ACTIONS = 'Дії';
     STR_EDIT_SEARCH = 'Редагувати пошук';
     STR_REMOTE_CONTROLS = 'Керування пультом під час перегляду';
     STR_REMOTE_CONTROLS_SUMMARY =

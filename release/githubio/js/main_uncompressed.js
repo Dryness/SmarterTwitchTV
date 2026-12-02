@@ -904,8 +904,6 @@
         STR_PHONE_CHAT_LOCAL_FAIL,
         STR_PHONE_CHAT_FOLLOWS,
         STR_PHONE_CHAT_SHORTCUT,
-        STR_ACTIONS,
-        STR_ACTIONS_SHORT,
         STR_EDIT_SEARCH,
         STR_REMOTE_CONTROLS,
         STR_REMOTE_CONTROLS_SUMMARY,
@@ -1541,11 +1539,10 @@
             //Key hints: keep {ok} {up} {down} {left} {right} {back} as is, they are drawn as remote key glyphs
             browseHelp: '{up}{down} Scroll    {left}{right} Navigate    {ok} Watch    Hold {up} Refresh    Hold {ok} Options    {back} Return',
             channelHelp: '{ok} Watch    {up} Tabs    Hold {up} Refresh    {left} Navigation    {back} Return',
-            browseHelpDirect: '{up}{down} Scroll    {left}{right} Cards and Actions    {ok} Watch    Hold {ok} Options    {back} Return',
+            browseHelpDirect: '{up}{down} Scroll    {left}{right} Navigate    {ok} Watch    Hold {ok} Options    {back} Return',
             railHelp: '{up}{down} Navigate    {ok} Select    {back} Return',
             tabsHelp: '{left}{right} Navigate tabs    {ok} Select    {back} Return',
             recoveryHelp: '{left}{right} Choose    {ok} Select    {back} Navigation',
-            actionsHelp: '{ok} Options    {left} Card    {up}{down} Browse    {back} Card / Return',
             searchHelp: '{ok} Edit search / type    {left}{right} Choose type    {up}{down} Form / results    {back} Return',
             settingsNavHelp: '{ok} Select    {left}{right} Adjust    {up} Navigation    {back} Return',
             playerHelp: '{up}{down} Choose    {left}{right} Adjust    {ok} Apply    {back} Return',
@@ -2615,8 +2612,6 @@
             'Local phone chat requires APK 386 or newer and a Wi-Fi or Ethernet connection. Update the TV app or check its network connection.';
         STR_PHONE_CHAT_FOLLOWS = 'Your phone follows stream changes automatically. Keep SPTV open on the TV.';
         STR_PHONE_CHAT_SHORTCUT = 'Phone chat QR: press 6 during a live stream to show or hide it.';
-        STR_ACTIONS = 'Actions';
-        STR_ACTIONS_SHORT = '···';
         STR_EDIT_SEARCH = 'Edit search';
         STR_REMOTE_CONTROLS = 'Browsing remote controls';
         STR_REMOTE_CONTROLS_SUMMARY =
@@ -7276,11 +7271,10 @@
             browseHelp:
                 '{up}{down} Прокрутка    {left}{right} Навігація    {ok} Дивитися    Утримуйте {up} Оновити    Утримуйте {ok} Опції    {back} Назад',
             channelHelp: '{ok} Дивитися    {up} Вкладки    Утримуйте {up} Оновити    {left} Навігація    {back} Назад',
-            browseHelpDirect: '{up}{down} Прокрутка    {left}{right} Картки та дії    {ok} Дивитися    Утримуйте {ok} Опції    {back} Назад',
+            browseHelpDirect: '{up}{down} Прокрутка    {left}{right} Навігація    {ok} Дивитися    Утримуйте {ok} Опції    {back} Назад',
             railHelp: '{up}{down} Навігація    {ok} Обрати    {back} Назад',
             tabsHelp: '{left}{right} Вкладки    {ok} Обрати    {back} Назад',
             recoveryHelp: '{left}{right} Вибір    {ok} Обрати    {back} Навігація',
-            actionsHelp: '{ok} Опції    {left} Картка    {up}{down} Огляд    {back} Картка / Назад',
             searchHelp: '{ok} Редагувати пошук / ввести    {left}{right} Обрати тип    {up}{down} Форма / результати    {back} Назад',
             settingsNavHelp: '{ok} Обрати    {left}{right} Змінити    {up} Навігація    {back} Назад',
             playerHelp: '{up}{down} Обрати    {left}{right} Змінити    {ok} Застосувати    {back} Назад',
@@ -8352,7 +8346,6 @@
             'Локальний чат на телефоні потребує APK 386 або новішого та підключення Wi-Fi або Ethernet. Оновіть застосунок на телевізорі або перевірте його мережеве підключення.';
         STR_PHONE_CHAT_FOLLOWS = 'Ваш телефон автоматично слідує за змінами потоку. Тримайте SPTV відкритим на TV.';
         STR_PHONE_CHAT_SHORTCUT = 'QR чату на телефоні: натисніть 6 під час прямого ефіру, щоб показати або приховати його.';
-        STR_ACTIONS = 'Дії';
         STR_EDIT_SEARCH = 'Редагувати пошук';
         STR_REMOTE_CONTROLS = 'Керування пультом під час перегляду';
         STR_REMOTE_CONTROLS_SUMMARY =
@@ -8773,9 +8766,15 @@
         VersionBase: '3.0',
         publishVersionCode: 406, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
         ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/406/SmarterPurpleTV_3_0_406.apk',
-        WebVersion: 'December 01 2026',
-        WebTag: 815, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebVersion: 'December 02 2026',
+        WebTag: 816, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'December 02 2026 (Web 816)',
+                changes: [
+                    'Fix: removed the Options pill from channel, live, VOD, clip and game cards; it could not be reached with the remote and covered the game line, which now uses the full card width. Hold OK still opens the options (#60, thanks Dryness)'
+                ]
+            },
             {
                 title: 'December 01 2026 (Web 815 / APK 406)',
                 changes: [
@@ -21544,7 +21543,6 @@
 
         Main_RemoveClass(idArray[1] + id, 'opacity_zero');
         Main_RemoveClass(idArray[0] + id, Main_classThumb);
-        Main_RemoveClass(idArray[0] + id + '_actions', Screens_ActionsClass);
     }
 
     // stylesheet[i].cssRules or stylesheet[i].rules is blocked in chrome
@@ -23780,7 +23778,6 @@
         else if (screen === Main_ChannelContent) hint = STR_UI.channelHelp;
         else if (screen === Main_addUser) hint = STR_ADD_USER_HELP;
         else if (Settings_isVisible()) hint = STR_UI.settingsNavHelp;
-        else if (ScreenObj[screen] && ScreenObj[screen].posSub === Screens_SubActions) hint = STR_UI.actionsHelp;
         else if (Screens_DirectInputMode()) hint = STR_UI.browseHelpDirect;
         else hint = STR_UI.browseHelp;
         if (hint === Navigation_LastHint) return;
@@ -24318,8 +24315,7 @@
 
     /* The focused cell's stream data, or null when the detail band must stay hidden: the rail,
      * tabs or recovery region owns input, onboarding/settings/loading/empty state, or the focused
-     * cell is a placeholder or banner. posSub (card body or its Actions button) both count as
-     * card focus, so the band follows the card, not the subtarget. */
+     * cell is a placeholder or banner. */
     function Navigation_DetailData(screen) {
         var obj = ScreenObj[screen],
             data;
@@ -42099,67 +42095,14 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             .replace(/</g, '&lt;');
     }
 
-    /* Card presentation subtarget: the body carries the primary action, its trailing Actions
-     * button opens the same options menu the old hidden holds exposed. */
-    var Screens_SubBody = 0;
-    var Screens_SubActions = 1;
-    var Screens_ActionsClass = 'stream_actions_focused';
-
-    function Screens_ActionsId(key, id) {
-        return ScreenObj[key].ids[0] + id + '_actions';
-    }
-
-    function Screens_HasActionsTarget(key, id) {
-        // Real items only: placeholders, banners and empty cells never gain a dead button.
-        var data = ScreenObj[key].DataObj[id];
-        return Boolean(data && !data.image && Main_getElementById(Screens_ActionsId(key, id)));
-    }
-
-    function Screens_ActionsButtonHtml(idArray, id, label) {
-        return (
-            '<button id="' +
-            idArray[0] +
-            id +
-            '_actions" type="button" class="stream_actions_btn" tabindex="-1" aria-label="' +
-            STR_OPTIONS +
-            ' ' +
-            Screens_AriaEscape(label) +
-            '">' +
-            // Dots at rest; the focused card says the word, matching the footer's "Hold OK Options"
-            '<span class="stream_actions_dots">' +
-            STR_ACTIONS_SHORT +
-            '</span><span class="stream_actions_word">' +
-            STR_OPTIONS +
-            '</span>' +
-            '</button>'
-        );
-    }
-
-    /* Apply the focus treatment for the current subtarget. Changing subtarget on the same card
-     * must not restart the preview or refetch metadata, so this never reloads data. */
+    /* Apply the focus treatment for the focused card. */
     function Screens_ApplySubFocus(key, id) {
         var obj = ScreenObj[key];
         obj.focusPos = id;
-        if (obj.posSub === Screens_SubActions && Screens_HasActionsTarget(key, id)) {
-            var button = Main_getElementById(Screens_ActionsId(key, id));
-            Main_AddClassWithEle(button, Screens_ActionsClass);
-            if (Screens_CardMayOwnDomFocus(key)) UIFocus_DomFocus(button);
-        } else {
-            obj.posSub = Screens_SubBody;
-            Main_AddClass(obj.ids[0] + id, Main_classThumb);
-            Screens_SyncCardFocus(key, id);
-        }
+        Main_AddClass(obj.ids[0] + id, Main_classThumb);
+        Screens_SyncCardFocus(key, id);
         Navigation_UpdateDetails(key);
         if (key === Main_values.Main_Go) Navigation_UpdateHint(key);
-    }
-
-    /* The focused item can change or leave while its options menu is open; fall back to its body. */
-    function Screens_ValidateSubFocus(key) {
-        var obj = ScreenObj[key],
-            id;
-        if (!obj || obj.posY < 0 || !obj.itemsCount) return;
-        id = obj.posY + '_' + obj.posX;
-        if (obj.posSub === Screens_SubActions && !Screens_HasActionsTarget(key, id)) Screens_ApplySubFocus(key, id);
     }
 
     /* DOM focus follows the visible focus treatment, but only when this grid owns input:
@@ -42192,7 +42135,6 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             '" class="stream_thumbnail_channel" tabindex="-1" aria-label="' +
             Screens_AriaEscape((valuesArray[5] ? STR_LIVE + STR_UI.separator : '') + valuesArray[3]) +
             '">' +
-            Screens_ActionsButtonHtml(idArray, id, valuesArray[3]) +
             '<div class="stream_thumbnail_channel_img"><img id="' +
             idArray[1] +
             id +
@@ -42240,7 +42182,6 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             '" class="stream_thumbnail_game" tabindex="-1" aria-label="' +
             Screens_AriaEscape(valuesArray[1]) +
             '">' +
-            Screens_ActionsButtonHtml(idArray, id, valuesArray[1]) +
             '<div class="stream_thumbnail_live_game"><img id="' +
             idArray[1] +
             id +
@@ -42275,7 +42216,6 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             '" class="stream_thumbnail_live" tabindex="-1" aria-label="' +
             Screens_AriaEscape(valuesArray[4]) +
             '">' +
-            Screens_ActionsButtonHtml(idArray, id, valuesArray[4]) +
             '<div class="stream_thumbnail_live_img"><img id="' +
             idArray[1] +
             id +
@@ -42346,7 +42286,6 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             '" class="stream_thumbnail_live" tabindex="-1" aria-label="' +
             Screens_AriaEscape(valuesArray[1]) +
             '">' +
-            Screens_ActionsButtonHtml(idArray, id, valuesArray[1]) +
             '<div id="' +
             idArray[5] +
             id +
@@ -42434,7 +42373,6 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             '" class="stream_thumbnail_live" tabindex="-1" aria-label="' +
             Screens_AriaEscape((force_VOD ? 'VOD' + STR_UI.separator : STR_LIVE + STR_UI.separator) + valuesArray[1]) +
             '">' +
-            Screens_ActionsButtonHtml(idArray, id, valuesArray[1]) +
             '<div class="stream_thumbnail_live_img"><img id="' +
             idArray[1] +
             id +
@@ -43816,7 +43754,6 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
                 if (!ScreenObj[key].posX) Screens_OpenSidePanel(false, key);
                 else {
                     // Left moves straight to the previous card.
-                    ScreenObj[key].posSub = Screens_SubBody;
                     Screens_ChangeFocus(0, ScreenObj[key].posX - 1, key);
                     Main_addEventListener('keydown', ScreenObj[key].key_fun);
                 }
@@ -43895,13 +43832,6 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             Navigation_Open(ScreenObj[key].key_fun, event.keyCode === KEY_UP ? 'tabs' : 'rail');
             return;
         }
-        // The Actions target can disappear with refreshed data; resume as the body instead of holding a dead target.
-        if (
-            ScreenObj[key].posSub === Screens_SubActions &&
-            ScreenObj[key].posY > -1 &&
-            !Screens_HasActionsTarget(key, ScreenObj[key].posY + '_' + ScreenObj[key].posX)
-        )
-            ScreenObj[key].posSub = Screens_SubBody;
         // Legacy: UP acts on release so holding it can refresh the screen; Direct keeps scrolling on key-down.
         if (event.keyCode === KEY_UP && !Screens_DirectInputMode() && !Main_CantClick()) {
             Screens_clear = false;
@@ -43996,7 +43926,6 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
                         Screens_RemoveAllFocus(key);
                         Navigation_Open(ScreenObj[key].key_fun, 'rail');
                     } else {
-                        ScreenObj[key].posSub = Screens_SubBody;
                         Screens_ChangeFocus(0, ScreenObj[key].posX - 1, key);
                     }
                     break;
@@ -45112,7 +45041,6 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         Main_removeEventListener('keydown', ScreenObj[key].key_thumb);
         Main_addEventListener('keydown', ScreenObj[key].key_fun);
         Main_HideElementWithEle(Screens_dialog_thumb_div);
-        Screens_ValidateSubFocus(key);
 
         if (Update) {
             if (Screens_ThumbOptionPosY === -1) {
@@ -55061,20 +54989,6 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             ' !important;background:' +
             focusSurface +
             ';}' +
-            '.stream_actions_btn{border-color:' +
-            border +
-            ';color:' +
-            TextColor +
-            ';}' +
-            '.stream_actions_btn.stream_actions_focused{border-color:' +
-            focusColor +
-            ' !important;background:' +
-            focusSurface +
-            ' !important;color:' +
-            TextColor +
-            ' !important;box-shadow:' +
-            focusShadow +
-            ' !important;}' +
             '#navigation-shell .navigation-button[aria-current="page"],#player-ui-menu .player-ui-current{color:' +
             focusColor +
             ';}' +

@@ -48,7 +48,6 @@ Object.assign(s, {
     Main_ShowElement: () => {},
     Main_HideElement: () => {},
     Main_RemoveClass: () => {},
-    Screens_SubActions: 1,
     Screens_DirectInputMode: () => false,
     Screens_AriaEscape: text => String(text === undefined || text === null ? '' : text),
     STR_UI: {
@@ -57,7 +56,6 @@ Object.assign(s, {
         railHelp: 'rail',
         tabsHelp: 'tabs',
         recoveryHelp: 'recovery',
-        actionsHelp: 'actions',
         searchHelp: 'search',
         channelHelp: 'channel',
         settingsNavHelp: 'settings'

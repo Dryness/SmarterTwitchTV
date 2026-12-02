@@ -47,7 +47,6 @@ function grid(posX, dataEnded) {
         ids: ['g_'],
         posY: -1,
         posX: posX,
-        posSub: s.Screens_SubBody,
         FirstRunEnd: true,
         HasSwitches: true,
         SwitchesIcons: ['movie-play', 'history'],
