@@ -428,59 +428,6 @@
                 position: relative;
             }
 
-            .stream_actions_btn {
-                position: absolute;
-                right: 0.5em;
-                bottom: 0.5em;
-                z-index: 3;
-                box-sizing: border-box;
-                min-width: 2.4em;
-                padding: 0.25em 0.55em;
-                border: 0.09em solid #2b2438;
-                border-radius: 0.25em;
-                background: rgba(20, 16, 28, 0.85);
-                color: #b4a9cf;
-                font: inherit;
-                font-size: 85%;
-                font-family: 'Roboto-Bold';
-                letter-spacing: 0.08em;
-                cursor: pointer;
-                pointer-events: auto;
-            }
-
-            .stream_actions_btn:focus {
-                outline: none;
-            }
-
-            /* The selected card makes its Actions affordance unmistakable at TV distance. */
-            .stream_thumbnail_focused .stream_actions_btn {
-                border-color: #bca0ff;
-                color: #f5f1fa;
-                background: rgba(48, 37, 63, 0.95);
-            }
-
-            .stream_actions_btn.stream_actions_focused {
-                border-color: #bca0ff;
-                color: #ffffff;
-                background: #6f43bd;
-            }
-
-            /* Resting cards show the dots; the focused card says the word, matching the footer's
-             * "Hold OK Options" hint so the affordance is never icon-only. */
-            .stream_actions_word {
-                display: none;
-            }
-
-            .stream_thumbnail_focused .stream_actions_btn .stream_actions_dots,
-            .stream_thumbnail_focused_no_ani .stream_actions_btn .stream_actions_dots {
-                display: none;
-            }
-
-            .stream_thumbnail_focused .stream_actions_btn .stream_actions_word,
-            .stream_thumbnail_focused_no_ani .stream_actions_btn .stream_actions_word {
-                display: inline;
-            }
-
             .stream_thumbnail_feed_game,
             .stream_thumbnail_live_game {
                 width: 100%;
@@ -3804,31 +3751,6 @@
             .navigation-enabled #stream_table_channel_content .stream_cell_period {
                 margin-right: -0.3em;
                 width: 23.5%; /* four actions: Videos, Clips, Follow, Favorite */
-            }
-            /* The last meta line of a card stops short of its Actions pill (dots at rest, the wider
-             * 'Options' word on focus) instead of running under it */
-            .navigation-enabled .stream_thumbnail_live .stream_text_holder > :last-child {
-                max-width: calc(100% - 3em);
-                box-sizing: border-box;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-            }
-            .navigation-enabled .stream_thumbnail_live .stream_text_holder > :last-child .stream_info_live {
-                max-width: 100%;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-            .navigation-enabled .stream_thumbnail_focused .stream_text_holder > :last-child {
-                max-width: calc(100% - 4.6em);
-            }
-            /* The Options pill sits on the art's bottom edge so it never covers the game or
-             * channel name (both name strips are about 14% / 10% of the card height). */
-            .navigation-enabled .stream_thumbnail_game .stream_actions_btn {
-                bottom: 17%;
-            }
-            .navigation-enabled .stream_thumbnail_channel .stream_actions_btn {
-                bottom: 13%;
             }
             /* Inside a category every card plays the same game, so the stream title takes the
              * game line's slot (one line; the detail band still shows it in full). */

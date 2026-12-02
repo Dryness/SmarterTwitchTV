@@ -253,7 +253,6 @@ function Navigation_UpdateHint(screen) {
     else if (screen === Main_ChannelContent) hint = STR_UI.channelHelp;
     else if (screen === Main_addUser) hint = STR_ADD_USER_HELP;
     else if (Settings_isVisible()) hint = STR_UI.settingsNavHelp;
-    else if (ScreenObj[screen] && ScreenObj[screen].posSub === Screens_SubActions) hint = STR_UI.actionsHelp;
     else if (Screens_DirectInputMode()) hint = STR_UI.browseHelpDirect;
     else hint = STR_UI.browseHelp;
     if (hint === Navigation_LastHint) return;
@@ -786,8 +785,7 @@ function Navigation_MountRestored(screen) {
 
 /* The focused cell's stream data, or null when the detail band must stay hidden: the rail,
  * tabs or recovery region owns input, onboarding/settings/loading/empty state, or the focused
- * cell is a placeholder or banner. posSub (card body or its Actions button) both count as
- * card focus, so the band follows the card, not the subtarget. */
+ * cell is a placeholder or banner. */
 function Navigation_DetailData(screen) {
     var obj = ScreenObj[screen],
         data;

@@ -35,11 +35,10 @@ function en_USLang() {
         //Key hints: keep {ok} {up} {down} {left} {right} {back} as is, they are drawn as remote key glyphs
         browseHelp: '{up}{down} Scroll    {left}{right} Navigate    {ok} Watch    Hold {up} Refresh    Hold {ok} Options    {back} Return',
         channelHelp: '{ok} Watch    {up} Tabs    Hold {up} Refresh    {left} Navigation    {back} Return',
-        browseHelpDirect: '{up}{down} Scroll    {left}{right} Cards and Actions    {ok} Watch    Hold {ok} Options    {back} Return',
+        browseHelpDirect: '{up}{down} Scroll    {left}{right} Navigate    {ok} Watch    Hold {ok} Options    {back} Return',
         railHelp: '{up}{down} Navigate    {ok} Select    {back} Return',
         tabsHelp: '{left}{right} Navigate tabs    {ok} Select    {back} Return',
         recoveryHelp: '{left}{right} Choose    {ok} Select    {back} Navigation',
-        actionsHelp: '{ok} Options    {left} Card    {up}{down} Browse    {back} Card / Return',
         searchHelp: '{ok} Edit search / type    {left}{right} Choose type    {up}{down} Form / results    {back} Return',
         settingsNavHelp: '{ok} Select    {left}{right} Adjust    {up} Navigation    {back} Return',
         playerHelp: '{up}{down} Choose    {left}{right} Adjust    {ok} Apply    {back} Return',
@@ -1100,8 +1099,6 @@ function en_USLang() {
         'Local phone chat requires APK 386 or newer and a Wi-Fi or Ethernet connection. Update the TV app or check its network connection.';
     STR_PHONE_CHAT_FOLLOWS = 'Your phone follows stream changes automatically. Keep SPTV open on the TV.';
     STR_PHONE_CHAT_SHORTCUT = 'Phone chat QR: press 6 during a live stream to show or hide it.';
-    STR_ACTIONS = 'Actions';
-    STR_ACTIONS_SHORT = '···';
     STR_EDIT_SEARCH = 'Edit search';
     STR_REMOTE_CONTROLS = 'Browsing remote controls';
     STR_REMOTE_CONTROLS_SUMMARY =

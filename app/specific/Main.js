@@ -2119,7 +2119,6 @@ function Main_removeFocus(id, idArray) {
 
     Main_RemoveClass(idArray[1] + id, 'opacity_zero');
     Main_RemoveClass(idArray[0] + id, Main_classThumb);
-    Main_RemoveClass(idArray[0] + id + '_actions', Screens_ActionsClass);
 }
 
 // stylesheet[i].cssRules or stylesheet[i].rules is blocked in chrome

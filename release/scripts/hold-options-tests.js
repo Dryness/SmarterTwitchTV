@@ -49,7 +49,7 @@ s.Screens_ThumbOptionDialogKeyEnter = key => {
 
 const key = 1;
 s.ScreenObj = {};
-s.ScreenObj[key] = {posY: 0, posX: 0, posSub: s.Screens_SubBody, key_play: () => plays++};
+s.ScreenObj[key] = {posY: 0, posX: 0, key_play: () => plays++};
 s.ScreenObj[key].key_fun = e => s.Screens_handleKeyDown(key, e);
 s.ScreenObj[key].key_up = e => s.Screens_handleKeyUp(key, e);
 s.ScreenObj[key].key_thumb = e => s.Screens_ThumbOptionhandleKeyDown(key, e);

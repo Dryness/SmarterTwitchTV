@@ -178,8 +178,6 @@ var Screens_values_Play_data = null;
 function Screens_OpenChannel() {};
 /* Search.js is not loaded in this fixture; Navigation_SetAccount only needs its session end. */
 function Search_SessionEnd() {}
-/* Screens.js is not loaded either; Navigation_UpdateHint reads its subtarget constant and mode. */
-var Screens_SubActions = 1;
 function Screens_DirectInputMode() {
     return false;
 }

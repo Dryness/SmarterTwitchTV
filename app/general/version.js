@@ -23,9 +23,13 @@ var version = {
     VersionBase: '3.0',
     publishVersionCode: 406, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
     ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/406/SmarterPurpleTV_3_0_406.apk',
-    WebVersion: 'December 01 2026',
-    WebTag: 815, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    WebVersion: 'December 02 2026',
+    WebTag: 816, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'December 02 2026 (Web 816)',
+            changes: ['Fix: removed the Options pill from channel, live, VOD, clip and game cards; it could not be reached with the remote and covered the game line, which now uses the full card width. Hold OK still opens the options (#60, thanks Dryness)']
+        },
         {
             title: 'December 01 2026 (Web 815 / APK 406)',
             changes: [

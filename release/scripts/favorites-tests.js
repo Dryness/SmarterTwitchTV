@@ -8,7 +8,7 @@ const fs = require('fs'),
 const built = process.argv.includes('--built');
 
 const wanted =
-    /^(Screens_FavoritesSetDefaultObj|Screens_isFavorite|Screens_FavoriteChannel|Screens_FavoriteToggle|Screens_FavoriteMessage|Screens_FavoriteDisplayName|UserLiveFeedobj_FavoritesFirst|ChannelContent_setFavorite|ChannelContent_toggleFavorite|Screens_FavoriteUpdateBadge|Screens_BlockChannelGetId|Screens_BlockChannelGetName|Screens_createCellLive|Screens_ActionsButtonHtml|Screens_ScreenIds|Screens_AriaEscape|Screens_ThumbOptionDialogKeyUpDown|ScreensObj_SortFavoritesFirst|Main_Slice|Main_GetViewerStrings|Main_GetCompactViewerStrings|Main_formatCompactViewers|Main_formatCompactScaled|Main_formatLiveDuration|Main_formatNumber|Main_AddClassWithEle|Main_RemoveClassWithEle)$/;
+    /^(Screens_FavoritesSetDefaultObj|Screens_isFavorite|Screens_FavoriteChannel|Screens_FavoriteToggle|Screens_FavoriteMessage|Screens_FavoriteDisplayName|UserLiveFeedobj_FavoritesFirst|ChannelContent_setFavorite|ChannelContent_toggleFavorite|Screens_FavoriteUpdateBadge|Screens_BlockChannelGetId|Screens_BlockChannelGetName|Screens_createCellLive|Screens_ScreenIds|Screens_AriaEscape|Screens_ThumbOptionDialogKeyUpDown|ScreensObj_SortFavoritesFirst|Main_Slice|Main_GetViewerStrings|Main_GetCompactViewerStrings|Main_formatCompactViewers|Main_formatCompactScaled|Main_formatLiveDuration|Main_formatNumber|Main_AddClassWithEle|Main_RemoveClassWithEle)$/;
 const sources = built
     ? ['release/githubio/js/main_uncompressed.js']
     : ['app/specific/Main.js', 'app/specific/Screens.js', 'app/specific/ScreensObj.js', 'app/specific/UserLiveFeedobj.js', 'app/specific/ChannelContent.js'];
