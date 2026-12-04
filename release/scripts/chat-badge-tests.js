@@ -432,6 +432,8 @@ function runChecks(factory, check) {
             restore = fn;
         };
         h.s.Play_loadData = () => playlist(h);
+        //A restore only reloads a main stream that is on a 360p autoplay session
+        h.s.PlayHLS_AdMainAutoplay = true;
         h.s.PlayHLS_AdScheduleRestore();
         restore();
         check(nativeCount(h) === 2, 'quality-restore callback reaches native startup');

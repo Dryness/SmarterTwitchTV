@@ -802,6 +802,15 @@ function Play_loadData(synchronous, keepCurrentOnAds) {
         //that must not switch to a session where every player type serves ads
         PlayHLS_AdKeepCurrentId = keepCurrentOnAds ? Play_loadDataId : 0;
 
+        //A new open (another channel, a reopen) starts the escape ladder over: a previous
+        //stream's exhausted rounds must not leave this one without escapes for minutes
+        if (!keepCurrentOnAds) {
+            Play_AdBlockReloadRound = 0;
+            Play_AdBlockReloadSuppressUntil = 0;
+            //A hold released by leaving the previous stream says nothing about this one
+            Play_AdHoldEndedAt = 0;
+        }
+
         //On resume to avoid out of sync resumes we run PP synchronous
         if (synchronous) {
             var StreamData = Play_getStreamData(Play_data.data[6]);
@@ -820,6 +829,12 @@ function Play_loadData(synchronous, keepCurrentOnAds) {
 var Play_AdBlockReloadLast = 0;
 var Play_AdBlockReloadRound = 0;
 var Play_AdBlockReloadSuppressUntil = 0;
+//Ad hold state per player position (see Play_AdHoldChanged) and when the last hold ended
+var Play_AdHeld = {};
+var Play_AdHoldEndedAt = 0;
+//After a hold ends, the ad segments still in the playlist window keep being stripped for a
+//while and the apk asks for an escape: the break is over, nothing is left to escape
+var Play_AdHoldAfterglow = 45000;
 function Play_AdBlockReload() {
     //Called only by JAVA when the ad filter can no longer hide a midroll from the playback;
     //reloads the current stream rotating the player type each round (the probe alone cannot be
@@ -834,6 +849,13 @@ function Play_AdBlockReload() {
     if (now < Play_AdBlockReloadSuppressUntil) return;
 
     if (!Play_isOn || Play_data.data.length < 7 || Play_isEndDialogVisible() || !PlayHLS_AdFilterOn()) return;
+
+    //Leftover ad segments of a break that just ended: a reload would only switch sessions for
+    //nothing (the autoplay round drops the quality to 360p)
+    if (!Play_AdHoldActive() && now - Play_AdHoldEndedAt < Play_AdHoldAfterglow) {
+        PlayHLS_AdLog('ignoring an escape request, the ad break just ended');
+        return;
+    }
 
     if (now - Play_AdBlockReloadLast <= 15000) return;
 
@@ -855,8 +877,18 @@ function Play_AdBlockReload() {
     PlayHLS_AdRetryToken = Play_live_token.replace('"playerType":"site"', '"playerType":"' + playerTypes[Play_AdBlockReloadRound - 1] + '"');
     PlayHLS_AdLog('ad escape reload round ' + Play_AdBlockReloadRound + ' (' + playerTypes[Play_AdBlockReloadRound - 1] + ')');
 
-    Play_showBufferDialog();
+    //No loading dialog: the player waits on its still frame with the ads label, and a round
+    //that finds no ad free session keeps it as is; a spinner every round would only flicker
     Play_loadData(false, true);
+}
+
+//Whether a main player is waiting on an ad hold (positions 0 to 3, previews excluded)
+function Play_AdHoldActive() {
+    for (var position in Play_AdHeld) {
+        if (Play_AdHeld[position] && parseInt(position, 10) < 4) return true;
+    }
+
+    return false;
 }
 
 //Called by PlayHLS when an ad escape or quality restore reload kept the current playback, as
@@ -869,6 +901,9 @@ function Play_AdReloadKept() {
 //true), and when it resumes or is released (held false). The label over that picture is drawn by
 //JAVA (a grid preview plays above the WebView), only its translated text comes from here
 function Play_AdHoldChanged(position, held) {
+    if (Play_AdHeld[position] && !held && position < 4) Play_AdHoldEndedAt = new Date().getTime();
+    Play_AdHeld[position] = held;
+
     OSInterface_SetAdHoldLabel(position, held ? STR_AD_IN_PROGRESS : '');
 }
 

@@ -8767,8 +8767,17 @@
         publishVersionCode: 407, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
         ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/407/SmarterPurpleTV_3_0_407.apk',
         WebVersion: 'December 04 2026',
-        WebTag: 818, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebTag: 819, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'December 04 2026 (Web 819)',
+                changes: [
+                    'Fix: right after an ad break ends, the leftover ad segments no longer trigger one more search for a session without ads, which could drop a stream that was back at full quality to 360p',
+                    'Improvement: with APK 407 or newer, opening a stream during an ad break no longer falls back to 360p when every session has ads; it waits on a still frame and starts live at full quality once the ad is over. A 360p session is still used when it has no ads',
+                    'Fix: the 360p quality restore only reloads the stream that dropped to 360p, not a channel opened since or a stream already back at full quality',
+                    'Improvement: the searches for a session without ads no longer show the loading spinner over the frozen picture, and opening another channel starts them over'
+                ]
+            },
             {
                 title: 'December 04 2026 (Web 818)',
                 changes: [
@@ -27220,6 +27229,15 @@
             //that must not switch to a session where every player type serves ads
             PlayHLS_AdKeepCurrentId = keepCurrentOnAds ? Play_loadDataId : 0;
 
+            //A new open (another channel, a reopen) starts the escape ladder over: a previous
+            //stream's exhausted rounds must not leave this one without escapes for minutes
+            if (!keepCurrentOnAds) {
+                Play_AdBlockReloadRound = 0;
+                Play_AdBlockReloadSuppressUntil = 0;
+                //A hold released by leaving the previous stream says nothing about this one
+                Play_AdHoldEndedAt = 0;
+            }
+
             //On resume to avoid out of sync resumes we run PP synchronous
             if (synchronous) {
                 var StreamData = Play_getStreamData(Play_data.data[6]);
@@ -27238,6 +27256,12 @@
     var Play_AdBlockReloadLast = 0;
     var Play_AdBlockReloadRound = 0;
     var Play_AdBlockReloadSuppressUntil = 0;
+    //Ad hold state per player position (see Play_AdHoldChanged) and when the last hold ended
+    var Play_AdHeld = {};
+    var Play_AdHoldEndedAt = 0;
+    //After a hold ends, the ad segments still in the playlist window keep being stripped for a
+    //while and the apk asks for an escape: the break is over, nothing is left to escape
+    var Play_AdHoldAfterglow = 45000;
     function Play_AdBlockReload() {
         //Called only by JAVA when the ad filter can no longer hide a midroll from the playback;
         //reloads the current stream rotating the player type each round (the probe alone cannot be
@@ -27252,6 +27276,13 @@
         if (now < Play_AdBlockReloadSuppressUntil) return;
 
         if (!Play_isOn || Play_data.data.length < 7 || Play_isEndDialogVisible() || !PlayHLS_AdFilterOn()) return;
+
+        //Leftover ad segments of a break that just ended: a reload would only switch sessions for
+        //nothing (the autoplay round drops the quality to 360p)
+        if (!Play_AdHoldActive() && now - Play_AdHoldEndedAt < Play_AdHoldAfterglow) {
+            PlayHLS_AdLog('ignoring an escape request, the ad break just ended');
+            return;
+        }
 
         if (now - Play_AdBlockReloadLast <= 15000) return;
 
@@ -27273,8 +27304,18 @@
         PlayHLS_AdRetryToken = Play_live_token.replace('"playerType":"site"', '"playerType":"' + playerTypes[Play_AdBlockReloadRound - 1] + '"');
         PlayHLS_AdLog('ad escape reload round ' + Play_AdBlockReloadRound + ' (' + playerTypes[Play_AdBlockReloadRound - 1] + ')');
 
-        Play_showBufferDialog();
+        //No loading dialog: the player waits on its still frame with the ads label, and a round
+        //that finds no ad free session keeps it as is; a spinner every round would only flicker
         Play_loadData(false, true);
+    }
+
+    //Whether a main player is waiting on an ad hold (positions 0 to 3, previews excluded)
+    function Play_AdHoldActive() {
+        for (var position in Play_AdHeld) {
+            if (Play_AdHeld[position] && parseInt(position, 10) < 4) return true;
+        }
+
+        return false;
     }
 
     //Called by PlayHLS when an ad escape or quality restore reload kept the current playback, as
@@ -27287,6 +27328,9 @@
     //true), and when it resumes or is released (held false). The label over that picture is drawn by
     //JAVA (a grid preview plays above the WebView), only its translated text comes from here
     function Play_AdHoldChanged(position, held) {
+        if (Play_AdHeld[position] && !held && position < 4) Play_AdHoldEndedAt = new Date().getTime();
+        Play_AdHeld[position] = held;
+
         OSInterface_SetAdHoldLabel(position, held ? STR_AD_IN_PROGRESS : '');
     }
 
@@ -35715,6 +35759,10 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     var PlayHLS_AdKeepCurrentId = 0;
     //Load id of the running quality restore reload, so a kept one is tried again later
     var PlayHLS_AdRestoreLoadId = 0;
+    //Whether the main player's current session is an autoplay (360p) one, and the channel a
+    //scheduled quality restore is for: the restore only reloads that stream while it is on 360p
+    var PlayHLS_AdMainAutoplay = false;
+    var PlayHLS_AdRestoreChannel = null;
 
     var Play_live_token_prop = 'streamPlaybackAccessToken';
     var Play_live_token =
@@ -36243,16 +36291,18 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         state.type = PlayHLS_PlayerTypeByCheck[checkResult] || 'site';
         state.masterUrl = responseObj ? responseObj.url : null;
         if (!state.tried) state.tried = {};
+        if (!state.originalType) state.originalType = state.type;
 
-        //The autoplay (360p) escape is the last resort. A new open accepts its playlist without
-        //probing and schedules a restore of the quality once the ad break is over. A reload of the
-        //stream already playing probes it like the others: it only switches to an ad free session
-        if (state.attempt >= 3 && !PlayHLS_AdKeepsCurrent(checkResult)) {
+        //The autoplay (360p) escape is the last resort. On an apk that would play a preroll, a new
+        //open accepts its playlist without probing (it may be ad free) and the quality is restored
+        //once the ad break is over. A reload of the stream already playing probes it like the
+        //others, it only switches to an ad free session; so does a new open on an apk that holds
+        //prerolls, it falls back to the full quality session instead (see PlayHLS_AdProbeResult)
+        if (state.attempt >= 3 && !PlayHLS_AdKeepsCurrent(checkResult) && !PlayHLS_AdApkHoldsPrerolls()) {
             PlayHLS_AdLog('accepting the autoplay playlist without probing');
 
             delete PlayHLS_AdRetryStates[checkResult];
-            PlayHLS_AdScheduleRestore();
-            PlayHLS_AdRetryFinish(result, check_5, checkResult, callBackSuccess);
+            PlayHLS_AdRetryFinish(result, check_5, checkResult, callBackSuccess, 'autoplay');
 
             return true;
         }
@@ -36340,12 +36390,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
             delete PlayHLS_AdRetryStates[checkResult];
 
-            //A clean autoplay session (a reload's ladder end, see PlayHLS_AdCheckOrRetry, or the
-            //autoplay escape round's own first try) is still 360p, restore the quality later as
-            //for an accepted one
-            if (state.attempt >= 3 || state.type === 'autoplay') PlayHLS_AdScheduleRestore();
-
-            PlayHLS_AdRetryFinish(current, check_5, checkResult, callBackSuccess);
+            //A clean autoplay session (a ladder end, or the autoplay escape round's own first try)
+            //is still 360p, PlayHLS_AdRetryFinish schedules the quality restore
+            PlayHLS_AdRetryFinish(current, check_5, checkResult, callBackSuccess, state.type);
             return;
         }
 
@@ -36365,14 +36412,21 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         }
 
         if (state.attempt > 3) {
-            //No ad free token found, play the latest playlist (the preroll plays, but without
-            //any playback error thanks to the apk side filter fail open)
-            var playlistResult = state.current;
-
             delete PlayHLS_AdRetryStates[checkResult];
 
+            if (PlayHLS_AdApkHoldsPrerolls()) {
+                //The apk waits paused on a preroll instead of playing it: start the full quality
+                //session, the oldest one (its preroll ends first), it goes live at full quality
+                //once the preroll is over instead of staying on 360p
+                PlayHLS_AdLog('no ad free player type found, holding the full quality session on its preroll');
+                PlayHLS_AdRetryFinish(state.original, check_5, checkResult, callBackSuccess, state.originalType);
+                return;
+            }
+
+            //No ad free token found, play the latest playlist (the preroll plays, but without
+            //any playback error thanks to the apk side filter fail open)
             PlayHLS_AdLog('no ad free player type found, playing with ads');
-            PlayHLS_AdRetryFinish(playlistResult, check_5, checkResult, callBackSuccess);
+            PlayHLS_AdRetryFinish(state.current, check_5, checkResult, callBackSuccess, state.type);
             return;
         }
 
@@ -36403,10 +36457,17 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         if (PlayHLS_AdRestoreScheduled) return;
 
         PlayHLS_AdRestoreScheduled = true;
+        PlayHLS_AdRestoreChannel = typeof Play_data !== 'undefined' && Play_data.data.length > 6 ? Play_data.data[6] : null;
         PlayHLS_AdLog('scheduled a quality restore reload');
 
         Main_setTimeout(function () {
             PlayHLS_AdRestoreScheduled = false;
+
+            //The main stream left 360p meanwhile (another channel, a reopen at full quality)
+            if (!PlayHLS_AdMainAutoplay || Play_data.data[6] !== PlayHLS_AdRestoreChannel) {
+                PlayHLS_AdLog('quality restore not needed anymore');
+                return;
+            }
 
             if (typeof Play_loadData === 'function' && Play_isOn && !Play_isEndDialogVisible() && Play_data.data.length > 6) {
                 PlayHLS_AdLog('running the quality restore reload');
@@ -36468,12 +36529,29 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
         delete PlayHLS_AdRetryStates[checkResult];
 
-        PlayHLS_AdRetryFinish(state.original, CheckId_x, CheckId_y, callBackSuccess);
+        PlayHLS_AdRetryFinish(state.original, CheckId_x, CheckId_y, callBackSuccess, state.originalType);
 
         return true;
     }
 
-    function PlayHLS_AdRetryFinish(result, CheckId_x, CheckId_y, callBackSuccess) {
+    //Whether the apk pauses on a preroll instead of playing it (APK 407+, AdPlaylistFilter preroll hold)
+    function PlayHLS_AdApkHoldsPrerolls() {
+        if (typeof Main_IsOn_OSInterface === 'undefined' || !Main_IsOn_OSInterface) return false;
+
+        var parts = String(Main_IsOn_OSInterfaceVersion).split('.');
+
+        return parseInt(parts[parts.length - 1], 10) >= 407;
+    }
+
+    //Hands a probed playlist to its load; type is the player type that minted it. A main player
+    //load (Play_loadDataResult) remembers whether it is now on an autoplay (360p) session, and
+    //schedules the quality restore when it is
+    function PlayHLS_AdRetryFinish(result, CheckId_x, CheckId_y, callBackSuccess, type) {
+        if (callBackSuccess === 'Play_loadDataResult') {
+            PlayHLS_AdMainAutoplay = type === 'autoplay';
+            if (PlayHLS_AdMainAutoplay) PlayHLS_AdScheduleRestore();
+        }
+
         // prettier-ignore
         eval(callBackSuccess)(// jshint ignore:line
         result,

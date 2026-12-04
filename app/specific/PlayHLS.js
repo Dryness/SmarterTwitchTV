@@ -34,6 +34,10 @@ var PlayHLS_AdRetryStates = {};
 var PlayHLS_AdKeepCurrentId = 0;
 //Load id of the running quality restore reload, so a kept one is tried again later
 var PlayHLS_AdRestoreLoadId = 0;
+//Whether the main player's current session is an autoplay (360p) one, and the channel a
+//scheduled quality restore is for: the restore only reloads that stream while it is on 360p
+var PlayHLS_AdMainAutoplay = false;
+var PlayHLS_AdRestoreChannel = null;
 
 var Play_live_token_prop = 'streamPlaybackAccessToken';
 var Play_live_token =
@@ -550,16 +554,18 @@ function PlayHLS_AdCheckOrRetry(result, checkResult, check_1, check_3, check_5, 
     state.type = PlayHLS_PlayerTypeByCheck[checkResult] || 'site';
     state.masterUrl = responseObj ? responseObj.url : null;
     if (!state.tried) state.tried = {};
+    if (!state.originalType) state.originalType = state.type;
 
-    //The autoplay (360p) escape is the last resort. A new open accepts its playlist without
-    //probing and schedules a restore of the quality once the ad break is over. A reload of the
-    //stream already playing probes it like the others: it only switches to an ad free session
-    if (state.attempt >= 3 && !PlayHLS_AdKeepsCurrent(checkResult)) {
+    //The autoplay (360p) escape is the last resort. On an apk that would play a preroll, a new
+    //open accepts its playlist without probing (it may be ad free) and the quality is restored
+    //once the ad break is over. A reload of the stream already playing probes it like the
+    //others, it only switches to an ad free session; so does a new open on an apk that holds
+    //prerolls, it falls back to the full quality session instead (see PlayHLS_AdProbeResult)
+    if (state.attempt >= 3 && !PlayHLS_AdKeepsCurrent(checkResult) && !PlayHLS_AdApkHoldsPrerolls()) {
         PlayHLS_AdLog('accepting the autoplay playlist without probing');
 
         delete PlayHLS_AdRetryStates[checkResult];
-        PlayHLS_AdScheduleRestore();
-        PlayHLS_AdRetryFinish(result, check_5, checkResult, callBackSuccess);
+        PlayHLS_AdRetryFinish(result, check_5, checkResult, callBackSuccess, 'autoplay');
 
         return true;
     }
@@ -647,12 +653,9 @@ function PlayHLS_AdProbeResult(result, checkResult, check_1, check_2, check_3, c
 
         delete PlayHLS_AdRetryStates[checkResult];
 
-        //A clean autoplay session (a reload's ladder end, see PlayHLS_AdCheckOrRetry, or the
-        //autoplay escape round's own first try) is still 360p, restore the quality later as
-        //for an accepted one
-        if (state.attempt >= 3 || state.type === 'autoplay') PlayHLS_AdScheduleRestore();
-
-        PlayHLS_AdRetryFinish(current, check_5, checkResult, callBackSuccess);
+        //A clean autoplay session (a ladder end, or the autoplay escape round's own first try)
+        //is still 360p, PlayHLS_AdRetryFinish schedules the quality restore
+        PlayHLS_AdRetryFinish(current, check_5, checkResult, callBackSuccess, state.type);
         return;
     }
 
@@ -672,14 +675,21 @@ function PlayHLS_AdProbeResult(result, checkResult, check_1, check_2, check_3, c
     }
 
     if (state.attempt > 3) {
-        //No ad free token found, play the latest playlist (the preroll plays, but without
-        //any playback error thanks to the apk side filter fail open)
-        var playlistResult = state.current;
-
         delete PlayHLS_AdRetryStates[checkResult];
 
+        if (PlayHLS_AdApkHoldsPrerolls()) {
+            //The apk waits paused on a preroll instead of playing it: start the full quality
+            //session, the oldest one (its preroll ends first), it goes live at full quality
+            //once the preroll is over instead of staying on 360p
+            PlayHLS_AdLog('no ad free player type found, holding the full quality session on its preroll');
+            PlayHLS_AdRetryFinish(state.original, check_5, checkResult, callBackSuccess, state.originalType);
+            return;
+        }
+
+        //No ad free token found, play the latest playlist (the preroll plays, but without
+        //any playback error thanks to the apk side filter fail open)
         PlayHLS_AdLog('no ad free player type found, playing with ads');
-        PlayHLS_AdRetryFinish(playlistResult, check_5, checkResult, callBackSuccess);
+        PlayHLS_AdRetryFinish(state.current, check_5, checkResult, callBackSuccess, state.type);
         return;
     }
 
@@ -710,11 +720,18 @@ function PlayHLS_AdScheduleRestore() {
     if (PlayHLS_AdRestoreScheduled) return;
 
     PlayHLS_AdRestoreScheduled = true;
+    PlayHLS_AdRestoreChannel = typeof Play_data !== 'undefined' && Play_data.data.length > 6 ? Play_data.data[6] : null;
     PlayHLS_AdLog('scheduled a quality restore reload');
 
     Main_setTimeout(
         function () {
             PlayHLS_AdRestoreScheduled = false;
+
+            //The main stream left 360p meanwhile (another channel, a reopen at full quality)
+            if (!PlayHLS_AdMainAutoplay || Play_data.data[6] !== PlayHLS_AdRestoreChannel) {
+                PlayHLS_AdLog('quality restore not needed anymore');
+                return;
+            }
 
             if (typeof Play_loadData === 'function' && Play_isOn && !Play_isEndDialogVisible() && Play_data.data.length > 6) {
                 PlayHLS_AdLog('running the quality restore reload');
@@ -778,12 +795,29 @@ function PlayHLS_AdRetryFinishOriginal(checkResult, CheckId_x, CheckId_y, callBa
 
     delete PlayHLS_AdRetryStates[checkResult];
 
-    PlayHLS_AdRetryFinish(state.original, CheckId_x, CheckId_y, callBackSuccess);
+    PlayHLS_AdRetryFinish(state.original, CheckId_x, CheckId_y, callBackSuccess, state.originalType);
 
     return true;
 }
 
-function PlayHLS_AdRetryFinish(result, CheckId_x, CheckId_y, callBackSuccess) {
+//Whether the apk pauses on a preroll instead of playing it (APK 407+, AdPlaylistFilter preroll hold)
+function PlayHLS_AdApkHoldsPrerolls() {
+    if (typeof Main_IsOn_OSInterface === 'undefined' || !Main_IsOn_OSInterface) return false;
+
+    var parts = String(Main_IsOn_OSInterfaceVersion).split('.');
+
+    return parseInt(parts[parts.length - 1], 10) >= 407;
+}
+
+//Hands a probed playlist to its load; type is the player type that minted it. A main player
+//load (Play_loadDataResult) remembers whether it is now on an autoplay (360p) session, and
+//schedules the quality restore when it is
+function PlayHLS_AdRetryFinish(result, CheckId_x, CheckId_y, callBackSuccess, type) {
+    if (callBackSuccess === 'Play_loadDataResult') {
+        PlayHLS_AdMainAutoplay = type === 'autoplay';
+        if (PlayHLS_AdMainAutoplay) PlayHLS_AdScheduleRestore();
+    }
+
     // prettier-ignore
     eval(callBackSuccess)(// jshint ignore:line
         result,

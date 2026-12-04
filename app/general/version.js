@@ -24,8 +24,17 @@ var version = {
     publishVersionCode: 407, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
     ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/407/SmarterPurpleTV_3_0_407.apk',
     WebVersion: 'December 04 2026',
-    WebTag: 818, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    WebTag: 819, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'December 04 2026 (Web 819)',
+            changes: [
+                'Fix: right after an ad break ends, the leftover ad segments no longer trigger one more search for a session without ads, which could drop a stream that was back at full quality to 360p',
+                'Improvement: with APK 407 or newer, opening a stream during an ad break no longer falls back to 360p when every session has ads; it waits on a still frame and starts live at full quality once the ad is over. A 360p session is still used when it has no ads',
+                'Fix: the 360p quality restore only reloads the stream that dropped to 360p, not a channel opened since or a stream already back at full quality',
+                'Improvement: the searches for a session without ads no longer show the loading spinner over the frozen picture, and opening another channel starts them over'
+            ]
+        },
         {
             title: 'December 04 2026 (Web 818)',
             changes: [

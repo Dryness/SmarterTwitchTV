@@ -85,6 +85,10 @@ function makeSandbox() {
     s.testCallback = function (result) {
         s.finished = result;
     };
+    //The main player load callback: only its loads track the 360p session and its restore
+    s.Play_loadDataResult = function (result) {
+        s.finished = result;
+    };
     //Play.js side of the reload flow (ad escape rounds and the quality restore)
     s.kept = 0;
     s.Play_AdReloadKept = function () {
@@ -137,6 +141,11 @@ function startProbe(s) {
     return s.PlayHLS_AdCheckOrRetry(masterResult, 'chk', '1', 'chan', '9', 'testCallback');
 }
 
+//Same, as a main player load
+function startMainProbe(s, result) {
+    return s.PlayHLS_AdCheckOrRetry(result || masterResult, 'chk', '1', 'chan', '9', 'Play_loadDataResult');
+}
+
 //All variants clean: every variant is probed in order, then playback proceeds
 (function () {
     const s = makeSandbox();
@@ -169,7 +178,7 @@ function startProbe(s) {
 (function () {
     const s = makeSandbox();
     s.PlayHLS_AdRetryStates['chk'] = {original: masterResult, attempt: 3, current: masterResult};
-    checkEqual(startProbe(s), true, 'autoplay flow takes over the caller');
+    checkEqual(startMainProbe(s), true, 'autoplay flow takes over the caller');
     checkEqual(s.lastCall, undefined, 'autoplay master is not probed');
     checkEqual(s.finished, masterResult, 'autoplay master handed to playback');
     checkEqual(s.timeouts.length, 1, 'quality restore scheduled');
@@ -196,8 +205,9 @@ function startProbe(s) {
 (function () {
     const s = makeSandbox();
     s.PlayHLS_AdKeepCurrentId = 'chk';
+    s.PlayHLS_PlayerTypeByCheck['chk'] = 'autoplay';
     s.PlayHLS_AdRetryStates['chk'] = {original: masterResult, attempt: 3, current: masterResult};
-    startProbe(s);
+    startMainProbe(s);
     respondProbe(s, false);
     respondProbe(s, false);
     respondProbe(s, false);
@@ -245,6 +255,7 @@ function startProbe(s) {
 //every player type, played it and scheduled the next restore, so the ads repeated)
 (function () {
     const s = makeSandbox();
+    s.PlayHLS_AdMainAutoplay = true;
     s.PlayHLS_AdScheduleRestore();
     checkEqual(s.timeouts.length, 1, 'restore scheduled');
     s.timeouts.shift()();
@@ -348,7 +359,7 @@ function startProbe(s) {
 (function () {
     const s = makeSandbox();
     s.PlayHLS_PlayerTypeByCheck['chk'] = 'autoplay';
-    startProbe(s);
+    startMainProbe(s);
     respondProbe(s, false);
     respondProbe(s, false);
     respondProbe(s, false);
@@ -371,6 +382,145 @@ function startProbe(s) {
     s.PlayHLS_AdCheckOrRetry(masterResult, 'chk', '1', 'chan', '9', 'testCallback');
     respondProbe(s, true);
     checkEqual(s.kept, 1, 'kept the current playback instead of a second autoplay mint');
+})();
+
+//Walks a main player open through the whole ladder: every master answers ads=ladderAds[i]
+function runMainLadder(s, ladderAds) {
+    const results = [];
+    for (let i = 0; i < ladderAds.length; i++) {
+        const result = JSON.stringify({status: 200, url: 'https://usher/' + i + '.m3u8', responseText: master, checkResult: 'x'});
+        results.push(result);
+        if (i === 0) startMainProbe(s, result);
+        else s.PlayHLS_AdCheckOrRetry(result, 'chk', '1', 'chan', '9', 'Play_loadDataResult');
+        if (s.finished !== undefined) break;
+        respondProbe(s, ladderAds[i]);
+        if (!ladderAds[i]) {
+            respondProbe(s, false);
+            respondProbe(s, false);
+        }
+    }
+    return results;
+}
+
+//APK 407+ holds prerolls: a new open with ads on every type probes autoplay too and, when it
+//also has ads, starts the full quality session (the first one) to wait on its preroll
+(function () {
+    const s = makeSandbox();
+    s.Main_IsOn_OSInterface = true;
+    s.Main_IsOn_OSInterfaceVersion = '3.0.407';
+    const results = runMainLadder(s, [true, true, true, true]);
+    checkEqual(s.finished, results[0], 'full quality session started on its preroll');
+    checkEqual(s.logs.indexOf('[PlayHLS-Ad] accepting the autoplay playlist without probing'), -1, 'autoplay was probed, not accepted');
+    checkEqual(s.PlayHLS_AdMainAutoplay, false, 'main player is not on 360p');
+    checkEqual(s.timeouts.length, 0, 'no quality restore needed');
+})();
+
+//APK 407+: a clean autoplay session at the ladder end still plays, with a quality restore
+(function () {
+    const s = makeSandbox();
+    s.Main_IsOn_OSInterface = true;
+    s.Main_IsOn_OSInterfaceVersion = '3.0.407';
+    const results = runMainLadder(s, [true, true, true, false]);
+    checkEqual(s.finished, results[3], 'clean autoplay session played');
+    checkEqual(s.PlayHLS_AdMainAutoplay, true, 'main player is on 360p');
+    checkEqual(s.timeouts.length, 1, 'quality restore scheduled');
+})();
+
+//APK 406 and older play prerolls: the autoplay session is still accepted without probing
+(function () {
+    const s = makeSandbox();
+    s.Main_IsOn_OSInterface = true;
+    s.Main_IsOn_OSInterfaceVersion = '3.0.406';
+    const results = runMainLadder(s, [true, true, true, true]);
+    checkEqual(s.finished, results[3], 'autoplay session accepted');
+    checkEqual(s.logs.indexOf('[PlayHLS-Ad] accepting the autoplay playlist without probing') !== -1, true, 'accepted without probing');
+})();
+
+//A preview or other non main load never schedules the main player's quality restore
+(function () {
+    const s = makeSandbox();
+    s.PlayHLS_AdRetryStates['chk'] = {original: masterResult, attempt: 3, current: masterResult};
+    startProbe(s);
+    checkEqual(s.finished, masterResult, 'preview autoplay accepted');
+    checkEqual(s.timeouts.length, 0, 'no main quality restore for a preview');
+})();
+
+//A scheduled restore skips the reload once the main stream left 360p or changed channel
+(function () {
+    const s = makeSandbox();
+    s.PlayHLS_AdMainAutoplay = true;
+    s.PlayHLS_AdScheduleRestore();
+    s.Play_data.data[6] = 'other';
+    s.timeouts.shift()();
+    checkEqual(s.loads.length, 0, 'no restore reload on another channel');
+
+    s.Play_data.data[6] = 'chan';
+    s.PlayHLS_AdScheduleRestore();
+    s.PlayHLS_AdMainAutoplay = false;
+    s.timeouts.shift()();
+    checkEqual(s.loads.length, 0, 'no restore reload once back at full quality');
+})();
+
+/* Play.js escape requests: rounds, the post break afterglow, the per open reset. */
+const playSource = fs.readFileSync('app/specific/Play.js', 'utf8');
+function makePlaySandbox() {
+    const p = {logs: [], loads: [], labels: []};
+    p.Play_isOn = true;
+    p.Play_data = {data: [0, 1, 2, 3, 4, 5, 'chan']};
+    p.Play_isEndDialogVisible = function () {
+        return false;
+    };
+    p.PlayHLS_AdFilterOn = function () {
+        return true;
+    };
+    p.PlayHLS_AdLog = function (message) {
+        p.logs.push(message);
+    };
+    p.Play_live_token = '{"playerType":"site"}';
+    p.PlayHLS_AdRetryToken = null;
+    p.Play_loadData = function (synchronous, keep) {
+        p.loads.push({keep: keep, token: p.PlayHLS_AdRetryToken});
+    };
+    p.OSInterface_SetAdHoldLabel = function (position, text) {
+        p.labels.push([position, text]);
+    };
+    p.STR_AD_IN_PROGRESS = 'Ads In Progress';
+    p.Play_HideBufferDialog = function () {};
+    p.Play_showBufferDialog = function () {
+        p.spinner = (p.spinner || 0) + 1;
+    };
+    vm.createContext(p);
+    vm.runInContext(playSource.slice(playSource.indexOf('var Play_AdBlockReloadLast'), playSource.indexOf('function Play_loadDataResult(')), p);
+    return p;
+}
+
+//A request right after a hold ended is a leftover of that break and is ignored; during a
+//hold, or once the afterglow is over, it runs a round
+(function () {
+    const p = makePlaySandbox();
+    p.Play_AdHoldChanged(0, true);
+    p.Play_AdBlockReload();
+    checkEqual(p.loads.length, 1, 'escape round runs during a hold');
+    checkEqual(p.spinner, undefined, 'no loading spinner over the held picture');
+
+    p.Play_AdHoldChanged(0, false);
+    p.Play_AdBlockReloadLast = 0;
+    p.Play_AdBlockReload();
+    checkEqual(p.loads.length, 1, 'request right after the hold ended is ignored');
+    checkEqual(p.logs[p.logs.length - 1], 'ignoring an escape request, the ad break just ended', 'ignored request is logged');
+
+    p.Play_AdHoldEndedAt -= 46000;
+    p.Play_AdBlockReload();
+    checkEqual(p.loads.length, 2, 'request after the afterglow runs a round');
+})();
+
+//A preview hold (position 4+) neither counts as a main hold nor starts the afterglow
+(function () {
+    const p = makePlaySandbox();
+    p.Play_AdHoldChanged(4, true);
+    p.Play_AdHoldChanged(4, false);
+    checkEqual(p.Play_AdHoldEndedAt, 0, 'preview hold end ignored');
+    checkEqual(p.Play_AdHoldActive(), false, 'preview hold is not a main hold');
 })();
 
 console.log(passed + ' ad probe checks passed');
