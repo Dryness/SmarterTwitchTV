@@ -145,8 +145,23 @@ public final class AdPlaylistFilterTest {
 
         //An all-ads window with no live segment ever seen (a preroll on a brand new session)
         //fails open: there is nothing to freeze on and an empty playlist would stall the player
-        r = filter("https://euw13.playlist.ttvnw.net/v1/playlist/fresh.m3u8", allAds);
+        String freshUrl = "https://euw13.playlist.ttvnw.net/v1/playlist/fresh.m3u8";
+        String freshPath = Uri.parse(freshUrl).getPath();
+        String mainPath = Uri.parse(url).getPath();
+        r = filter(freshUrl, allAds);
         check(r != null && Arrays.equals(r, allAds.getBytes(StandardCharsets.UTF_8)), "preroll on an unknown playlist fails open");
+
+        //That preroll holds its playlist so the player pauses on it instead of playing the ad; a
+        //midroll freeze is a hold but not a preroll (the player is dry, it pauses by itself)
+        check(AdPlaylistFilter.isAdHoldActive(freshPath), "preroll holds its playlist");
+        check(AdPlaylistFilter.isAdPrerollActive(freshPath), "preroll hold is reported as a preroll");
+        check(AdPlaylistFilter.isAdHoldActive(mainPath) && !AdPlaylistFilter.isAdPrerollActive(mainPath), "midroll freeze is not a preroll");
+        check(!AdPlaylistFilter.isAdPrerollActive(freshPath, System.currentTimeMillis() + AdPlaylistFilter.FREEZE_ACTIVE_MS + 1000), "a preroll hold not served for a while is over");
+        check(!AdPlaylistFilter.isAdPrerollActive(null), "no playlist, no preroll");
+
+        //Once live content follows the preroll, the hold ends and the player restarts at the live edge
+        filter(freshUrl, headAds);
+        check(!AdPlaylistFilter.isAdHoldActive(freshPath) && !AdPlaylistFilter.isAdPrerollActive(freshPath), "live content after the preroll ends its hold");
 
         //Ads at the tail of the window are stripped, live content is kept
         r = filter(url, tailAds);

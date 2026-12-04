@@ -101,8 +101,10 @@ public final class AdPlaylistFilter {
 
     //Media playlists whose live edge an ad break holds: the window ends in ad content (stripped)
     //or is all ads (freeze frame), so no new live content reaches the player. Keyed by the
-    //playlist path, {hold start, last hold served}. A player that runs dry on a held playlist
-    //pauses on its last frame instead of replaying old content through stall resets
+    //playlist path, {hold start, last hold served, preroll}. A player that runs dry on a held
+    //playlist pauses on its last frame instead of replaying old content through stall resets.
+    //preroll is 1 while the window is all ads and no live segment was ever seen for it (a new
+    //session that starts with ads): nothing live to freeze on, so the player pauses on the ad
     private static final Map<String, long[]> AD_HOLDS = new HashMap<>();
     private static volatile long strippingSince;
     private static volatile long lastReloadNotify;
@@ -192,7 +194,25 @@ public final class AdPlaylistFilter {
         }
     }
 
-    static void onAdHoldServed(String playlistPath, long now) {
+    /**
+     * Whether this media playlist (its path) is held by a preroll right now: all ads with no live
+     * segment ever seen for it. Unlike a midroll hold, the player is not running dry, it would
+     * play the ad, so the player side pauses it as soon as it is ready.
+     */
+    public static boolean isAdPrerollActive(String playlistPath) {
+        return isAdPrerollActive(playlistPath, System.currentTimeMillis());
+    }
+
+    static boolean isAdPrerollActive(String playlistPath, long now) {
+        if (!isAdHoldActive(playlistPath, now)) return false;
+
+        synchronized (AD_HOLDS) {
+            long[] hold = AD_HOLDS.get(playlistPath);
+            return hold != null && hold[2] == 1;
+        }
+    }
+
+    static void onAdHoldServed(String playlistPath, long now, boolean preroll) {
         if (playlistPath == null) return;
 
         boolean started;
@@ -203,9 +223,10 @@ public final class AdPlaylistFilter {
             if (started) {
                 //Sessions that ended mid break never get cleared, same size cap as LIVE_SEGMENTS
                 if (AD_HOLDS.size() >= LIVE_SEGMENTS_MAX) AD_HOLDS.clear();
-                AD_HOLDS.put(playlistPath, new long[] { now, now });
+                AD_HOLDS.put(playlistPath, new long[] { now, now, preroll ? 1 : 0 });
             } else {
                 hold[1] = now;
+                hold[2] = preroll ? 1 : 0;
             }
         }
 
@@ -286,7 +307,7 @@ public final class AdPlaylistFilter {
                 return original;
             }
 
-            if (result.holdsLiveEdge) onAdHoldServed(uri.getPath(), System.currentTimeMillis());
+            if (result.holdsLiveEdge) onAdHoldServed(uri.getPath(), System.currentTimeMillis(), result.preroll);
             else onAdHoldOver(uri.getPath());
 
             requestAdReloadIfNeeded(result.allAds);
@@ -310,11 +331,18 @@ public final class AdPlaylistFilter {
         final boolean allAds;
         //The window ends in ad content, no new live content reaches the player until the break ends
         final boolean holdsLiveEdge;
+        //All ads and nothing live seen yet: the ad is served as is, the player pauses on it
+        final boolean preroll;
 
         FilterResult(byte[] playlist, boolean allAds, boolean holdsLiveEdge) {
+            this(playlist, allAds, holdsLiveEdge, false);
+        }
+
+        FilterResult(byte[] playlist, boolean allAds, boolean holdsLiveEdge, boolean preroll) {
             this.playlist = playlist;
             this.allAds = allAds;
             this.holdsLiveEdge = holdsLiveEdge;
+            this.preroll = preroll;
         }
     }
 
@@ -439,10 +467,11 @@ public final class AdPlaylistFilter {
 
             //Nothing live was ever seen for this playlist (a preroll on a brand new session),
             //there is no segment to freeze on and serving an empty playlist would end with a
-            //PlaylistStuckException; better to let this ad run and continue normally after it
-            Log.i(TAG, "playlist is all ad content with no live segment to freeze on, letting it play");
+            //PlaylistStuckException. Serve the ad as is and mark a preroll hold: the player
+            //pauses on its first frame and restarts at the live edge once the preroll is over
+            Log.i(TAG, "playlist is all ad content with no live segment to freeze on, holding on the preroll");
 
-            return new FilterResult(null, true, false);
+            return new FilterResult(null, true, true, true);
         }
 
         collapseDiscontinuities(out);

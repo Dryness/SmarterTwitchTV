@@ -2571,6 +2571,18 @@ public class PlayerActivity extends Activity {
             );
     }
 
+    //A ready player that would play a preroll (see AdPlaylistFilter.isAdPrerollActive): not dry like a
+    //midroll hold, so it has to be paused right away
+    private boolean AdPrerollShouldHold(int position) {
+        return (
+            PlayerObj[position].player != null &&
+            !PlayerObj[position].adHold &&
+            PlayerObj[position].player.getPlaybackState() == Player.STATE_READY &&
+            PlayerObj[position].player.getPlayWhenReady() &&
+            AdPlaylistFilter.isAdPrerollActive(AdHoldPlaylistPath(position))
+        );
+    }
+
     //Also a fallback for a hold end that is never notified (playlist requests failing, a paused player
     //that stopped refreshing): a hold not served for a few seconds is over
     private void AdHoldScheduleCheck() {
@@ -2597,6 +2609,10 @@ public class PlayerActivity extends Activity {
             if (PlayerObj[i].adHold) {
                 if (held) anyHeld = true;
                 else AdHoldEnd(i);
+            } else if (AdPrerollShouldHold(i)) {
+                //Already playing when the preroll hold was reported
+                AdHoldStart(i);
+                anyHeld = true;
             } else if (held && PlayerObj[i].player.getPlaybackState() == Player.STATE_BUFFERING) {
                 //Already buffering when the hold started
                 AdHoldStartIfDry(i);
@@ -4221,6 +4237,10 @@ public class PlayerActivity extends Activity {
                     );
             } else if (playbackState == Player.STATE_READY) {
                 PlayerObj[position].CheckHandler.removeCallbacksAndMessages(null);
+
+                //A new session that starts with ads has nothing live to freeze on: wait paused on the ad's
+                //first frame instead of playing it, the hold check restarts at the live edge after it
+                if (AdPrerollShouldHold(position)) AdHoldStart(position);
 
                 if (position < 4) {
                     //Main players
