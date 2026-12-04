@@ -9,6 +9,13 @@ The App is divided in two part, **Apk** and **Web** you can check it version in 
 
 The app has a building update check function, so whenever there is a update a red text will show up bellow the main pages clock, also a short warning will pop on the screen let you know if is a **Apk** or **Web** update.
 
+December 04 2026 (3.0.407)
+==============
+
+* APK: with the ad filter on, a stream or preview that starts on a preroll no longer plays the ad with sound; it waits paused on a still frame with the "Ads In Progress" label and starts at the live edge once the preroll is over. The still frame is the ad's first frame (#63, thanks Dryness)
+* Fix: during an ad break, the reloads that look for a session without ads no longer switch to one that plays them when every player type serves ads; playback stays on the frozen picture, and the quality restore tries again later instead of bringing the ads back about every 75 seconds (#62, thanks Dryness)
+* Needs APK 407 for the preroll change, older APKs keep the previous behaviour
+
 December 01 2026 (3.0.406)
 ==============
 

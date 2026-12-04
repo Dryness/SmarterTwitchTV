@@ -21,11 +21,19 @@
 //Spacing for release maker not trow errors from jshint
 var version = {
     VersionBase: '3.0',
-    publishVersionCode: 406, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
-    ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/406/SmarterPurpleTV_3_0_406.apk',
-    WebVersion: 'December 02 2026',
-    WebTag: 816, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    publishVersionCode: 407, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
+    ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/407/SmarterPurpleTV_3_0_407.apk',
+    WebVersion: 'December 04 2026',
+    WebTag: 817, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'December 04 2026 (Web 817 / APK 407)',
+            changes: [
+                'APK: with the ad filter on, a stream or preview that starts on a preroll no longer plays the ad with sound; it waits paused on a still frame with the "Ads In Progress" label and starts at the live edge once the preroll is over. The still frame is the ad\'s first frame (#63, thanks Dryness)',
+                'Fix: during an ad break, the reloads that look for a session without ads no longer switch to one that plays them when every player type serves ads; playback stays on the frozen picture, and the quality restore tries again later instead of bringing the ads back about every 75 seconds (#62, thanks Dryness)',
+                'Needs APK 407 for the preroll change, older APKs keep the previous behaviour'
+            ]
+        },
         {
             title: 'December 02 2026 (Web 816)',
             changes: ['Fix: removed the Options pill from channel, live, VOD, clip and game cards; it could not be reached with the remote and covered the game line, which now uses the full card width. Hold OK still opens the options (#60, thanks Dryness)']
