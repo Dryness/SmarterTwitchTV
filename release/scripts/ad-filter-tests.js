@@ -85,6 +85,23 @@ function makeSandbox() {
     s.testCallback = function (result) {
         s.finished = result;
     };
+    //Play.js side of the reload flow (ad escape rounds and the quality restore)
+    s.kept = 0;
+    s.Play_AdReloadKept = function () {
+        s.kept++;
+    };
+    s.Play_isOn = true;
+    s.Play_isEndDialogVisible = function () {
+        return false;
+    };
+    s.Play_data = {data: [0, 1, 2, 3, 4, 5, 'chan']};
+    s.Play_loadDataId = 0;
+    s.loads = [];
+    s.Play_loadData = function (synchronous, keepCurrentOnAds) {
+        s.Play_loadDataId = 1000 + s.loads.length;
+        s.PlayHLS_AdKeepCurrentId = keepCurrentOnAds ? s.Play_loadDataId : 0;
+        s.loads.push({synchronous: synchronous, keep: keepCurrentOnAds, id: s.Play_loadDataId});
+    };
 
     vm.createContext(s);
     vm.runInContext(source, s);
@@ -156,6 +173,101 @@ function startProbe(s) {
     checkEqual(s.lastCall, undefined, 'autoplay master is not probed');
     checkEqual(s.finished, masterResult, 'autoplay master handed to playback');
     checkEqual(s.timeouts.length, 1, 'quality restore scheduled');
+})();
+
+//A reload of the stream already playing (ad escape, quality restore) probes the autoplay
+//session too, and keeps the current playback when it also serves ads: a new session mid break
+//is all ads, with no live segment for the apk filter to freeze on
+(function () {
+    const s = makeSandbox();
+    s.PlayHLS_AdKeepCurrentId = 'chk';
+    s.PlayHLS_AdRetryStates['chk'] = {original: masterResult, attempt: 3, current: masterResult};
+    checkEqual(startProbe(s), true, 'reload autoplay flow takes over the caller');
+    checkEqual(s.lastCall.url, 'https://host/v1/playlist/v1.m3u8', 'reload probes the autoplay master');
+    respondProbe(s, true);
+    checkEqual(s.finished, undefined, 'autoplay with ads is not handed to playback on a reload');
+    checkEqual(s.kept, 1, 'reload with ads everywhere keeps the current playback');
+    checkEqual(s.timeouts.length, 0, 'no quality restore scheduled when nothing changed');
+    checkEqual(s.PlayHLS_AdRetryStates['chk'], undefined, 'kept reload clears its retry state');
+    checkEqual(s.PlayHLS_AdKeepCurrentId, 0, 'kept reload clears the keep id');
+})();
+
+//A reload whose autoplay session is clean switches to it and still restores the quality later
+(function () {
+    const s = makeSandbox();
+    s.PlayHLS_AdKeepCurrentId = 'chk';
+    s.PlayHLS_AdRetryStates['chk'] = {original: masterResult, attempt: 3, current: masterResult};
+    startProbe(s);
+    respondProbe(s, false);
+    respondProbe(s, false);
+    respondProbe(s, false);
+    checkEqual(s.finished, masterResult, 'clean autoplay master handed to playback on a reload');
+    checkEqual(s.kept, 0, 'clean reload does not keep the old playback');
+    checkEqual(s.timeouts.length, 1, 'quality restore scheduled after a clean autoplay switch');
+})();
+
+//A reload that finds a clean type before autoplay switches to it as before
+(function () {
+    const s = makeSandbox();
+    s.PlayHLS_AdKeepCurrentId = 'chk';
+    s.PlayHLS_AdRetryStates['chk'] = {original: masterResult, attempt: 1, current: masterResult};
+    startProbe(s);
+    respondProbe(s, false);
+    respondProbe(s, false);
+    respondProbe(s, false);
+    checkEqual(s.finished, masterResult, 'clean embed master handed to playback on a reload');
+    checkEqual(s.timeouts.length, 0, 'no quality restore for a full quality type');
+})();
+
+//A failed player type retry of a reload keeps the current playback instead of playing the
+//original playlist, which had ads
+(function () {
+    const s = makeSandbox();
+    s.PlayHLS_AdKeepCurrentId = 'chk';
+    s.PlayHLS_AdRetryStates['chk'] = {original: masterResult, attempt: 1, current: masterResult};
+    checkEqual(s.PlayHLS_AdRetryFinishOriginal('chk', '9', 'chk', 'testCallback'), true, 'failed reload retry is handled');
+    checkEqual(s.finished, undefined, 'failed reload retry does not play the original');
+    checkEqual(s.kept, 1, 'failed reload retry keeps the current playback');
+})();
+
+//A new open (no keep id, or another load's id) still plays the original after a failed retry
+(function () {
+    const s = makeSandbox();
+    s.PlayHLS_AdKeepCurrentId = 'older';
+    s.PlayHLS_AdRetryStates['chk'] = {original: masterResult, attempt: 1, current: masterResult};
+    s.PlayHLS_AdRetryFinishOriginal('chk', '9', 'chk', 'testCallback');
+    checkEqual(s.finished, masterResult, 'failed open retry plays the original');
+    checkEqual(s.kept, 0, 'an open never keeps');
+})();
+
+//The quality restore is a keep reload, and a kept restore is tried again later instead of
+//switching to a new session's preroll (seen on device: the restore landed on a preroll on
+//every player type, played it and scheduled the next restore, so the ads repeated)
+(function () {
+    const s = makeSandbox();
+    s.PlayHLS_AdScheduleRestore();
+    checkEqual(s.timeouts.length, 1, 'restore scheduled');
+    s.timeouts.shift()();
+    checkEqual(s.loads.length, 1, 'restore reloads the stream');
+    checkEqual(s.loads[0].keep, true, 'restore reload keeps the current playback on ads');
+    checkEqual(s.PlayHLS_AdRestoreLoadId, s.loads[0].id, 'restore load id recorded');
+
+    const id = s.loads[0].id;
+    s.PlayHLS_AdRetryStates[id] = {original: masterResult, attempt: 3, current: masterResult};
+    s.PlayHLS_AdCheckOrRetry(masterResult, id, '1', 'chan', '9', 'testCallback');
+    respondProbe(s, true);
+    checkEqual(s.finished, undefined, 'restore with ads everywhere is not handed to playback');
+    checkEqual(s.kept, 1, 'restore with ads everywhere keeps the current playback');
+    checkEqual(s.timeouts.length, 1, 'kept restore is scheduled again');
+    checkEqual(s.PlayHLS_AdRestoreLoadId, 0, 'kept restore clears its load id');
+})();
+
+//The escape rounds reload as keep reloads (Play.js)
+(function () {
+    const play = fs.readFileSync('app/specific/Play.js', 'utf8');
+    const body = play.slice(play.indexOf('function Play_AdBlockReload()'), play.indexOf('function Play_AdReloadKept()'));
+    checkEqual(body.indexOf('Play_loadData(false, true);') !== -1, true, 'escape round reloads with keepCurrentOnAds');
+    checkEqual(/PlayHLS_AdKeepCurrentId = keepCurrentOnAds \? Play_loadDataId : 0;/.test(play), true, 'Play_loadData sets or clears the keep id');
 })();
 
 //Stale or malformed probe results are ignored

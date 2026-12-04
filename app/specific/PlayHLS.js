@@ -28,6 +28,12 @@ var play_ExtraCodecsValues;
 var PlayHLS_AdRetryToken = null;
 //Preroll retry state per playback load (keyed by checkResult): {original, attempt, current}
 var PlayHLS_AdRetryStates = {};
+//Load id of a reload of the stream already playing (an ad escape round or a quality restore,
+//see Play_loadData), 0 for a normal open. When every player type serves ads, that reload keeps
+//the current playback instead of switching to a new session full of ads
+var PlayHLS_AdKeepCurrentId = 0;
+//Load id of the running quality restore reload, so a kept one is tried again later
+var PlayHLS_AdRestoreLoadId = 0;
 
 var Play_live_token_prop = 'streamPlaybackAccessToken';
 var Play_live_token =
@@ -529,9 +535,10 @@ function PlayHLS_AdCheckOrRetry(result, checkResult, check_1, check_3, check_5, 
         state.current = result;
     }
 
-    //The autoplay (360p) escape is the last resort, accept its playlist without probing and
-    //schedule a restore of the quality once the ad break is over
-    if (state.attempt >= 3) {
+    //The autoplay (360p) escape is the last resort. A new open accepts its playlist without
+    //probing and schedules a restore of the quality once the ad break is over. A reload of the
+    //stream already playing probes it like the others: it only switches to an ad free session
+    if (state.attempt >= 3 && !PlayHLS_AdKeepsCurrent(checkResult)) {
         PlayHLS_AdLog('accepting the autoplay playlist without probing');
 
         delete PlayHLS_AdRetryStates[checkResult];
@@ -624,11 +631,20 @@ function PlayHLS_AdProbeResult(result, checkResult, check_1, check_2, check_3, c
 
         delete PlayHLS_AdRetryStates[checkResult];
 
+        //A clean autoplay session (reached by a reload, see PlayHLS_AdCheckOrRetry) is still
+        //360p, restore the quality later as for an accepted one
+        if (state.attempt >= 3) PlayHLS_AdScheduleRestore();
+
         PlayHLS_AdRetryFinish(current, check_5, checkResult, callBackSuccess);
         return;
     }
 
     state.attempt++;
+
+    if (state.attempt > 3 && PlayHLS_AdKeepsCurrent(checkResult)) {
+        PlayHLS_AdKeepCurrent(checkResult, 'every player type is serving ads, keeping the current playback');
+        return;
+    }
 
     if (state.attempt > 3) {
         //No ad free token found, play the latest playlist (the preroll plays, but without
@@ -672,11 +688,38 @@ function PlayHLS_AdScheduleRestore() {
 
             if (typeof Play_loadData === 'function' && Play_isOn && !Play_isEndDialogVisible() && Play_data.data.length > 6) {
                 PlayHLS_AdLog('running the quality restore reload');
-                Play_loadData();
+                //A new session often starts with a preroll on every player type; the restore
+                //then keeps the current playback and tries again later
+                Play_loadData(false, true);
+                PlayHLS_AdRestoreLoadId = Play_loadDataId;
             }
         },
         75000
     );
+}
+
+//Whether this load reloads the stream already playing (see PlayHLS_AdKeepCurrentId)
+function PlayHLS_AdKeepsCurrent(checkResult) {
+    return PlayHLS_AdKeepCurrentId !== 0 && String(checkResult) === String(PlayHLS_AdKeepCurrentId);
+}
+
+//Ends a reload of the stream already playing without handing anything to playback. The player
+//stays on its current session: during a midroll the apk filter holds it on a still frame, a
+//360p escape keeps playing. A kept quality restore is scheduled again
+function PlayHLS_AdKeepCurrent(checkResult, message) {
+    var isRestore = String(checkResult) === String(PlayHLS_AdRestoreLoadId);
+
+    delete PlayHLS_AdRetryStates[checkResult];
+    PlayHLS_AdKeepCurrentId = 0;
+
+    PlayHLS_AdLog(message);
+
+    if (isRestore) {
+        PlayHLS_AdRestoreLoadId = 0;
+        PlayHLS_AdScheduleRestore();
+    }
+
+    Play_AdReloadKept();
 }
 
 function PlayHLS_AdLog(message) {
@@ -695,6 +738,13 @@ function PlayHLS_AdRetryFinishOriginal(checkResult, CheckId_x, CheckId_y, callBa
     var state = PlayHLS_AdRetryStates[checkResult];
 
     if (!state || !state.original) return false;
+
+    //The original playlist of a reload had ads (that is why it retried), keep the current
+    //playback instead
+    if (PlayHLS_AdKeepsCurrent(checkResult)) {
+        PlayHLS_AdKeepCurrent(checkResult, 'player type retry failed, keeping the current playback');
+        return true;
+    }
 
     delete PlayHLS_AdRetryStates[checkResult];
 

@@ -792,11 +792,15 @@ function Play_LoadLogo(ImgObjet, link) {
 }
 
 var Play_loadDataId = 0;
-function Play_loadData(synchronous) {
+function Play_loadData(synchronous, keepCurrentOnAds) {
     //Main_Log('Play_loadData');
 
     if (Main_IsOn_OSInterface) {
         Play_loadDataId = new Date().getTime();
+
+        //keepCurrentOnAds: a reload of the stream already playing (ad escape, quality restore)
+        //that must not switch to a session where every player type serves ads
+        PlayHLS_AdKeepCurrentId = keepCurrentOnAds ? Play_loadDataId : 0;
 
         //On resume to avoid out of sync resumes we run PP synchronous
         if (synchronous) {
@@ -821,9 +825,10 @@ function Play_AdBlockReload() {
     //reloads the current stream rotating the player type each round (the probe alone cannot be
     //trusted, a variant can look clean while the played one carries the ads, and some breaks
     //get stitched into fresh sessions of every player type). The rounds follow each other fast
-    //so the whole ladder is tried within a single ad break; when every type served ads the
-    //reloads stop for a while, the apk freezes the frame on the last live segment and playback
-    //continues normally once the break is over
+    //so the whole ladder is tried within a single ad break; a round that finds ads on every type
+    //keeps the current playback (a new session mid break starts all ads, with no live segment
+    //to freeze on). When every round served ads the reloads stop for a while, the apk freezes
+    //the frame on the last live segment and playback continues normally once the break is over
     var now = new Date().getTime();
 
     if (now < Play_AdBlockReloadSuppressUntil) return;
@@ -851,7 +856,13 @@ function Play_AdBlockReload() {
     PlayHLS_AdLog('ad escape reload round ' + Play_AdBlockReloadRound + ' (' + playerTypes[Play_AdBlockReloadRound - 1] + ')');
 
     Play_showBufferDialog();
-    Play_loadData();
+    Play_loadData(false, true);
+}
+
+//Called by PlayHLS when an ad escape or quality restore reload kept the current playback, as
+//every player type served ads; nothing new loads, so the escape's loading dialog has to go
+function Play_AdReloadKept() {
+    if (Play_isOn) Play_HideBufferDialog();
 }
 
 //Called by JAVA when a player pauses on a still frame because an ad break holds its live edge (held
