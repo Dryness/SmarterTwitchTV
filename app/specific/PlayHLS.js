@@ -138,6 +138,16 @@ function PlayHLS_CacheFail(Channel_or_VOD_Id, playerType, now) {
     PlayHLS_MasterCacheFail[PlayHLS_CacheKey(Channel_or_VOD_Id, playerType)] = now;
 }
 
+//Forgets the cached master of [playerType] when it is still the one at [url] (a newer master
+//cached meanwhile stays). Used when the ad probe finds the break in it: serving it again would
+//only re-probe the same ad session, the next load of that type has to mint a fresh one
+function PlayHLS_CacheDrop(Channel_or_VOD_Id, playerType, url) {
+    var key = PlayHLS_CacheKey(Channel_or_VOD_Id, playerType);
+    var entry = PlayHLS_MasterCache[key];
+
+    if (entry && (!url || entry.url === url)) delete PlayHLS_MasterCache[key];
+}
+
 //Resolve a channel's stream in the background (token mint + master fetch) so pressing OK a
 //moment later starts playback from the cache. Called with intent only (feed focus dwell),
 //gated per channel so a focus sweep costs at most one resolve per interval
@@ -535,6 +545,12 @@ function PlayHLS_AdCheckOrRetry(result, checkResult, check_1, check_3, check_5, 
         state.current = result;
     }
 
+    //The player type that minted (or cached) this master and its url, so a probe that finds
+    //ads can drop it from the cache and the ladder does not mint the same type again
+    state.type = PlayHLS_PlayerTypeByCheck[checkResult] || 'site';
+    state.masterUrl = responseObj ? responseObj.url : null;
+    if (!state.tried) state.tried = {};
+
     //The autoplay (360p) escape is the last resort. A new open accepts its playlist without
     //probing and schedules a restore of the quality once the ad break is over. A reload of the
     //stream already playing probes it like the others: it only switches to an ad free session
@@ -631,15 +647,24 @@ function PlayHLS_AdProbeResult(result, checkResult, check_1, check_2, check_3, c
 
         delete PlayHLS_AdRetryStates[checkResult];
 
-        //A clean autoplay session (reached by a reload, see PlayHLS_AdCheckOrRetry) is still
-        //360p, restore the quality later as for an accepted one
-        if (state.attempt >= 3) PlayHLS_AdScheduleRestore();
+        //A clean autoplay session (a reload's ladder end, see PlayHLS_AdCheckOrRetry, or the
+        //autoplay escape round's own first try) is still 360p, restore the quality later as
+        //for an accepted one
+        if (state.attempt >= 3 || state.type === 'autoplay') PlayHLS_AdScheduleRestore();
 
         PlayHLS_AdRetryFinish(current, check_5, checkResult, callBackSuccess);
         return;
     }
 
+    //This session carries the break: a later escape round or open must mint a fresh session
+    //of this type instead of re-probing it from the cache
+    PlayHLS_CacheDrop(check_3, state.type, state.masterUrl);
+    state.tried[state.type] = true;
+
     state.attempt++;
+
+    //An escape round starts on its own player type (embed, popout or autoplay), already tried
+    while (state.attempt <= 3 && state.tried[PlayHLS_AdLadderType(state.attempt)]) state.attempt++;
 
     if (state.attempt > 3 && PlayHLS_AdKeepsCurrent(checkResult)) {
         PlayHLS_AdKeepCurrent(checkResult, 'every player type is serving ads, keeping the current playback');
@@ -660,7 +685,7 @@ function PlayHLS_AdProbeResult(result, checkResult, check_1, check_2, check_3, c
 
     //Retry the token with an alternate player type ("embed", "popout" and last "autoplay",
     //the 360p one), those often get playlists without the current ad stitched in
-    var playerType = state.attempt === 1 ? 'embed' : state.attempt === 2 ? 'popout' : 'autoplay';
+    var playerType = PlayHLS_AdLadderType(state.attempt);
     PlayHLS_AdLog('retrying with the ' + playerType + ' player type');
 
     //The round's type may already hold a cached master (probed clean within the TTL): serve
@@ -671,6 +696,11 @@ function PlayHLS_AdProbeResult(result, checkResult, check_1, check_2, check_3, c
 
     PlayHLS_AdRetryToken = Play_live_token.replace('"playerType":"site"', '"playerType":"' + playerType + '"');
     PlayHLS_GetToken(true, check_3, checkResult, parseInt(check_5), callBackSuccess, false);
+}
+
+//The player type of a ladder attempt (1 to 3)
+function PlayHLS_AdLadderType(attempt) {
+    return attempt === 1 ? 'embed' : attempt === 2 ? 'popout' : 'autoplay';
 }
 
 //After an autoplay (360p) escape, reload the current stream once the ad break should be over,

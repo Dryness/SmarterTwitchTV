@@ -24,8 +24,14 @@ var version = {
     publishVersionCode: 407, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
     ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/407/SmarterPurpleTV_3_0_407.apk',
     WebVersion: 'December 04 2026',
-    WebTag: 817, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    WebTag: 818, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'December 04 2026 (Web 818)',
+            changes: [
+                'Fix: during an ad break, each search for a session without ads now asks Twitch for new sessions. Before, the second and third searches reused the sessions already found carrying the ad, so the picture stayed frozen for the whole break'
+            ]
+        },
         {
             title: 'December 04 2026 (Web 817 / APK 407)',
             changes: [

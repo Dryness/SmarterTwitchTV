@@ -316,4 +316,61 @@ function startProbe(s) {
     checkEqual(s.finished, undefined, 'CUE-OUT master was not handed to playback');
 })();
 
+//A master the probe finds ads in leaves the cache, so the next round mints a fresh session of
+//that type, and the ladder skips the round's own type (an escape round started on embed)
+(function () {
+    const s = makeSandbox();
+    const url = 'https://usher/embed.m3u8';
+    const embedResult = JSON.stringify({status: 200, url: url, responseText: master, checkResult: 'x'});
+    s.PlayHLS_CachePut('chan', 'embed', url, master, Date.now());
+    s.PlayHLS_CachePut('chan', 'popout', 'https://usher/popout.m3u8', master, Date.now());
+    s.PlayHLS_PlayerTypeByCheck['chk'] = 'embed';
+    s.PlayHLS_AdCheckOrRetry(embedResult, 'chk', '1', 'chan', '9', 'testCallback');
+    respondProbe(s, true);
+    checkEqual(s.PlayHLS_CacheGet('chan', 'embed', Date.now()), null, 'ad session dropped from the cache');
+    checkEqual(s.PlayHLS_AdRetryStates['chk'].attempt, 2, 'ladder skips the embed type already tried');
+    checkEqual(s.logs[s.logs.length - 2], '[PlayHLS-Ad] retrying with the popout player type', 'ladder goes on with popout');
+    checkEqual(s.logs[s.logs.length - 1], '[PlayHLS-Ad] master cache hit for chan', 'a cached popout master is still served');
+})();
+
+//A newer master cached for the type meanwhile stays, only the probed one is dropped
+(function () {
+    const s = makeSandbox();
+    s.PlayHLS_CachePut('chan', 'site', 'https://usher/newer.m3u8', master, Date.now());
+    s.PlayHLS_PlayerTypeByCheck['chk'] = 'site';
+    s.PlayHLS_AdCheckOrRetry(JSON.stringify({status: 200, url: 'https://usher/older.m3u8', responseText: master}), 'chk', '1', 'chan', '9', 'testCallback');
+    respondProbe(s, true);
+    checkEqual(s.PlayHLS_CacheGet('chan', 'site', Date.now()).url, 'https://usher/newer.m3u8', 'newer master kept');
+    checkEqual(s.lastCall.url, 'https://gql.twitch.tv/gql', 'normal open still rotates to the embed mint');
+})();
+
+//The autoplay escape round's own session found clean plays at 360p: the quality restore is scheduled
+(function () {
+    const s = makeSandbox();
+    s.PlayHLS_PlayerTypeByCheck['chk'] = 'autoplay';
+    startProbe(s);
+    respondProbe(s, false);
+    respondProbe(s, false);
+    respondProbe(s, false);
+    checkEqual(s.finished, masterResult, 'clean autoplay session handed to playback');
+    checkEqual(s.PlayHLS_AdRestoreScheduled, true, 'quality restore scheduled');
+})();
+
+//Every type of an escape round (started on autoplay) serving ads keeps the current playback
+//after embed and popout, without minting autoplay a second time
+(function () {
+    const s = makeSandbox();
+    s.PlayHLS_AdKeepCurrentId = 'chk';
+    s.PlayHLS_PlayerTypeByCheck['chk'] = 'autoplay';
+    startProbe(s);
+    respondProbe(s, true);
+    checkEqual(String(s.lastCall.args[2]).indexOf('"playerType":"embed"') !== -1, true, 'autoplay round tries embed next');
+    s.PlayHLS_AdCheckOrRetry(masterResult, 'chk', '1', 'chan', '9', 'testCallback');
+    respondProbe(s, true);
+    checkEqual(String(s.lastCall.args[2]).indexOf('"playerType":"popout"') !== -1, true, 'then popout');
+    s.PlayHLS_AdCheckOrRetry(masterResult, 'chk', '1', 'chan', '9', 'testCallback');
+    respondProbe(s, true);
+    checkEqual(s.kept, 1, 'kept the current playback instead of a second autoplay mint');
+})();
+
 console.log(passed + ' ad probe checks passed');
