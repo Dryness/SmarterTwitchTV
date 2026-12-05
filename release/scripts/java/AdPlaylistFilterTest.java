@@ -52,6 +52,29 @@ public final class AdPlaylistFilterTest {
         return b.toString();
     }
 
+    //Twitch's date of a moment offsetMs after 07:00:00, written the way its playlists do
+    private static String date(long offsetMs) {
+        long seconds = 7 * 3600 + offsetMs / 1000;
+        return "2026-10-24T" + String.format("%02d:%02d:%02d", seconds / 3600, (seconds / 60) % 60, seconds % 60) + "." + String.format("%03d", offsetMs % 1000) + "Z";
+    }
+
+    //Two second segments, each dated at its start, the first one offsetMs after 07:00:00
+    private static String datedSegments(long offsetMs, String... uris) {
+        StringBuilder b = new StringBuilder();
+        for (String uri : uris) {
+            b.append("#EXT-X-PROGRAM-DATE-TIME:").append(date(offsetMs)).append('\n');
+            b.append("#EXTINF:2.000,").append(uri.startsWith("ad_") ? "Amazon|2474283100494" : "live").append('\n');
+            b.append("https://cdn.hls.ttvnw.net/v1/segment/").append(uri).append(".ts\n");
+            offsetMs += 2000;
+        }
+        return b.toString();
+    }
+
+    //The stitched ad marker of the ad at a position of its pod, starting offsetMs after 07:00:00
+    private static String adMarker(int position, long offsetMs, String extraAttributes) {
+        return "#EXT-X-DATERANGE:ID=\"stitched-ad-" + position + "\",CLASS=\"twitch-stitched-ad\",START-DATE=\"" + date(offsetMs) + "\",DURATION=30.235,X-TV-TWITCH-AD-ROLL-TYPE=\"MIDROLL\",X-TV-TWITCH-AD-POD-POSITION=" + position + (extraAttributes.isEmpty() ? "" : "," + extraAttributes) + "\n";
+    }
+
     private static final String LIVE_HEADER =
         "#EXTM3U\n" +
         "#EXT-X-VERSION:3\n" +
@@ -233,72 +256,144 @@ public final class AdPlaylistFilterTest {
         check(cueFiltered.contains("live_0") && cueFiltered.contains("live_1"), "live content around the pod kept");
 
         //Escape reload requests, on a fake clock far past the real time the checks above used, so
-        //their reload cooldown is long over. A clean playlist first resets the grace tracking
+        //their reload cooldown is long over
         String reloadUrl = "https://euw16.playlist.ttvnw.net/v1/playlist/reloadvariant.m3u8";
         final int[] reloads = {0};
         AdPlaylistFilter.setAdReloadListener(() -> reloads[0]++);
         long clock = System.currentTimeMillis() + 3600000;
-        filterAt(reloadUrl, live, clock);
 
         //(a) Leftover ads at the head of the window with live content after them are the end of a
         //break that is already over: never a reload, however long they stay in the window
         for (long at = clock; at <= clock + 40000; at += 2000) filterAt(reloadUrl, headAds, at);
         check(reloads[0] == 0, "leftover head ads with live content at the tail never request a reload");
 
-        //Head leftovers also restart the grace period of ads at the tail
+        //(b) Ads at the tail hold the live edge: a reload at once (the web side only probes new
+        //sessions on it and keeps an ad free one for the freeze), then again only after the cooldown
         clock += 60000;
         filterAt(reloadUrl, tailAds, clock);
-        filterAt(reloadUrl, headAds, clock + 3000);
-        filterAt(reloadUrl, tailAds, clock + 4000);
-        filterAt(reloadUrl, tailAds, clock + 8000);
-        check(reloads[0] == 0, "head leftovers restart the grace period of tail ads");
-        filterAt(reloadUrl, tailAds, clock + 10000);
-        check(reloads[0] == 1, "tail ads past a restarted grace period request a reload");
-
-        //(b) Ads at the tail hold the live edge: a reload once they outlast the grace period, then
-        //again only after the cooldown
-        clock += 60000;
-        filterAt(reloadUrl, live, clock);
-        filterAt(reloadUrl, tailAds, clock);
+        check(reloads[0] == 1, "tail ads request a reload at once");
         filterAt(reloadUrl, tailAds, clock + 2000);
-        check(reloads[0] == 1, "tail ads within the grace period do not request a reload");
-        filterAt(reloadUrl, tailAds, clock + 6000);
-        check(reloads[0] == 2, "tail ads past the grace period request a reload");
-        filterAt(reloadUrl, tailAds, clock + 10000);
+        check(reloads[0] == 1, "no new reload within the cooldown");
         filterAt(reloadUrl, tailAds, clock + 16000);
-        check(reloads[0] == 2, "no new reload within the cooldown");
-        filterAt(reloadUrl, tailAds, clock + 22000);
-        check(reloads[0] == 3, "tail ads still there after the cooldown request another reload");
+        check(reloads[0] == 2, "tail ads still there after the cooldown request another reload");
 
-        //(c) An all-ads window requests a reload at once, no grace period, cooldown still applies
-        clock += 60000;
-        filterAt(reloadUrl, allAds, clock);
-        check(reloads[0] == 4, "all-ads window requests a reload immediately");
-        filterAt(reloadUrl, allAds, clock + 5000);
-        check(reloads[0] == 4, "all-ads window respects the cooldown");
-        filterAt(reloadUrl, allAds, clock + 16000);
-        check(reloads[0] == 5, "all-ads window requests again after the cooldown");
+        //(c) An all-ads window too, same cooldown
+        filterAt(reloadUrl, allAds, clock + 18000);
+        check(reloads[0] == 2, "all-ads window within the cooldown requests nothing more");
+        filterAt(reloadUrl, allAds, clock + 33000);
+        check(reloads[0] == 3, "all-ads window requests again after the cooldown");
 
-        //The grace period and the cooldown belong to one playlist each: a preview's ads neither
-        //use up the cooldown of the stream being watched nor restart its grace period
-        clock += 60000;
-        filterAt(reloadUrl, allAds, clock);
-        check(reloads[0] == 6, "the watched playlist requests on all ads");
-        String previewUrl = "https://euw19.playlist.ttvnw.net/v1/playlist/previewvariant.m3u8";
-        filterAt(previewUrl, allAds, clock + 1000);
-        check(reloads[0] == 7, "another playlist with all ads is tracked on its own");
-        filterAt(previewUrl, allAds, clock + 10000);
-        check(reloads[0] == 7, "that playlist has a cooldown of its own");
-        filterAt(reloadUrl, allAds, clock + 16000);
-        check(reloads[0] == 8, "the watched playlist keeps its own cooldown");
+        //A clean window starts the cooldown over: the next break asks at once. On a playlist of
+        //its own, nothing of an earlier window lingers there
+        String resetUrl = "https://reset.playlist.ttvnw.net/v1/playlist/resetvariant.m3u8";
+        filterAt(resetUrl, tailAds, clock + 50000);
+        check(reloads[0] == 4, "tail ads on a new playlist request at once");
+        r = filterAt(resetUrl, LIVE_HEADER.replace("#EXT-X-MEDIA-SEQUENCE:3400", "#EXT-X-MEDIA-SEQUENCE:3402") + segments("live_2", "live_3", "live_4", "live_5"), clock + 52000);
+        check(r != null && mediaSequence(s(r)) == 3402 && s(r).contains("live_2.ts"), "the window that moved past the break is served as it came");
+        filterAt(resetUrl, LIVE_HEADER.replace("#EXT-X-MEDIA-SEQUENCE:3400", "#EXT-X-MEDIA-SEQUENCE:3404") + segments("live_4", "live_5") + "#EXT-X-DISCONTINUITY\n" + STITCHED_AD_DATERANGE + AD_SOURCE_DATERANGE + segments("ad_0", "ad_1"), clock + 55000);
+        check(reloads[0] == 5, "a new break right after a clean window requests at once");
 
-        clock += 60000;
-        filterAt(reloadUrl, live, clock);
+        //The cooldown belongs to one playlist each: a preview's ads neither use up the cooldown
+        //of the stream being watched nor ask for a reload for it
+        clock += 120000;
         filterAt(reloadUrl, tailAds, clock);
-        filterAt(previewUrl, tailAds, clock + 2000);
-        filterAt(previewUrl, headAds, clock + 3000);
-        filterAt(reloadUrl, tailAds, clock + 6000);
-        check(reloads[0] == 9, "leftover ads of another playlist do not restart the watched one's grace period");
+        check(reloads[0] == 6, "the watched playlist requests on tail ads");
+        String previewUrl = "https://euw19.playlist.ttvnw.net/v1/playlist/previewvariant.m3u8";
+        filterAt(previewUrl, allAds, clock + 2000);
+        check(reloads[0] == 7, "another playlist with all ads requests on its own");
+        filterAt(previewUrl, allAds, clock + 9000);
+        check(reloads[0] == 7, "that playlist has a cooldown of its own");
+        filterAt(reloadUrl, tailAds, clock + 16500);
+        check(reloads[0] == 8, "the watched playlist keeps its own cooldown");
+        filterAt(previewUrl, headAds, clock + 17000);
+        filterAt(previewUrl, live, clock + 18000);
+        check(reloads[0] == 8, "a preview's leftover ads request nothing");
+
+        //(e) How long a break lasts, for the seconds left of the hold label (see
+        //getAdBreakRemainingMs): the dates of its marker and of the window tell it. Every segment
+        //of these windows is dated, as on Twitch; the dates count from 07:00:00 and the clock
+        //from the window's end. The marker alone is no ad content: a clean window, no reload
+        String markerUrl = "https://euw20.playlist.ttvnw.net/v1/playlist/markervariant.m3u8";
+        String markerPath = Uri.parse(markerUrl).getPath();
+        String markerHeader = LIVE_HEADER.replace("#EXT-X-MEDIA-SEQUENCE:3400", "#EXT-X-MEDIA-SEQUENCE:3450");
+        String markerOnly = markerHeader + datedSegments(0, "live_0", "live_1", "live_2", "live_3") + adMarker(0, 8000, "X-TV-TWITCH-AD-POD-FILLED-DURATION=\"90\"");
+
+        check(AdPlaylistFilter.getAdBreakRemainingMs(markerPath, clock) < 0, "no length known before a break was seen");
+        clock += 60000;
+        r = filterAt(markerUrl, markerOnly, clock);
+        check(r != null && Arrays.equals(r, markerOnly.getBytes(StandardCharsets.UTF_8)) && reloads[0] == 8, "a window holding the ad marker alone is served as it came and requests nothing");
+        check(!AdPlaylistFilter.isAdHoldActive(markerPath, clock), "and is not held");
+        check(AdPlaylistFilter.getAdBreakRemainingMs(markerPath, clock) == 90000, "the marker declares the length of the break: 90 s ahead of the window's end");
+        check(AdPlaylistFilter.getAdBreakRemainingMs(markerPath, clock + 5000) == 85000, "the seconds left count down with the clock");
+
+        //Two passes often fall on the same segment: the same window end is no new piece of time
+        filterAt(markerUrl, markerOnly, clock + 2000);
+        check(AdPlaylistFilter.getAdBreakRemainingMs(markerPath, clock + 7000) == 83000, "a pass that dates the same window end does not set the seconds back");
+
+        //The ad segments arrived: a hold like any other, and the dates of the ads date the window
+        String adsArrived = markerHeader.replace("3450", "3452") + datedSegments(4000, "live_2", "live_3") + "#EXT-X-DISCONTINUITY\n" + AD_SOURCE_DATERANGE + datedSegments(8000, "ad_0", "ad_1");
+        r = filterAt(markerUrl, adsArrived, clock + 4000);
+        check(AdPlaylistFilter.isAdHoldActive(markerPath, clock + 4000), "with its ad segments the break holds the playlist");
+        check(!Arrays.equals(r, adsArrived.getBytes(StandardCharsets.UTF_8)) && !hasAdSegment(s(r)), "and its ads are stripped as usual");
+        check(reloads[0] == 9, "ads at the window end request a reload at once");
+        check(AdPlaylistFilter.getAdBreakRemainingMs(markerPath, clock + 4000) == 86000, "a window dated by its ads goes on counting, with no marker left in it");
+
+        //The window all ads, Twitch pins its sequence and appends; the dates follow real time
+        String frozenAds = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:5\n#EXT-X-MEDIA-SEQUENCE:3452\n" + datedSegments(14000, "ad_0", "ad_1", "ad_2", "ad_3", "ad_4");
+        r = filterAt(markerUrl, frozenAds, clock + 16000);
+        check(s(r).contains("live_3.ts") && !hasAdSegment(s(r)), "the all-ads window still freezes on the last live segment");
+        check(AdPlaylistFilter.getAdBreakRemainingMs(markerPath, clock + 16000) == 74000, "the frozen window is dated by its last ad segment");
+        check(reloads[0] == 9, "an all-ads window within the cooldown requests nothing more");
+
+        //A later ad of the pod only dates its own end, the pod length belongs to its first ad
+        String allAdHeader = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:5\n#EXT-X-MEDIA-SEQUENCE:3460\n";
+        String laterAdUrl = "https://euw25.playlist.ttvnw.net/v1/playlist/latervariant.m3u8";
+        String laterAdPath = Uri.parse(laterAdUrl).getPath();
+        String laterAd = allAdHeader + adMarker(2, 38000, "X-TV-TWITCH-AD-POD-FILLED-DURATION=\"90\"") + datedSegments(38000, "ad_2", "ad_3");
+        r = filterAt(laterAdUrl, laterAd, clock + 20000);
+        check(r != null && Arrays.equals(r, laterAd.getBytes(StandardCharsets.UTF_8)) && reloads[0] == 10, "nothing live was seen for it, the preroll is served as it came and requests a reload");
+        check(AdPlaylistFilter.getAdBreakRemainingMs(laterAdPath, clock + 20000) == 26235, "a session opened mid break only knows the end of the ad it was handed, 30.235 s from its start");
+
+        String firstAdUrl = "https://euw26.playlist.ttvnw.net/v1/playlist/firstvariant.m3u8";
+        String firstAdPath = Uri.parse(firstAdUrl).getPath();
+        r = filterAt(firstAdUrl, allAdHeader + adMarker(0, 38000, "X-TV-TWITCH-AD-POD-FILLED-DURATION=\"90\"") + datedSegments(38000, "ad_2", "ad_3"), clock + 22000);
+        check(reloads[0] == 11, "a preroll on another playlist requests too");
+        check(AdPlaylistFilter.getAdBreakRemainingMs(firstAdPath, clock + 22000) == 86000, "the same window declared as its pod's first ad knows the whole pod, 90 s from its start");
+        check(AdPlaylistFilter.getAdBreakRemainingMs(firstAdPath, clock + 22000 + 6000) == 80000, "and counts on from there");
+
+        //No pod length and no position: the ad dates itself, an offset instead of Z and no
+        //fraction parse just the same
+        String ownAdUrl = "https://euw27.playlist.ttvnw.net/v1/playlist/ownadvariant.m3u8";
+        String ownAdPath = Uri.parse(ownAdUrl).getPath();
+        String ownAd = markerOnly.replace("X-TV-TWITCH-AD-POD-POSITION=0,", "").replace(",X-TV-TWITCH-AD-POD-FILLED-DURATION=\"90\"", "").replace("T07:00:08.000Z", "T07:00:08+00:00");
+        r = filterAt(ownAdUrl, ownAd, clock + 30000);
+        check(r != null && Arrays.equals(r, ownAd.getBytes(StandardCharsets.UTF_8)) && reloads[0] == 11, "a marker without a pod length is served as it came too");
+        check(AdPlaylistFilter.getAdBreakRemainingMs(ownAdPath, clock + 30000) == 30235, "and tells the length of its own ad only");
+        check(AdPlaylistFilter.getAdBreakRemainingMs(ownAdPath, clock + 30000 + 16000) < 0, "a window no pass dated lately tells nothing");
+
+        //The break is over while its marker outlives it in the window: a clean window
+        String afterUrl = "https://euw28.playlist.ttvnw.net/v1/playlist/aftervariant.m3u8";
+        String afterPath = Uri.parse(afterUrl).getPath();
+        String afterBreak = markerHeader.replace("3450", "3470") + adMarker(0, 30000, "X-TV-TWITCH-AD-POD-FILLED-DURATION=\"30\"") + datedSegments(60000, "live_0", "live_1", "live_2");
+        r = filterAt(afterUrl, afterBreak, clock + 60000);
+        check(r != null && Arrays.equals(r, afterBreak.getBytes(StandardCharsets.UTF_8)) && reloads[0] == 11, "a window whose marker outlived its break is served as it came and requests nothing");
+        check(AdPlaylistFilter.getAdBreakRemainingMs(afterPath, clock + 60000) == 0, "a break its window moved past has nothing left, marker left over or not");
+
+        //No dates in the window at all
+        String plainUrl = "https://euw29.playlist.ttvnw.net/v1/playlist/plainvariant.m3u8";
+        String plainPath = Uri.parse(plainUrl).getPath();
+        String plainMarker = LIVE_HEADER + segments("live_0", "live_1") + STITCHED_AD_DATERANGE;
+        r = filterAt(plainUrl, plainMarker, clock + 80000);
+        check(r != null && Arrays.equals(r, plainMarker.getBytes(StandardCharsets.UTF_8)) && reloads[0] == 11, "an undated window is served as it came");
+        check(AdPlaylistFilter.getAdBreakRemainingMs(plainPath, clock + 80000) < 0, "without dates the seconds left stay unknown");
+
+        //The window moved past the end Twitch declared while leftover ads are still in it: over
+        r = filterAt(markerUrl, markerHeader.replace("3450", "3500") + "#EXT-X-DISCONTINUITY\n" + datedSegments(100000, "ad_0") + "#EXT-X-DISCONTINUITY\n" + datedSegments(102000, "live_0", "live_1"), clock + 100000);
+        check(!hasAdSegment(s(r)) && AdPlaylistFilter.getAdBreakRemainingMs(markerPath, clock + 100000) == 0, "a break its window moved past has nothing left, ads left over or not");
+
+        //A clean window forgets the break
+        r = filterAt(markerUrl, markerHeader.replace("3450", "3500") + datedSegments(120000, "live_0", "live_1"), clock + 120000);
+        check(AdPlaylistFilter.getAdBreakRemainingMs(markerPath, clock + 120000) < 0, "a clean window forgets the break");
         AdPlaylistFilter.setAdReloadListener(null);
 
         //A window whose live edge a break holds slides on its own. Once ads hold the edge no live

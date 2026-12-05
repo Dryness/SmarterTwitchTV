@@ -27,9 +27,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.TimeZone;
 
 import com.google.common.io.ByteStreams;
 
@@ -53,6 +56,9 @@ import com.google.common.io.ByteStreams;
  * the same from refresh to refresh and the player would report its playlist stuck, resetting a
  * player that may still have plenty of stream buffered. The window slides on its own instead
  * (see slideWindow), which lets a player far enough behind the live edge ride the break out.
+ *
+ * The dates of a break's marker and of the window tell how much of the break is left, for the
+ * hold label (see getAdBreakRemainingMs).
  *
  * The numbers of the segments are the player's own (see Numbering): Twitch numbers the ads like
  * segments, so live coming back behind them does not follow the live ahead on Twitch's numbers,
@@ -99,6 +105,13 @@ public final class AdPlaylistFilter {
     private static final String TAG_DISCONTINUITY = "#EXT-X-DISCONTINUITY";
     //Progress markers of a stitched ad, meaningless once the ad segments are gone
     private static final String MARKER_AD_QUARTILE = "twitch-ad-quartile";
+    //Attributes of the stitched-ad DATERANGE that tell when its ad break ends: the ad's start and
+    //own duration, the position of the ad in its pod and the filled length of the whole pod
+    private static final String ATTR_START_DATE = "START-DATE";
+    private static final String ATTR_DURATION = "DURATION";
+    private static final String ATTR_AD_POD_FILLED = "X-TV-TWITCH-AD-POD-FILLED-DURATION";
+    private static final String ATTR_AD_POD_POSITION = "X-TV-TWITCH-AD-POD-POSITION";
+    private static final String TAG_PROGRAM_DATE_TIME = "#EXT-X-PROGRAM-DATE-TIME:";
 
     public static volatile boolean enabled = true;
 
@@ -131,10 +144,19 @@ public final class AdPlaylistFilter {
     //session that starts with ads): nothing live to freeze on, so the player pauses on the ad
     private static final Map<String, long[]> AD_HOLDS = new HashMap<>();
 
-    //Escape reload tracking per media playlist path, {ads holding the live edge since, last reload
-    //request}, same key as AD_HOLDS. Per playlist, so a preview's ads neither ask for a reload of
-    //the stream being watched nor use up its cooldown
-    private static final Map<String, long[]> AD_RELOADS = new HashMap<>();
+    //Last reload request per media playlist path, same key as AD_HOLDS. Per playlist, so a
+    //preview's ads neither ask for a reload of the stream being watched nor use up its cooldown
+    private static final Map<String, Long> AD_RELOADS = new HashMap<>();
+
+    //The ad break a media playlist is in, {when it ends, where the window's leading edge was, time
+    //of the pass that saw it there, time of the last pass}, the two first ones on Twitch's clock
+    //(the playlist's dates). The seconds left of a freeze are measured on them, see
+    //getAdBreakRemainingMs. Same key as AD_HOLDS
+    private static final Map<String, long[]> AD_BREAKS = new HashMap<>();
+    //A pass older than a few refreshes no longer tells where the window is
+    private static final long AD_BREAK_FRESH_MS = 15000;
+    //The latest end Twitch declared for a break: what the passes tell about one is logged once
+    private static volatile long breakEndLogged;
 
     //The window slide of a held live edge (see slideWindow), per playlist url
     private static final Map<String, Slide> AD_SLIDES = new HashMap<>();
@@ -213,11 +235,8 @@ public final class AdPlaylistFilter {
         }
     }
 
-    //A midroll shorter than this is usually covered by the player buffer and never visible
-    private static final long STRIP_GRACE_MS = 6000;
-    //Minimum time between reload requests. Ads surviving a reload mean the fresh session also
-    //carries the break, so the player type must rotate fast (the web side walks its
-    //embed/popout/autoplay ladder) to try every type within a single ad break
+    //Minimum time between reload requests of one playlist: the web side walks its ladder of
+    //sessions on them, fast enough to try every one within a single ad break
     private static final long RELOAD_COOLDOWN_MS = 15000;
 
     //Last seen live segment per media playlist url ({EXTINF line, segment uri}), the source of
@@ -356,47 +375,26 @@ public final class AdPlaylistFilter {
         if (listener != null) listener.onAdHoldChanged();
     }
 
-    //Only ads holding the live edge (window ends in ads, or is all ads) are worth escaping. Ads
-    //left at the head of the window with live content after them are the tail of a break that
-    //already ended: they scroll out on their own within a few refreshes, and a reload there
-    //only restarts playback on a fresh session for nothing. They also restart the grace period,
-    //so a new break needs its own STRIP_GRACE_MS at the live edge before asking for a reload
+    //Ads holding the live edge (window ends in ads, or is all ads) are worth escaping, and the
+    //request goes out at once: the web side only probes new sessions on it, an ad free one is kept
+    //for the freeze and only switched to once the picture runs dry. Ads left at the head of the
+    //window with live content after them are the tail of a break that already ended: they scroll
+    //out on their own within a few refreshes, and a reload there only restarts playback on a
+    //fresh session for nothing
     private static void requestAdReloadIfNeeded(String playlistPath, boolean allAds, boolean holdsLiveEdge, long now) {
-        if (playlistPath == null) return;
+        if (playlistPath == null || (!allAds && !holdsLiveEdge)) return;
 
-        long[] tracking;
         boolean request = false;
 
         synchronized (AD_RELOADS) {
-            tracking = AD_RELOADS.get(playlistPath);
+            Long lastRequest = AD_RELOADS.get(playlistPath);
 
-            if (!allAds && !holdsLiveEdge) {
-                //Not worth escaping anymore, the next break needs its own grace period
-                if (tracking != null) tracking[0] = 0;
-                return;
-            }
+            if (lastRequest != null && now - lastRequest < RELOAD_COOLDOWN_MS) return;
 
-            if (tracking == null) {
-                //Sessions that ended mid break never get cleared, same size cap as LIVE_SEGMENTS
-                if (AD_RELOADS.size() >= LIVE_SEGMENTS_MAX) AD_RELOADS.clear();
+            //Sessions that ended mid break never get cleared, same size cap as LIVE_SEGMENTS
+            if (AD_RELOADS.size() >= LIVE_SEGMENTS_MAX) AD_RELOADS.clear();
 
-                tracking = new long[2];
-                AD_RELOADS.put(playlistPath, tracking);
-            }
-
-            if (!allAds) {
-                if (tracking[0] == 0) {
-                    tracking[0] = now;
-                    return;
-                }
-
-                if (now - tracking[0] < STRIP_GRACE_MS) return;
-            }
-
-            if (now - tracking[1] < RELOAD_COOLDOWN_MS) return;
-
-            tracking[1] = now;
-            tracking[0] = 0;
+            AD_RELOADS.put(playlistPath, now);
             request = true;
         }
 
@@ -412,6 +410,71 @@ public final class AdPlaylistFilter {
 
         synchronized (AD_RELOADS) {
             AD_RELOADS.remove(playlistPath);
+        }
+    }
+
+    /**
+     * Remembers the ad break a media playlist is in: breakEndMs is when Twitch says the break
+     * ends and edgeMs where the window's leading edge was at the time of the pass, both on
+     * Twitch's clock (the playlist's dates), negative when the pass did not tell.
+     */
+    static void onAdBreak(String playlistPath, long breakEndMs, long edgeMs, long now) {
+        if (playlistPath == null) return;
+
+        synchronized (AD_BREAKS) {
+            long[] adBreak = AD_BREAKS.get(playlistPath);
+
+            if (adBreak == null) {
+                if (breakEndMs < 0) return;
+
+                //Sessions that ended mid break never get cleared, same size cap as LIVE_SEGMENTS
+                if (AD_BREAKS.size() >= LIVE_SEGMENTS_MAX) AD_BREAKS.clear();
+
+                adBreak = new long[] {0, -1, now, now};
+                AD_BREAKS.put(playlistPath, adBreak);
+            }
+
+            //Twitch declares a pod one ad at a time, the end it tells never moves earlier
+            if (breakEndMs >= 0) adBreak[0] = Math.max(adBreak[0], breakEndMs);
+
+            //Nor does the window. An edge seen again says nothing new about the time (two passes
+            //often fall in the same segment), only one that moved on places it in time again
+            if (edgeMs > adBreak[1]) {
+                adBreak[1] = edgeMs;
+                adBreak[2] = now;
+            }
+
+            adBreak[3] = now;
+        }
+    }
+
+    private static void clearAdBreak(String playlistPath) {
+        if (playlistPath == null) return;
+
+        synchronized (AD_BREAKS) {
+            AD_BREAKS.remove(playlistPath);
+        }
+    }
+
+    /**
+     * How much of the ad break a player held on this media playlist (its path) still has ahead,
+     * in ms, from the length Twitch declares for the break and the window's own dates. Zero once
+     * that is over, negative when Twitch tells no length or the break was not seen lately.
+     */
+    public static long getAdBreakRemainingMs(String playlistPath) {
+        return getAdBreakRemainingMs(playlistPath, System.currentTimeMillis());
+    }
+
+    static long getAdBreakRemainingMs(String playlistPath, long now) {
+        if (playlistPath == null) return -1;
+
+        synchronized (AD_BREAKS) {
+            long[] adBreak = AD_BREAKS.get(playlistPath);
+
+            if (adBreak == null || adBreak[0] <= 0 || adBreak[1] < 0 || now - adBreak[3] > AD_BREAK_FRESH_MS) return -1;
+
+            //The window's leading edge moved on at real time since the pass that dated it
+            return Math.max(0, adBreak[0] - (adBreak[1] + (now - adBreak[2])));
         }
     }
 
@@ -568,6 +631,19 @@ public final class AdPlaylistFilter {
             //No usable media sequence, the numbers count from here
         }
 
+        //The stitched ad markers of the window, and when the break they declare ends, in Twitch's
+        //own dates: how long a freeze on this playlist lasts (see getAdBreakRemainingMs)
+        boolean sawStitched = false;
+        long breakStartMs = -1;
+        long breakEndMs = -1;
+        //The date of the window's last dated segment and how much segment follows it undated:
+        //the dates of a break tell how much of it is left. One date is parsed per pass, not one
+        //per segment
+        String segmentDate = null;
+        String lastSegmentDate = null;
+        long undatedMs = 0;
+        long edgeMs = -1;
+
         int segmentIndex = 0;
         boolean boundary = false;
         List<long[]> keptSegments = new ArrayList<>(lines.length / 3);
@@ -602,6 +678,22 @@ public final class AdPlaylistFilter {
             if (line.startsWith("#EXT-X-DATERANGE")) {
                 if (line.contains(MARKER_STITCHED_AD)) {
                     inAdRegion = true;
+                    sawStitched = true;
+
+                    //How long the break lasts, for the seconds left of the hold label. Twitch
+                    //declares the whole pod on its first ad only, the others date their own end
+                    long adStartMs = isoDateMs(attributeOf(line, ATTR_START_DATE));
+                    if (adStartMs >= 0) {
+                        breakStartMs = Math.max(breakStartMs, adStartMs);
+
+                        long adEndMs = adStartMs + attributeMs(line, ATTR_DURATION);
+                        String adPosition = attributeOf(line, ATTR_AD_POD_POSITION);
+                        if (adPosition == null || adPosition.equals("0")) {
+                            adEndMs = Math.max(adEndMs, adStartMs + attributeMs(line, ATTR_AD_POD_FILLED));
+                        }
+
+                        breakEndMs = Math.max(breakEndMs, adEndMs);
+                    }
                     continue;
                 } else if (line.contains(MARKER_STREAM_SOURCE)) {
                     //Live content resumed after the ad; only when the marker really says live,
@@ -620,6 +712,11 @@ public final class AdPlaylistFilter {
                 continue;
             }
 
+            if (line.startsWith(TAG_PROGRAM_DATE_TIME)) {
+                //Dates the segment that follows it, read here since ad regions drop theirs below
+                segmentDate = line;
+            }
+
             //While inside an ad region the remaining tags only describe ad content (its init
             //segment for one), dropping them avoids orphan PROGRAM-DATE-TIME entries
             //mis-timestamping the next kept segment
@@ -636,6 +733,15 @@ public final class AdPlaylistFilter {
                 if (inAdRegion && segmentTitleIs(line, LIVE_SEGMENT_TITLE)) inAdRegion = false;
 
                 int segmentLine = findSegmentUri(lines, i + 1);
+                long durationMs = segmentLine != -1 ? segmentDurationMs(line) : 0;
+
+                //Ads and live alike: the window's end is the end of its last segment, whichever
+                if (segmentDate != null) {
+                    lastSegmentDate = segmentDate;
+                    segmentDate = null;
+                    undatedMs = 0;
+                }
+                undatedMs += durationMs;
 
                 if (segmentLine != -1 && isAdSegment(line, lines[segmentLine].trim(), inAdRegion)) {
                     removedSegments++;
@@ -656,8 +762,6 @@ public final class AdPlaylistFilter {
                 seenKeptSegment = true;
                 windowShape.append('L');
                 lastSegmentIsAd = false;
-
-                long durationMs = segmentLine != -1 ? segmentDurationMs(line) : 0;
 
                 keptSegments.add(new long[] {mediaSequence + segmentIndex, durationMs, boundary ? 1 : 0});
                 segmentIndex++;
@@ -698,6 +802,24 @@ public final class AdPlaylistFilter {
             }
 
             Log.i(TAG, "window " + mediaSequenceOf(lines) + " [" + windowShape + "] + " + prefetches + " prefetch");
+        }
+
+        String playlistPath = playlistUrl != null ? Uri.parse(playlistUrl).getPath() : null;
+
+        if (lastSegmentDate != null) {
+            long lastSegmentStartMs = isoDateMs(lastSegmentDate.substring(TAG_PROGRAM_DATE_TIME.length()));
+            if (lastSegmentStartMs >= 0) edgeMs = lastSegmentStartMs + undatedMs;
+        }
+
+        //Every pass that shows the break, its marker or its ads, places its window in time again
+        //for the seconds left. A window without a trace of it forgets the break
+        if (sawStitched || removedSegments > 0) onAdBreak(playlistPath, breakEndMs, edgeMs, now);
+        else clearAdBreak(playlistPath);
+
+        if (breakEndMs > breakEndLogged) {
+            breakEndLogged = breakEndMs;
+            String declared = "the break is declared to end " + (breakEndMs - Math.max(breakStartMs, 0)) / 1000 + " s after its start";
+            Log.i(TAG, declared + (breakStartMs < 0 || edgeMs < 0 ? "" : ", the window's end " + (edgeMs - breakStartMs) / 1000 + " s after it"));
         }
 
         if (removedSegments == 0) {
@@ -1061,6 +1183,110 @@ public final class AdPlaylistFilter {
             return (long) (Float.parseFloat(extInfLine.substring("#EXTINF:".length(), commaIndex).trim()) * 1000);
         } catch (NumberFormatException e) {
             return 0;
+        }
+    }
+
+    /**
+     * The value of an attribute of a DATERANGE tag, with its quotes off, or null when the tag has
+     * no such attribute. A quoted value may hold commas, so the attribute list is walked.
+     */
+    private static String attributeOf(String tag, String name) {
+        int index = tag.indexOf(':') + 1;
+        if (index <= 0) return null;
+
+        int end = tag.length();
+
+        while (index < end) {
+            int equals = tag.indexOf('=', index);
+            if (equals == -1) return null;
+
+            boolean quoted = equals + 1 < end && tag.charAt(equals + 1) == '"';
+            int valueEnd;
+
+            if (quoted) {
+                int closingQuote = tag.indexOf('"', equals + 2);
+                if (closingQuote == -1) return null;
+                valueEnd = closingQuote + 1;
+            } else {
+                int comma = tag.indexOf(',', equals);
+                valueEnd = comma == -1 ? end : comma;
+            }
+
+            if (tag.startsWith(name, index) && index + name.length() == equals) {
+                return quoted ? tag.substring(equals + 2, valueEnd - 1) : tag.substring(equals + 1, valueEnd);
+            }
+
+            index = valueEnd + 1;
+        }
+
+        return null;
+    }
+
+    //A DATERANGE attribute that is a duration in seconds, in ms, 0 when it is missing or no number
+    private static long attributeMs(String tag, String name) {
+        String value = attributeOf(tag, name);
+        if (value == null) return 0;
+
+        try {
+            return (long) (Double.parseDouble(value.trim()) * 1000);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /**
+     * The time of a date Twitch writes in a playlist (2026-10-24T06:50:37.698Z, an ISO 8601
+     * instant in UTC or with an offset), in ms since the epoch, negative when it does not parse.
+     * Dated by hand, java.time only came with API 26.
+     */
+    private static long isoDateMs(String value) {
+        if (value == null) return -1;
+        value = value.trim();
+        if (value.length() < 19) return -1;
+
+        try {
+            boolean valid =
+                value.charAt(4) == '-' && value.charAt(7) == '-' && value.charAt(10) == 'T' && value.charAt(13) == ':' && value.charAt(16) == ':';
+            if (!valid) return -1;
+
+            Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.US);
+            calendar.clear();
+            calendar.setLenient(false);
+            calendar.set(
+                Integer.parseInt(value.substring(0, 4)),
+                Integer.parseInt(value.substring(5, 7)) - 1,
+                Integer.parseInt(value.substring(8, 10)),
+                Integer.parseInt(value.substring(11, 13)),
+                Integer.parseInt(value.substring(14, 16)),
+                Integer.parseInt(value.substring(17, 19))
+            );
+            long ms = calendar.getTimeInMillis();
+
+            int index = 19;
+
+            //Fractions of a second, any number of digits, cut to the ms
+            if (index < value.length() && value.charAt(index) == '.') {
+                int start = ++index;
+                while (index < value.length() && Character.isDigit(value.charAt(index))) index++;
+
+                int digits = index - start;
+                if (digits == 0) return -1;
+
+                ms += Integer.parseInt((value.substring(start, index) + "000").substring(0, 3));
+            }
+
+            //A zone offset instead of UTC
+            if (index < value.length() && (value.charAt(index) == '+' || value.charAt(index) == '-')) {
+                if (index + 6 > value.length()) return -1;
+
+                long offsetMs =
+                    (Long.parseLong(value.substring(index + 1, index + 3)) * 60 + Long.parseLong(value.substring(index + 4, index + 6))) * 60000;
+                ms -= value.charAt(index) == '+' ? offsetMs : -offsetMs;
+            }
+
+            return ms;
+        } catch (Exception e) {
+            return -1;
         }
     }
 

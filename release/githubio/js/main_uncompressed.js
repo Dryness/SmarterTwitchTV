@@ -8769,11 +8769,22 @@
     //Spacing for release maker not trow errors from jshint
     var version = {
         VersionBase: '3.0',
-        publishVersionCode: 408, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
-        ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/408/SmarterPurpleTV_3_0_408.apk',
-        WebVersion: 'December 04 2026',
-        WebTag: 820, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        publishVersionCode: 409, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
+        ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/409/SmarterPurpleTV_3_0_409.apk',
+        WebVersion: 'December 05 2026',
+        WebTag: 821, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'December 05 2026 (Web 821 / APK 409)',
+                changes: [
+                    'Improvement: Block ads now also looks for a stream without ads among signed-out sessions. They sometimes get none while the signed-in ones are in an ad break: when one is ad free, the break becomes a short reload to the signed-out stream and a short reload back once the signed-in one is clean again, instead of a frozen picture for the whole break. When every session has ads the picture waits out the break as before',
+                    'Improvement: the mobile web player type is tried too, and a channel that cannot be watched signed out (subscriber only streams) goes on as before, its signed-out attempts are skipped for 5 minutes',
+                    'Improvement: an ad break that starts right after the stream switched to another session is escaped at once, instead of waiting up to 15 seconds',
+                    'APK: the search for a stream without ads starts as soon as ads reach the live edge, 6 seconds sooner. Without "Buffer through ads" the picture runs dry about 4 seconds into a break',
+                    'APK: the "Ads In Progress" label of a frozen picture shows how many seconds the break has left, for example "Ads In Progress · 47s"',
+                    'Needs APK 409 for the sooner start and the seconds left, older APKs get the signed-out sessions and keep their previous behaviour otherwise'
+                ]
+            },
             {
                 title: 'December 04 2026 (Web 820 / APK 408)',
                 changes: [
@@ -27262,6 +27273,8 @@
                 Play_AdHoldEndedAt = 0;
                 //Neither does an ad free session kept for the previous one
                 Play_AdCleanSession = null;
+                //Or a clean look at its signed-in session
+                PlayHLS_AdRestoreCleanAt = 0;
             }
 
             //On resume to avoid out of sync resumes we run PP synchronous
@@ -27280,11 +27293,18 @@
     }
 
     var Play_AdBlockReloadLast = 0;
+    //The session (its master playlist) the last escape round ran on. Rounds keep at most 15 seconds
+    //apart, but not across a session change: the one an escape just switched to can meet a break of
+    //its own within seconds
+    var Play_AdBlockReloadLastPlaylist = null;
     var Play_AdBlockReloadRound = 0;
     var Play_AdBlockReloadSuppressUntil = 0;
     //Ad hold state per player position (see Play_AdHoldChanged) and when the last hold ended
     var Play_AdHeld = {};
     var Play_AdHoldEndedAt = 0;
+    //The session (its master playlist) each player's hold started on: one that ends because the
+    //stream switched to another session says nothing about that one's break, which may well be starting
+    var Play_AdHoldStarted = {};
     //After a hold ends, the ad segments still in the playlist window keep being stripped for a
     //while and the apk asks for an escape: the break is over, nothing is left to escape
     var Play_AdHoldAfterglow = 45000;
@@ -27310,14 +27330,14 @@
             return;
         }
 
-        if (now - Play_AdBlockReloadLast <= 15000) return;
+        if ((!Play_data.playlist || Play_data.playlist === Play_AdBlockReloadLastPlaylist) && now - Play_AdBlockReloadLast <= 15000) return;
 
-        //A previous ad break is long over, start from the first player type again
+        //A previous ad break is long over, start from the first session again
         if (now - Play_AdBlockReloadLast > 180000) Play_AdBlockReloadRound = 0;
 
-        var playerTypes = ['embed', 'popout', 'autoplay'];
+        var ladder = PlayHLS_AdLadder();
 
-        if (Play_AdBlockReloadRound >= playerTypes.length) {
+        if (Play_AdBlockReloadRound >= ladder.length) {
             Play_AdBlockReloadRound = 0;
             Play_AdBlockReloadLast = now;
             Play_AdBlockReloadSuppressUntil = now + 300000;
@@ -27325,16 +27345,20 @@
             return;
         }
 
-        PlayHLS_AdLog('ad escape reload round ' + (Play_AdBlockReloadRound + 1) + ' (' + playerTypes[Play_AdBlockReloadRound] + ')');
+        PlayHLS_AdLog('ad escape reload round ' + (Play_AdBlockReloadRound + 1) + ' (' + ladder[Play_AdBlockReloadRound] + ')');
 
-        Play_AdEscapeWith(playerTypes[Play_AdBlockReloadRound++]);
+        Play_AdBlockReloadLastPlaylist = Play_data.playlist;
+
+        Play_AdEscapeWith(ladder[Play_AdBlockReloadRound++]);
     }
 
-    //One escape round on a player type: its session is minted (or taken from the master playlist
-    //cache) and probed, an ad free one replaces the current session, see PlayHLS
-    function Play_AdEscapeWith(playerType) {
+    //One escape round on a session: its token is minted (or its master taken from the cache) and
+    //probed, an ad free one replaces the current session, see PlayHLS. A session is a player type,
+    //'anon-' prefixed when its token is requested without the login (PlayHLS_AdSessionAnon)
+    function Play_AdEscapeWith(session) {
         Play_AdBlockReloadLast = new Date().getTime();
-        PlayHLS_AdRetryToken = Play_live_token.replace('"playerType":"site"', '"playerType":"' + playerType + '"');
+        PlayHLS_AdRetryToken = Play_live_token.replace('"playerType":"site"', '"playerType":"' + PlayHLS_AdSessionPlayerType(session) + '"');
+        PlayHLS_AdRetryAnon = PlayHLS_AdSessionAnon(session);
 
         //No loading dialog: the player waits on its still frame with the ads label, and a round
         //that finds no ad free session keeps it as is; a spinner every round would only flicker
@@ -27393,7 +27417,12 @@
     //true), and when it resumes or is released (held false). The label over that picture is drawn by
     //JAVA (a grid preview plays above the WebView), only its translated text comes from here
     function Play_AdHoldChanged(position, held) {
-        if (Play_AdHeld[position] && !held && position < 4) Play_AdHoldEndedAt = new Date().getTime();
+        if (held) {
+            Play_AdHoldStarted[position] = Play_data.playlist;
+        } else if (Play_AdHeld[position] && position < 4 && (!Play_data.playlist || Play_data.playlist === Play_AdHoldStarted[position])) {
+            Play_AdHoldEndedAt = new Date().getTime();
+        }
+
         Play_AdHeld[position] = held;
 
         //The stream of player 0 froze while an ad free session was kept for this break: the break
@@ -35821,6 +35850,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     //Preroll retry: token template override used while retrying with an alternate player type;
     //single shot, cleared once consumed by PlayHLS_GetToken
     var PlayHLS_AdRetryToken = null;
+    //...and whether that retry asks for a signed-out session (the token request carries no login),
+    //see PlayHLS_AdSessionAnon
+    var PlayHLS_AdRetryAnon = false;
     //Preroll retry state per playback load (keyed by checkResult): {original, attempt, current}
     var PlayHLS_AdRetryStates = {};
     //Load id of a reload of the stream already playing (an ad escape round or a quality restore,
@@ -35832,6 +35864,12 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     //Whether the main player's current session is an autoplay (360p) one, and the channel a
     //scheduled quality restore is for: the restore only reloads that stream while it is on 360p
     var PlayHLS_AdMainAutoplay = false;
+    //Whether the main player's current session is a signed-out one. Like the 360p one it is left
+    //again by a scheduled restore reload, back on the signed-in session (channel points and drops)
+    var PlayHLS_AdMainAnon = false;
+    //When the restore last found the signed-in session clean (0: not yet). The switch back waits
+    //for a second clean probe: a break serves clean playlists between two of its ads
+    var PlayHLS_AdRestoreCleanAt = 0;
     var PlayHLS_AdRestoreChannel = null;
 
     var Play_live_token_prop = 'streamPlaybackAccessToken';
@@ -35867,19 +35905,27 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     var proxy_fail_counter = 0;
     var proxy_fail_counter_checker = 0;
 
-    //Master playlist cache: what PlayHLS_PlayListUrl fetched per channel|playerType, so a repeat
+    //Master playlist cache: what PlayHLS_PlayListUrl fetched per channel|session, so a repeat
     //open (channel surfing, the feed preview, a quality restore reload) skips the GQL token mint
     //and the usher fetch and starts playback from the cached master within the TTL. Entries also
     //record failures (a stale token 403s) with a short backoff so a failing channel does not re-mint
-    //on every retry. Keyed 'login|playerType', insertion ordered so the oldest evicts first.
+    //on every retry. Keyed 'login|session' (a player type, 'anon-' prefixed when its token was
+    //requested without the login, see PlayHLS_SessionTypeByCheck), insertion ordered so the oldest
+    //evicts first
     var PlayHLS_CacheTtl = 90000;
     var PlayHLS_CacheFailBackoff = 15000;
     var PlayHLS_CacheMax = 32;
     var PlayHLS_MasterCache = {};
     var PlayHLS_MasterCacheFail = {};
     //playerType used by the token request of an in-flight load, keyed by its CheckId_y so the
-    //result can be cached under the right type (cleared when it grows past the cache cap)
+    //result can be cached under the right type (cleared when it grows past the cache cap), and
+    //whether that request was signed-out
     var PlayHLS_PlayerTypeByCheck = {};
+    var PlayHLS_AnonByCheck = {};
+    //Channels whose signed-out session Twitch refused to hand out (subscriber only streams), with
+    //the time: their signed-out rungs are skipped for a while
+    var PlayHLS_AnonRefused = {};
+    var PlayHLS_AnonRefusedMs = 300000;
     //Resolve-only prewarm (PlayHLS_Prewarm): per-channel gate so sweeping focus across the feed
     //does not mint a token per card; an entry is prewarmed at most once per interval
     var PlayHLS_PrewarmInterval = 45000;
@@ -35888,6 +35934,51 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
     function PlayHLS_CacheKey(Channel_or_VOD_Id, playerType) {
         return (Channel_or_VOD_Id + '|' + playerType).toLowerCase();
+    }
+
+    //The session a load's token request asked for: its player type, 'anon-' prefixed when the
+    //request carried no login
+    function PlayHLS_SessionTypeByCheck(CheckId_y) {
+        return (PlayHLS_AnonByCheck[CheckId_y] ? 'anon-' : '') + (PlayHLS_PlayerTypeByCheck[CheckId_y] || 'site');
+    }
+
+    //Forgets the session lookups of the oldest loads once they grow past the cache cap
+    function PlayHLS_TrimByCheck() {
+        var checkKeys = Object.keys(PlayHLS_PlayerTypeByCheck);
+
+        while (checkKeys.length > PlayHLS_CacheMax * 2) {
+            var oldest = checkKeys.shift();
+
+            delete PlayHLS_PlayerTypeByCheck[oldest];
+            delete PlayHLS_AnonByCheck[oldest];
+
+            checkKeys = Object.keys(PlayHLS_PlayerTypeByCheck);
+        }
+    }
+
+    //Whether [channel]'s signed-out session was refused recently
+    function PlayHLS_AnonRefusedChannel(channel, now) {
+        var refusedAt = PlayHLS_AnonRefused[channel];
+
+        if (refusedAt === undefined) return false;
+
+        if (now - refusedAt >= PlayHLS_AnonRefusedMs) {
+            delete PlayHLS_AnonRefused[channel];
+            return false;
+        }
+
+        return true;
+    }
+
+    function PlayHLS_AnonRefuse(channel, now) {
+        var refusedKeys = Object.keys(PlayHLS_AnonRefused);
+
+        while (refusedKeys.length > PlayHLS_CacheMax) {
+            delete PlayHLS_AnonRefused[refusedKeys.shift()];
+            refusedKeys = Object.keys(PlayHLS_AnonRefused);
+        }
+
+        PlayHLS_AnonRefused[channel] = now;
     }
 
     //A fresh cached master for [Channel_or_VOD_Id] at [playerType], or null; also honors the
@@ -36015,7 +36106,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         if (use_proxy && isLive && !proxy_has_token) {
             PlayHLS_PlayListUrl(isLive, Channel_or_VOD_Id, CheckId_y, CheckId_x, callBackSuccess.name, null, null, true);
         } else if (isLive && !use_proxy && PlayHLS_AdRetryToken) {
-            //An ad escape round: the round's player type may have a cached master (probed clean
+            //An ad escape round: the round's session may have a cached master (probed clean
             //within the TTL) that serves it without a new token mint; on a miss the token is
             //minted as before
             if (
@@ -36024,16 +36115,18 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
                     CheckId_y,
                     CheckId_x,
                     callBackSuccess.name,
-                    PlayHLS_PlayerTypeOfToken(PlayHLS_AdRetryToken)
+                    PlayHLS_PlayerTypeOfToken(PlayHLS_AdRetryToken),
+                    PlayHLS_AdRetryAnon
                 )
             ) {
                 //Served from the cache: consume the round's token override so a later normal
                 //load mints the default type again (GetToken consumes it on the mint path)
                 PlayHLS_AdRetryToken = null;
+                PlayHLS_AdRetryAnon = false;
                 return;
             }
 
-            PlayHLS_GetToken(isLive, Channel_or_VOD_Id, CheckId_y, CheckId_x, callBackSuccess.name, use_proxy, useUserAuth);
+            PlayHLS_GetToken(isLive, Channel_or_VOD_Id, CheckId_y, CheckId_x, callBackSuccess.name, use_proxy, useUserAuth, PlayHLS_AdRetryAnon);
         } else if (
             isLive &&
             !use_proxy &&
@@ -36044,23 +36137,26 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         ) {
             return;
         } else {
-            PlayHLS_GetToken(isLive, Channel_or_VOD_Id, CheckId_y, CheckId_x, callBackSuccess.name, use_proxy, useUserAuth);
+            PlayHLS_GetToken(isLive, Channel_or_VOD_Id, CheckId_y, CheckId_x, callBackSuccess.name, use_proxy, useUserAuth, false);
         }
     }
 
     //Cache hit as a PlayHLS_PlayListUrlResult-shaped request, true when served; CheckId_x may be
     //null (Play_loadData passes null), the parseInt in the result handler turns that into NaN
     //just like the Java bridge does for the same call. playerType defaults to 'site' (normal
-    //opens) and is the escape round's type on the retry path
-    function PlayHLS_MasterCacheGetSynth(Channel_or_VOD_Id, CheckId_y, CheckId_x, callBackSuccess, playerType) {
+    //opens) and is the escape round's type on the retry path, anonymous when that round asks for
+    //a signed-out session
+    function PlayHLS_MasterCacheGetSynth(Channel_or_VOD_Id, CheckId_y, CheckId_x, callBackSuccess, playerType, anonymous) {
         var type = playerType || 'site';
-        var cached = PlayHLS_CacheGet(Channel_or_VOD_Id, type, new Date().getTime());
+        var anon = !!anonymous;
+        var cached = PlayHLS_CacheGet(Channel_or_VOD_Id, (anon ? 'anon-' : '') + type, new Date().getTime());
 
         if (!cached) return false;
 
-        //So the result handler's cache write lands back under the serving type (the identical
+        //So the result handler's cache write lands back under the serving session (the identical
         //content guard there keeps the original fetch time)
         PlayHLS_PlayerTypeByCheck[CheckId_y] = type;
+        PlayHLS_AnonByCheck[CheckId_y] = anon;
 
         PlayHLS_AdLog('master cache hit for ' + Channel_or_VOD_Id);
 
@@ -36087,20 +36183,24 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         ]);
     }
 
-    function PlayHLS_GetToken(isLive, Channel_or_VOD_Id, CheckId_y, CheckId_x, callBackSuccess, useProxy, useUserAuth) {
+    //The app's client id alone: a token requested with it belongs to no account, and a stream
+    //opened with such a token usually carries no ad break (the login is what gets them served)
+    function PlayHLS_AnonHeaders() {
+        return JSON.stringify([[clientIdHeader, AddCode_backup_client_id]]);
+    }
+
+    function PlayHLS_GetToken(isLive, Channel_or_VOD_Id, CheckId_y, CheckId_x, callBackSuccess, useProxy, useUserAuth, anonymous) {
         var tokenTemplate = isLive ? PlayHLS_AdRetryToken || Play_live_token : Play_vod_token;
         var playerType = PlayHLS_PlayerTypeOfToken(tokenTemplate);
+        var anon = !!anonymous;
 
         //Remember the type for the result handler's cache write; the map is bounded because the
         //ids are unbounded (timestamps, feed positions, prewarm ids)
         if (isLive) {
             PlayHLS_PlayerTypeByCheck[CheckId_y] = playerType;
+            PlayHLS_AnonByCheck[CheckId_y] = anon;
 
-            var checkKeys = Object.keys(PlayHLS_PlayerTypeByCheck);
-            while (checkKeys.length > PlayHLS_CacheMax * 2) {
-                delete PlayHLS_PlayerTypeByCheck[checkKeys.shift()];
-                checkKeys = Object.keys(PlayHLS_PlayerTypeByCheck);
-            }
+            PlayHLS_TrimByCheck();
         }
 
         OSInterface_XmlHttpGetFull(
@@ -36108,7 +36208,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             DefaultHttpGetTimeout, //int timeout
             tokenTemplate.replace('%x', Channel_or_VOD_Id), // String postMessage
             'POST', //String Method
-            useUserAuth && AddUser_UserHasToken() ? PlayHLS_UserAuthHeaders() : Play_Headers, //String JsonHeadersArray
+            anon ? PlayHLS_AnonHeaders() : useUserAuth && AddUser_UserHasToken() ? PlayHLS_UserAuthHeaders() : Play_Headers, //String JsonHeadersArray
             'PlayHLS_GetTokenResult', //String callback
             CheckId_y, //long checkResult
             isLive ? '1' : '0', //String check_1
@@ -36122,6 +36222,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
         //The override is single shot, a next retry (if any) sets it again
         PlayHLS_AdRetryToken = null;
+        PlayHLS_AdRetryAnon = false;
     }
 
     function PlayHLS_GetTokenResult(result, checkResult, check_1, check_2, check_3, check_4, check_5, callBackSuccess) {
@@ -36268,12 +36369,23 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             //The cached session is gone (stream ended, token expired), drop the channel's entries
             //and remember the failure so the next minutes' opens re-mint instead of hitting cache
             if (isLive && !useProxy && (response.status === 403 || response.status === 404 || response.status === 410)) {
-                PlayHLS_CacheFail(Channel_or_VOD_Id, PlayHLS_PlayerTypeByCheck[CheckId_y] || 'site', new Date().getTime());
+                PlayHLS_CacheFail(Channel_or_VOD_Id, PlayHLS_SessionTypeByCheck(CheckId_y), new Date().getTime());
             }
 
             //in case we fail using proxy restart the process without using proxy
             if (isLive && useProxy && PlayHLS_CheckProxyResultFail(response.responseText)) {
-                PlayHLS_GetToken(isLive, Channel_or_VOD_Id, CheckId_y, CheckId_x, callBackSuccess, false);
+                PlayHLS_GetToken(isLive, Channel_or_VOD_Id, CheckId_y, CheckId_x, callBackSuccess, false, false, !!PlayHLS_AnonByCheck[CheckId_y]);
+                return;
+            }
+
+            //A signed-out session Twitch refuses (a subscriber only stream) is one rung that failed,
+            //not a failed load: the ladder goes on with its next session
+            if (
+                isLive &&
+                !useProxy &&
+                response.status === 403 &&
+                PlayHLS_AnonRungRefused(checkResult, Channel_or_VOD_Id, CheckId_y, CheckId_x, callBackSuccess)
+            ) {
                 return;
             }
 
@@ -36290,15 +36402,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             });
         } else {
             if (isLive && !useProxy && Channel_or_VOD_Id) {
-                //Cache every live master under the player type that minted it, so repeat opens
+                //Cache every live master under the session that minted it, so repeat opens
                 //and ladder rounds can skip the token mint within the TTL
-                PlayHLS_CachePut(
-                    Channel_or_VOD_Id,
-                    PlayHLS_PlayerTypeByCheck[CheckId_y] || 'site',
-                    response.url,
-                    response.responseText,
-                    new Date().getTime()
-                );
+                PlayHLS_CachePut(Channel_or_VOD_Id, PlayHLS_SessionTypeByCheck(CheckId_y), response.url, response.responseText, new Date().getTime());
             }
 
             if (isLive && !useProxy && PlayHLS_AdFilterOn() && !PlayHLS_IsPrewarmCheck(CheckId_y)) {
@@ -36356,9 +36462,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             state.current = result;
         }
 
-        //The player type that minted (or cached) this master and its url, so a probe that finds
-        //ads can drop it from the cache and the ladder does not mint the same type again
-        state.type = PlayHLS_PlayerTypeByCheck[checkResult] || 'site';
+        //The session that minted (or cached) this master and its url, so a probe that finds
+        //ads can drop it from the cache and the ladder does not mint the same session again
+        state.type = PlayHLS_SessionTypeByCheck(checkResult);
         state.masterUrl = responseObj ? responseObj.url : null;
         if (!state.tried) state.tried = {};
         if (!state.originalType) state.originalType = state.type;
@@ -36368,7 +36474,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         //once the ad break is over. A reload of the stream already playing probes it like the
         //others, it only switches to an ad free session; so does a new open on an apk that holds
         //prerolls, it falls back to the full quality session instead (see PlayHLS_AdProbeResult)
-        if (state.attempt >= 3 && !PlayHLS_AdKeepsCurrent(checkResult) && !PlayHLS_AdApkHoldsPrerolls()) {
+        if (state.attempt === PlayHLS_AdLadder().length && !PlayHLS_AdKeepsCurrent(checkResult) && !PlayHLS_AdApkHoldsPrerolls()) {
             PlayHLS_AdLog('accepting the autoplay playlist without probing');
 
             delete PlayHLS_AdRetryStates[checkResult];
@@ -36379,7 +36485,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
         state.variants = variants;
 
-        PlayHLS_AdLog('probing for ads, player type attempt ' + state.attempt + ' (' + variants.length + ' variants)');
+        PlayHLS_AdLog('probing for ads, the ' + state.type + ' session (' + variants.length + ' variants)');
 
         OSInterface_XmlHttpGetFull(
             variants[0], //String urlString
@@ -36469,6 +36575,14 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             var isRestore = String(checkResult) === String(PlayHLS_AdRestoreLoadId);
             var from360p = PlayHLS_AdMainAutoplay && state.type !== 'autoplay';
 
+            //The signed-in session looks clean again: one clean probe is not enough, a break
+            //serves clean playlists between two of its ads, the switch back waits for a second one
+            if (isRestore && PlayHLS_AdMainAnon && !PlayHLS_AdRestoreCleanAt) {
+                PlayHLS_AdRestoreCleanAt = new Date().getTime();
+                PlayHLS_AdKeepCurrent(checkResult, 'the signed-in session is clean, switching back once it still is');
+                return;
+            }
+
             if (PlayHLS_AdKeepsCurrent(checkResult) && !isRestore && !from360p && Play_AdCleanKept(check_3, state.type)) {
                 PlayHLS_AdKeepCurrent(checkResult, 'ad free ' + state.type + ' session found, keeping it in case the picture freezes');
                 return;
@@ -36481,86 +36595,167 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         }
 
         //This session carries the break: a later escape round or open must mint a fresh session
-        //of this type instead of re-probing it from the cache
+        //of this kind instead of re-probing it from the cache
         PlayHLS_CacheDrop(check_3, state.type, state.masterUrl);
         state.tried[state.type] = true;
 
-        state.attempt++;
+        //The restore found the signed-in session still in a break: stay on the signed-out one and
+        //look again later, another signed-out session would only reload the picture for nothing
+        if (String(checkResult) === String(PlayHLS_AdRestoreLoadId) && PlayHLS_AdMainAnon) {
+            PlayHLS_AdRestoreCleanAt = 0;
+            PlayHLS_AdKeepCurrent(checkResult, 'the signed-in session still has ads, staying on the signed-out one');
+            return;
+        }
 
-        //An escape round starts on its own player type (embed, popout or autoplay), already tried
-        while (state.attempt <= 3 && state.tried[PlayHLS_AdLadderType(state.attempt)]) state.attempt++;
+        var next = PlayHLS_AdLadderNext(state, checkResult, check_3, check_5, callBackSuccess);
 
-        if (state.attempt > 3 && PlayHLS_AdKeepsCurrent(checkResult)) {
+        if (!next) PlayHLS_AdLadderExhausted(state, checkResult, check_5, callBackSuccess);
+    }
+
+    //No session left to try: a reload of the stream already playing keeps it, a new open starts
+    //the full quality session the apk holds on its preroll (an older apk plays it with ads)
+    function PlayHLS_AdLadderExhausted(state, checkResult, CheckId_x, callBackSuccess) {
+        if (PlayHLS_AdKeepsCurrent(checkResult)) {
             PlayHLS_AdKeepCurrent(checkResult, 'every player type is serving ads, keeping the current playback');
             return;
         }
 
-        if (state.attempt > 3) {
-            delete PlayHLS_AdRetryStates[checkResult];
+        delete PlayHLS_AdRetryStates[checkResult];
 
-            if (PlayHLS_AdApkHoldsPrerolls()) {
-                //The apk waits paused on a preroll instead of playing it: start the full quality
-                //session, the oldest one (its preroll ends first), it goes live at full quality
-                //once the preroll is over instead of staying on 360p
-                PlayHLS_AdLog('no ad free player type found, holding the full quality session on its preroll');
-                PlayHLS_AdRetryFinish(state.original, check_5, checkResult, callBackSuccess, state.originalType);
-                return;
-            }
-
-            //No ad free token found, play the latest playlist (the preroll plays, but without
-            //any playback error thanks to the apk side filter fail open)
-            PlayHLS_AdLog('no ad free player type found, playing with ads');
-            PlayHLS_AdRetryFinish(state.current, check_5, checkResult, callBackSuccess, state.type);
+        if (PlayHLS_AdApkHoldsPrerolls()) {
+            //The apk waits paused on a preroll instead of playing it: start the full quality
+            //session, the oldest one (its preroll ends first), it goes live at full quality once
+            //the preroll is over instead of staying on 360p
+            PlayHLS_AdLog('no ad free player type found, holding the full quality session on its preroll');
+            PlayHLS_AdRetryFinish(state.original, CheckId_x, checkResult, callBackSuccess, state.originalType);
             return;
         }
 
-        //Retry the token with an alternate player type ("embed", "popout" and last "autoplay",
-        //the 360p one), those often get playlists without the current ad stitched in
-        var playerType = PlayHLS_AdLadderType(state.attempt);
-        PlayHLS_AdLog('retrying with the ' + playerType + ' player type');
+        //No ad free token found, play the latest playlist (the preroll plays, but without any
+        //playback error thanks to the apk side filter fail open)
+        PlayHLS_AdLog('no ad free player type found, playing with ads');
+        PlayHLS_AdRetryFinish(state.current, CheckId_x, checkResult, callBackSuccess, state.type);
+    }
 
-        //The round's type may already hold a cached master (probed clean within the TTL): serve
-        //it and the probe below re-validates its variants, skipping only the token mint. A miss
-        //mints the round's fresh session as before. callBackSuccess is the callback name string
-        //at this depth, the synth takes it as-is
-        if (PlayHLS_MasterCacheGetSynth(check_3, checkResult, parseInt(check_5), callBackSuccess, playerType)) return;
+    //The sessions tried after the first one, in order. A session is a player type, prefixed
+    //'anon-' when its token is requested without the login: during an ad break every signed-in
+    //session serves it, signed-out ones often don't, and less often so as "popout" than as "site"
+    //(both were watched through several breaks on device and from a probe), so popout goes first.
+    //Without a login the first session is signed-out already, so only the player types are rotated.
+    //"autoplay" (360p) stays the last
+    function PlayHLS_AdLadder() {
+        return AddUser_UserHasToken()
+            ? ['anon-popout', 'anon-site', 'anon-mobile_web', 'embed', 'popout', 'mobile_web', 'autoplay']
+            : ['embed', 'popout', 'mobile_web', 'autoplay'];
+    }
+
+    //Whether a session's token is requested without the login
+    function PlayHLS_AdSessionAnon(session) {
+        return typeof session === 'string' && session.indexOf('anon-') === 0;
+    }
+
+    //The player type a session asks its token for
+    function PlayHLS_AdSessionPlayerType(session) {
+        return PlayHLS_AdSessionAnon(session) ? session.slice(5) : session;
+    }
+
+    //Steps a probe ladder to its next session: [state.attempt] (1-based in the ladder) moves past
+    //the sessions already tried and the signed-out ones of a channel that refuses them, then that
+    //session is minted (or taken from the master playlist cache) and probed. Returns false when
+    //no session is left to try
+    function PlayHLS_AdLadderNext(state, checkResult, check_3, check_5, callBackSuccess) {
+        var ladder = PlayHLS_AdLadder();
+        var refused = PlayHLS_AnonRefusedChannel(check_3, new Date().getTime());
+
+        if (!state.tried) state.tried = {};
+
+        state.attempt++;
+
+        while (
+            state.attempt <= ladder.length &&
+            (state.tried[ladder[state.attempt - 1]] || (refused && PlayHLS_AdSessionAnon(ladder[state.attempt - 1])))
+        ) {
+            state.attempt++;
+        }
+
+        if (state.attempt > ladder.length) return false;
+
+        var session = ladder[state.attempt - 1];
+        var playerType = PlayHLS_AdSessionPlayerType(session);
+
+        PlayHLS_AdLog('retrying with the ' + session + ' session');
+
+        //The rung's session may already hold a cached master (probed clean within the TTL): serve
+        //it and the probe re-validates its variants, skipping only the token mint. A miss mints the
+        //rung's fresh session as before. callBackSuccess is the callback name string at this
+        //depth, the synth takes it as-is
+        if (PlayHLS_MasterCacheGetSynth(check_3, checkResult, parseInt(check_5), callBackSuccess, playerType, PlayHLS_AdSessionAnon(session)))
+            return true;
 
         PlayHLS_AdRetryToken = Play_live_token.replace('"playerType":"site"', '"playerType":"' + playerType + '"');
-        PlayHLS_GetToken(true, check_3, checkResult, parseInt(check_5), callBackSuccess, false);
+        PlayHLS_AdRetryAnon = PlayHLS_AdSessionAnon(session);
+
+        PlayHLS_GetToken(true, check_3, checkResult, parseInt(check_5), callBackSuccess, false, false, PlayHLS_AdRetryAnon);
+
+        return true;
     }
 
-    //The player type of a ladder attempt (1 to 3)
-    function PlayHLS_AdLadderType(attempt) {
-        return attempt === 1 ? 'embed' : attempt === 2 ? 'popout' : 'autoplay';
+    //The usher refused the signed-out session of a ladder rung (a subscriber only stream): the
+    //channel's signed-out rungs are skipped for a while and the ladder goes on with its next
+    //session. False when this answer is not such a rung (the caller handles the failure)
+    function PlayHLS_AnonRungRefused(checkResult, Channel_or_VOD_Id, CheckId_y, CheckId_x, callBackSuccess) {
+        var state = PlayHLS_AdRetryStates[checkResult];
+
+        if (!state || !PlayHLS_AnonByCheck[CheckId_y]) return false;
+
+        PlayHLS_AnonRefuse(String(Channel_or_VOD_Id).toLowerCase(), new Date().getTime());
+        PlayHLS_AdLog('the signed-out session of ' + Channel_or_VOD_Id + ' was refused, trying the next session');
+
+        if (!PlayHLS_AdLadderNext(state, checkResult, Channel_or_VOD_Id, CheckId_x, callBackSuccess)) {
+            PlayHLS_AdLadderExhausted(state, checkResult, CheckId_x, callBackSuccess);
+        }
+
+        return true;
     }
 
-    //After an autoplay (360p) escape, reload the current stream once the ad break should be over,
-    //restoring the normal quality (and the normal player type). The first try comes early, a break is
-    //often over by then, the ones after a try that still found ads follow at a slower pace
+    //After an autoplay (360p) or a signed-out escape, reload the current stream once the ad break
+    //should be over, restoring the normal quality, player type and the signed-in session. The first
+    //try comes early, a break is often over by then, the ones after a try that still found ads
+    //follow at a slower pace
     var PlayHLS_AdRestoreScheduled = false;
     var PlayHLS_AdRestoreFirstMs = 30000;
     var PlayHLS_AdRestoreNextMs = 45000;
+    //While the picture plays on a signed-out session only the switch back waits, so it is looked
+    //at again sooner; a first clean look is confirmed shortly after
+    var PlayHLS_AdRestoreAnonNextMs = 15000;
+    var PlayHLS_AdRestoreConfirmMs = 8000;
     function PlayHLS_AdScheduleRestore(delay) {
         if (PlayHLS_AdRestoreScheduled) return;
 
         PlayHLS_AdRestoreScheduled = true;
         PlayHLS_AdRestoreChannel = typeof Play_data !== 'undefined' && Play_data.data.length > 6 ? Play_data.data[6] : null;
-        PlayHLS_AdLog('scheduled a quality restore reload');
+        PlayHLS_AdLog(PlayHLS_AdMainAnon ? 'scheduled the switch back to the signed-in session' : 'scheduled a quality restore reload');
 
         Main_setTimeout(
             function () {
                 PlayHLS_AdRestoreScheduled = false;
 
-                //The main stream left 360p meanwhile (another channel, a reopen at full quality)
-                if (!PlayHLS_AdMainAutoplay || Play_data.data[6] !== PlayHLS_AdRestoreChannel) {
+                //The main stream left its escape session meanwhile (another channel, a reopen at
+                //full quality)
+                if ((!PlayHLS_AdMainAutoplay && !PlayHLS_AdMainAnon) || Play_data.data[6] !== PlayHLS_AdRestoreChannel) {
                     PlayHLS_AdLog('quality restore not needed anymore');
                     return;
                 }
 
                 if (typeof Play_loadData === 'function' && Play_isOn && !Play_isEndDialogVisible() && Play_data.data.length > 6) {
-                    PlayHLS_AdLog('running the quality restore reload');
+                    PlayHLS_AdLog(
+                        PlayHLS_AdMainAnon ? 'checking whether the signed-in session is clean again' : 'running the quality restore reload'
+                    );
                     //A new session often starts with a preroll on every player type; the restore
                     //then keeps the current playback and tries again later
+                    PlayHLS_AdRetryToken = null;
+                    PlayHLS_AdRetryAnon = false;
+
                     Play_loadData(false, true);
                     PlayHLS_AdRestoreLoadId = Play_loadDataId;
                 }
@@ -36587,7 +36782,13 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
         if (isRestore) {
             PlayHLS_AdRestoreLoadId = 0;
-            PlayHLS_AdScheduleRestore(PlayHLS_AdRestoreNextMs);
+
+            //A first clean look at the signed-in session is confirmed shortly, one that still
+            //found ads is looked at again later (sooner on a signed-out session, its picture
+            //plays on meanwhile)
+            PlayHLS_AdScheduleRestore(
+                !PlayHLS_AdMainAnon ? PlayHLS_AdRestoreNextMs : PlayHLS_AdRestoreCleanAt ? PlayHLS_AdRestoreConfirmMs : PlayHLS_AdRestoreAnonNextMs
+            );
         }
 
         Play_AdReloadKept();
@@ -36644,13 +36845,16 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         return PlayHLS_AdApkNumber() >= 408;
     }
 
-    //Hands a probed playlist to its load; type is the player type that minted it. A main player
-    //load (Play_loadDataResult) remembers whether it is now on an autoplay (360p) session, and
-    //schedules the quality restore when it is
+    //Hands a probed playlist to its load; type is the session that minted it. A main player load
+    //(Play_loadDataResult) remembers whether it is now on an autoplay (360p) or a signed-out
+    //session, and schedules the restore reload that leaves it again
     function PlayHLS_AdRetryFinish(result, CheckId_x, CheckId_y, callBackSuccess, type) {
         if (callBackSuccess === 'Play_loadDataResult') {
             PlayHLS_AdMainAutoplay = type === 'autoplay';
-            if (PlayHLS_AdMainAutoplay) PlayHLS_AdScheduleRestore();
+            PlayHLS_AdMainAnon = PlayHLS_AdSessionAnon(type);
+            PlayHLS_AdRestoreCleanAt = 0;
+
+            if (PlayHLS_AdMainAutoplay || PlayHLS_AdMainAnon) PlayHLS_AdScheduleRestore();
         }
 
         // prettier-ignore

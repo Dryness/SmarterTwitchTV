@@ -84,6 +84,14 @@ function makeSandbox() {
     //globals only referenced by the retry rotation handoff (PlayHLS_GetToken)
     s.PlayClip_BaseUrl = 'https://gql.twitch.tv/gql';
     s.Play_Headers = '[]';
+    s.clientIdHeader = 'Client-ID';
+    s.AddCode_backup_client_id = 'the-client-id';
+    //A logged out user by default, so the ladder only rotates the player types; a test sets
+    //hasToken for the signed-out rungs
+    s.hasToken = false;
+    s.AddUser_UserHasToken = function () {
+        return s.hasToken;
+    };
     s.testCallback = function (result) {
         s.finished = result;
     };
@@ -188,7 +196,7 @@ function startMainProbe(s, result) {
 //The autoplay (360p) last resort is accepted without probing
 (function () {
     const s = makeSandbox();
-    s.PlayHLS_AdRetryStates['chk'] = {original: masterResult, attempt: 3, current: masterResult};
+    s.PlayHLS_AdRetryStates['chk'] = {original: masterResult, attempt: 4, current: masterResult};
     checkEqual(startMainProbe(s), true, 'autoplay flow takes over the caller');
     checkEqual(s.lastCall, undefined, 'autoplay master is not probed');
     checkEqual(s.finished, masterResult, 'autoplay master handed to playback');
@@ -201,7 +209,7 @@ function startMainProbe(s, result) {
 (function () {
     const s = makeSandbox();
     s.PlayHLS_AdKeepCurrentId = 'chk';
-    s.PlayHLS_AdRetryStates['chk'] = {original: masterResult, attempt: 3, current: masterResult};
+    s.PlayHLS_AdRetryStates['chk'] = {original: masterResult, attempt: 4, current: masterResult};
     checkEqual(startProbe(s), true, 'reload autoplay flow takes over the caller');
     checkEqual(s.lastCall.url, 'https://host/v1/playlist/v1.m3u8', 'reload probes the autoplay master');
     respondProbe(s, true);
@@ -217,7 +225,7 @@ function startMainProbe(s, result) {
     const s = makeSandbox();
     s.PlayHLS_AdKeepCurrentId = 'chk';
     s.PlayHLS_PlayerTypeByCheck['chk'] = 'autoplay';
-    s.PlayHLS_AdRetryStates['chk'] = {original: masterResult, attempt: 3, current: masterResult};
+    s.PlayHLS_AdRetryStates['chk'] = {original: masterResult, attempt: 4, current: masterResult};
     startMainProbe(s);
     respondProbe(s, false);
     respondProbe(s, false);
@@ -276,7 +284,7 @@ function startMainProbe(s, result) {
     checkEqual(s.PlayHLS_AdRestoreLoadId, s.loads[0].id, 'restore load id recorded');
 
     const id = s.loads[0].id;
-    s.PlayHLS_AdRetryStates[id] = {original: masterResult, attempt: 3, current: masterResult};
+    s.PlayHLS_AdRetryStates[id] = {original: masterResult, attempt: 4, current: masterResult};
     s.PlayHLS_AdCheckOrRetry(masterResult, id, '1', 'chan', '9', 'testCallback');
     respondProbe(s, true);
     checkEqual(s.finished, undefined, 'restore with ads everywhere is not handed to playback');
@@ -433,7 +441,7 @@ function startMainProbe(s, result) {
     respondProbe(s, true);
     checkEqual(s.PlayHLS_CacheGet('chan', 'embed', Date.now()), null, 'ad session dropped from the cache');
     checkEqual(s.PlayHLS_AdRetryStates['chk'].attempt, 2, 'ladder skips the embed type already tried');
-    checkEqual(s.logs[s.logs.length - 2], '[PlayHLS-Ad] retrying with the popout player type', 'ladder goes on with popout');
+    checkEqual(s.logs[s.logs.length - 2], '[PlayHLS-Ad] retrying with the popout session', 'ladder goes on with popout');
     checkEqual(s.logs[s.logs.length - 1], '[PlayHLS-Ad] master cache hit for chan', 'a cached popout master is still served');
 })();
 
@@ -461,7 +469,7 @@ function startMainProbe(s, result) {
 })();
 
 //Every type of an escape round (started on autoplay) serving ads keeps the current playback
-//after embed and popout, without minting autoplay a second time
+//after embed, popout and mobile_web, without minting autoplay a second time
 (function () {
     const s = makeSandbox();
     s.PlayHLS_AdKeepCurrentId = 'chk';
@@ -472,6 +480,9 @@ function startMainProbe(s, result) {
     s.PlayHLS_AdCheckOrRetry(masterResult, 'chk', '1', 'chan', '9', 'testCallback');
     respondProbe(s, true);
     checkEqual(String(s.lastCall.args[2]).indexOf('"playerType":"popout"') !== -1, true, 'then popout');
+    s.PlayHLS_AdCheckOrRetry(masterResult, 'chk', '1', 'chan', '9', 'testCallback');
+    respondProbe(s, true);
+    checkEqual(String(s.lastCall.args[2]).indexOf('"playerType":"mobile_web"') !== -1, true, 'then mobile_web');
     s.PlayHLS_AdCheckOrRetry(masterResult, 'chk', '1', 'chan', '9', 'testCallback');
     respondProbe(s, true);
     checkEqual(s.kept, 1, 'kept the current playback instead of a second autoplay mint');
@@ -501,7 +512,7 @@ function runMainLadder(s, ladderAds) {
     const s = makeSandbox();
     s.Main_IsOn_OSInterface = true;
     s.Main_IsOn_OSInterfaceVersion = '3.0.407';
-    const results = runMainLadder(s, [true, true, true, true]);
+    const results = runMainLadder(s, [true, true, true, true, true]);
     checkEqual(s.finished, results[0], 'full quality session started on its preroll');
     checkEqual(s.logs.indexOf('[PlayHLS-Ad] accepting the autoplay playlist without probing'), -1, 'autoplay was probed, not accepted');
     checkEqual(s.PlayHLS_AdMainAutoplay, false, 'main player is not on 360p');
@@ -513,8 +524,8 @@ function runMainLadder(s, ladderAds) {
     const s = makeSandbox();
     s.Main_IsOn_OSInterface = true;
     s.Main_IsOn_OSInterfaceVersion = '3.0.407';
-    const results = runMainLadder(s, [true, true, true, false]);
-    checkEqual(s.finished, results[3], 'clean autoplay session played');
+    const results = runMainLadder(s, [true, true, true, true, false]);
+    checkEqual(s.finished, results[4], 'clean autoplay session played');
     checkEqual(s.PlayHLS_AdMainAutoplay, true, 'main player is on 360p');
     checkEqual(s.timeouts.length, 1, 'quality restore scheduled');
 })();
@@ -524,15 +535,15 @@ function runMainLadder(s, ladderAds) {
     const s = makeSandbox();
     s.Main_IsOn_OSInterface = true;
     s.Main_IsOn_OSInterfaceVersion = '3.0.406';
-    const results = runMainLadder(s, [true, true, true, true]);
-    checkEqual(s.finished, results[3], 'autoplay session accepted');
+    const results = runMainLadder(s, [true, true, true, true, true]);
+    checkEqual(s.finished, results[4], 'autoplay session accepted');
     checkEqual(s.logs.indexOf('[PlayHLS-Ad] accepting the autoplay playlist without probing') !== -1, true, 'accepted without probing');
 })();
 
 //A preview or other non main load never schedules the main player's quality restore
 (function () {
     const s = makeSandbox();
-    s.PlayHLS_AdRetryStates['chk'] = {original: masterResult, attempt: 3, current: masterResult};
+    s.PlayHLS_AdRetryStates['chk'] = {original: masterResult, attempt: 4, current: masterResult};
     startProbe(s);
     checkEqual(s.finished, masterResult, 'preview autoplay accepted');
     checkEqual(s.timeouts.length, 0, 'no main quality restore for a preview');
@@ -556,6 +567,9 @@ function runMainLadder(s, ladderAds) {
 
 /* Play.js escape requests: rounds, the post break afterglow, the per open reset. */
 const playSource = fs.readFileSync('app/specific/Play.js', 'utf8');
+const sessionHelperSource = ['PlayHLS_AdSessionAnon', 'PlayHLS_AdSessionPlayerType', 'PlayHLS_AdLadder']
+    .map((name) => new RegExp('function ' + name + '\\([^)]*\\) \\{[\\s\\S]*?\\n\\}').exec(source)[0])
+    .join('\n');
 function makePlaySandbox() {
     const p = {logs: [], loads: [], labels: []};
     p.Play_isOn = true;
@@ -582,7 +596,14 @@ function makePlaySandbox() {
     p.Play_showBufferDialog = function () {
         p.spinner = (p.spinner || 0) + 1;
     };
+    //The session helpers of PlayHLS.js, loaded from the real source so they cannot drift
+    p.hasToken = false;
+    p.AddUser_UserHasToken = function () {
+        return p.hasToken;
+    };
+    p.PlayHLS_AdRetryAnon = false;
     vm.createContext(p);
+    vm.runInContext(sessionHelperSource, p);
     vm.runInContext(playSource.slice(playSource.indexOf('var Play_AdBlockReloadLast'), playSource.indexOf('function Play_loadDataResult(')), p);
     return p;
 }
@@ -640,6 +661,39 @@ function makePlaySandbox() {
     checkEqual(p.loads.length, 1, 'an escape request right after the switch waits for the round spacing');
 })();
 
+//A hold that ends because the stream switched to another session is no break that just ended:
+//a request for the new session is not a leftover of the old one's
+(function () {
+    const p = makePlaySandbox();
+    p.Play_data.playlist = '#EXTM3U\nhttps://host/a.m3u8?token=a\n';
+    p.Play_AdHoldChanged(0, true);
+    p.Play_data.playlist = '#EXTM3U\nhttps://host/a.m3u8?token=b\n';
+    p.Play_AdHoldChanged(0, false);
+    checkEqual(p.Play_AdHoldEndedAt, 0, 'a hold that ended on a session switch arms no afterglow');
+    p.Play_AdBlockReload();
+    checkEqual(p.loads.length, 1, 'a request for the new session runs a round at once');
+})();
+
+//The round spacing holds on one session only: the session an escape just switched to can meet
+//a break of its own within seconds, a request for it runs a round at once
+(function () {
+    const p = makePlaySandbox();
+    p.Play_data.playlist = '#EXTM3U\nhttps://host/a.m3u8?token=a\n';
+    p.Play_AdHoldChanged(0, true);
+    p.Play_AdBlockReload();
+    checkEqual(p.loads.length, 1, 'round on the first session');
+    checkEqual(p.logs[p.logs.length - 1], 'ad escape reload round 1 (embed)', 'the logged-out ladder starts on embed');
+
+    p.Play_AdBlockReload();
+    checkEqual(p.loads.length, 1, 'a request for the same session within the spacing waits');
+
+    //The round switched the stream to another session
+    p.Play_data.playlist = '#EXTM3U\nhttps://host/a.m3u8?token=b\n';
+    p.Play_AdBlockReload();
+    checkEqual(p.loads.length, 2, 'a request for the new session runs a round at once');
+    checkEqual(p.logs[p.logs.length - 1], 'ad escape reload round 2 (popout)', 'and goes on with the ladder');
+})();
+
 //Nothing is kept while player 0 is frozen (a clean session then switches at once); a freeze of
 //another player or of a preview does not count, the escape rounds reload player 0's stream
 (function () {
@@ -686,6 +740,242 @@ function makePlaySandbox() {
 
     const loadData = playSource.slice(playSource.indexOf('function Play_loadData('), playSource.indexOf('var Play_AdBlockReloadLast'));
     checkEqual(/Play_AdCleanSession = null;/.test(loadData), true, 'a fresh open forgets the kept session');
+})();
+
+/* Signed-out sessions: a logged in user gets every ad break served, a token requested
+ * without the login usually none, so the ladder tries those sessions right after the first one. */
+const anonHeaders = JSON.stringify([['Client-ID', 'the-client-id']]);
+const userHeaders = '[]';
+
+//The ladder of a logged in user starts with the signed-out sessions, a logged out user only
+//rotates the player types (the first session is signed-out already)
+(function () {
+    const s = makeSandbox();
+    checkEqual(s.PlayHLS_AdLadder().join(','), 'embed,popout,mobile_web,autoplay', 'logged out ladder');
+    checkEqual(s.PlayHLS_AdLadder().join(',').indexOf('anon-'), -1, 'no signed-out rungs without a login');
+    s.hasToken = true;
+    checkEqual(s.PlayHLS_AdLadder().join(','), 'anon-popout,anon-site,anon-mobile_web,embed,popout,mobile_web,autoplay', 'logged in ladder');
+    checkEqual(s.PlayHLS_AdSessionAnon('anon-popout'), true, 'anon-popout is signed out');
+    checkEqual(s.PlayHLS_AdSessionAnon('popout'), false, 'popout is signed in');
+    checkEqual(s.PlayHLS_AdSessionPlayerType('anon-mobile_web'), 'mobile_web', 'the player type behind a signed-out session');
+    checkEqual(s.PlayHLS_AdSessionPlayerType('embed'), 'embed', 'the player type of a signed-in session');
+})();
+
+//Walking the ladder of a logged in user: the signed-out rungs ask their token with the client
+//id and no login, the signed-in ones as before, autoplay stays the last
+(function () {
+    const s = makeSandbox();
+    s.hasToken = true;
+    s.Main_IsOn_OSInterface = true;
+    s.Main_IsOn_OSInterfaceVersion = '3.0.407';
+    startMainProbe(s);
+    respondProbe(s, true);
+    const rungs = [
+        ['popout', true],
+        ['site', true],
+        ['mobile_web', true],
+        ['embed', false],
+        ['popout', false],
+        ['mobile_web', false],
+        ['autoplay', false]
+    ];
+    for (let i = 0; i < rungs.length; i++) {
+        checkEqual(String(s.lastCall.args[2]).indexOf('"playerType":"' + rungs[i][0] + '"') !== -1, true, 'rung ' + (i + 1) + ' asks for the ' + rungs[i][0] + ' player type');
+        checkEqual(s.lastCall.args[4], rungs[i][1] ? anonHeaders : userHeaders, 'rung ' + (i + 1) + ' token request, signed out: ' + rungs[i][1]);
+        s.PlayHLS_AdCheckOrRetry(masterResult, 'chk', '1', 'chan', '9', 'Play_loadDataResult');
+        respondProbe(s, true);
+    }
+    checkEqual(s.finished, masterResult, 'ads everywhere: the full quality session is held on its preroll');
+    checkEqual(s.PlayHLS_AdMainAnon, false, 'the main player is not on a signed-out session');
+    checkEqual(s.timeouts.length, 0, 'nothing to restore');
+})();
+
+//A clean signed-out rung plays on a new open, is cached under its own session and schedules the
+//switch back to the signed-in one (through the real playlist result handler, so Block ads is on)
+(function () {
+    const s = makeSandbox();
+    s.hasToken = true;
+    s.Main_IsOn_OSInterface = true;
+    s.Main_IsOn_OSInterfaceVersion = '3.0.407';
+    //Block ads on, as Settings_SetDefaults leaves it at runtime (the default then is the
+    //0-based index of the stored value)
+    s.Settings_value = {ad_filter: {values: ['no', 'yes'], defaultValue: 1}};
+    s.Settings_Obj_default = function (key) {
+        return s.Settings_value[key].defaultValue;
+    };
+    startMainProbe(s);
+    respondProbe(s, true);
+    const anonResult = JSON.stringify({status: 200, url: 'https://usher/anon.m3u8', responseText: master, checkResult: 'chk'});
+    s.PlayHLS_PlayListUrlResult(anonResult, 'chk', '1', '0', 'chan', '0', '9', 'Play_loadDataResult');
+    respondProbe(s, false);
+    respondProbe(s, false);
+    respondProbe(s, false);
+    checkEqual(s.finished, anonResult, 'the signed-out session plays');
+    checkEqual(s.PlayHLS_AdMainAnon, true, 'the main player is on a signed-out session');
+    checkEqual(s.PlayHLS_AdMainAutoplay, false, 'at full quality');
+    checkEqual(s.timeouts.length, 1, 'the switch back is scheduled');
+    checkEqual(s.delays[0], 30000, 'first looked at after 30s');
+    checkEqual(s.PlayHLS_SessionTypeByCheck('chk'), 'anon-popout', 'the load is known as the signed-out session');
+    checkEqual(!!s.PlayHLS_CacheGet('chan', 'anon-popout', Date.now()), true, 'the master is cached under its signed-out session');
+    checkEqual(s.PlayHLS_CacheGet('chan', 'site', Date.now()), null, 'not under the signed-in one, which had the ads');
+})();
+
+//A cached master is served to the session it was minted for: a signed-in load never starts
+//from a signed-out master, nor the other way round
+(function () {
+    const s = makeSandbox();
+    const url = 'https://usher/anon.m3u8';
+    s.PlayHLS_CachePut('chan', 'anon-site', url, master, Date.now());
+    checkEqual(s.PlayHLS_MasterCacheGetSynth('chan', 'chkS', null, 'testCallback', 'site', false), false, 'a signed-in load does not take the signed-out master');
+    checkEqual(s.finished, undefined, 'nothing was served');
+    checkEqual(s.PlayHLS_MasterCacheGetSynth('chan', 'chkA', null, 'testCallback', 'site', true), true, 'a signed-out load takes it');
+    checkEqual(s.PlayHLS_SessionTypeByCheck('chkA'), 'anon-site', 'and is recorded as that session');
+    checkEqual(s.PlayHLS_AnonByCheck['chkS'], undefined, 'the refused lookup recorded nothing');
+    checkEqual(s.PlayHLS_PlayerTypeByCheck['chkS'], undefined, 'no player type either');
+})();
+
+//The switch back: the restore asks for the signed-in default session; while it still has ads
+//the signed-out one stays and nothing else is minted, one clean look is confirmed before the
+//second one switches
+(function () {
+    const s = makeSandbox();
+    s.hasToken = true;
+    s.PlayHLS_AdMainAnon = true;
+    s.PlayHLS_AdScheduleRestore();
+    checkEqual(s.delays[0], 30000, 'first look at the signed-in session after 30s');
+    s.PlayHLS_AdRetryToken = '{"playerType":"popout"}';
+    s.PlayHLS_AdRetryAnon = true;
+    s.timeouts.shift()();
+    checkEqual(s.loads.length, 1, 'the restore reloads the stream');
+    checkEqual(s.PlayHLS_AdRetryToken, null, 'for the default session');
+    checkEqual(s.PlayHLS_AdRetryAnon, false, 'signed in');
+
+    let id = s.PlayHLS_AdRestoreLoadId;
+    s.PlayHLS_AdCheckOrRetry(masterResult, id, '1', 'chan', '9', 'Play_loadDataResult');
+    respondProbe(s, true);
+    checkEqual(s.finished, undefined, 'the signed-in session still has ads: nothing switches');
+    checkEqual(s.kept, 1, 'the signed-out session stays');
+    checkEqual(s.PlayHLS_AdMainAnon, true, 'still on it');
+    checkEqual(s.delays[1], 15000, 'looked at again after 15s');
+    checkEqual(s.lastCall.url, 'https://host/v1/playlist/v1.m3u8', 'no other session is minted for the restore');
+
+    s.timeouts.shift()();
+    id = s.PlayHLS_AdRestoreLoadId;
+    s.PlayHLS_AdCheckOrRetry(masterResult, id, '1', 'chan', '9', 'Play_loadDataResult');
+    respondProbe(s, false);
+    respondProbe(s, false);
+    respondProbe(s, false);
+    checkEqual(s.finished, undefined, 'one clean look does not switch yet');
+    checkEqual(s.kept, 2, 'the signed-out session plays on');
+    checkEqual(s.PlayHLS_AdRestoreCleanAt > 0, true, 'the clean look is remembered');
+    checkEqual(s.delays[2], 8000, 'confirmed after 8s');
+
+    s.timeouts.shift()();
+    id = s.PlayHLS_AdRestoreLoadId;
+    s.PlayHLS_AdCheckOrRetry(masterResult, id, '1', 'chan', '9', 'Play_loadDataResult');
+    respondProbe(s, false);
+    respondProbe(s, false);
+    respondProbe(s, false);
+    checkEqual(s.finished, masterResult, 'the second clean look switches back');
+    checkEqual(s.PlayHLS_AdMainAnon, false, 'back on the signed-in session');
+    checkEqual(s.PlayHLS_AdRestoreCleanAt, 0, 'the clean looks are forgotten');
+})();
+
+//A scheduled switch back does nothing once the main stream is on its signed-in session again
+(function () {
+    const s = makeSandbox();
+    s.hasToken = true;
+    s.PlayHLS_AdMainAnon = true;
+    s.PlayHLS_AdScheduleRestore();
+    s.PlayHLS_AdMainAnon = false;
+    s.timeouts.shift()();
+    checkEqual(s.loads.length, 0, 'no restore reload once back on the signed-in session');
+})();
+
+//Twitch refusing the signed-out session of a rung (a subscriber only stream) is one failed
+//rung: the ladder goes on, and skips the channel's signed-out rungs for a while
+(function () {
+    const s = makeSandbox();
+    s.hasToken = true;
+    startProbe(s);
+    respondProbe(s, true);
+    checkEqual(s.PlayHLS_SessionTypeByCheck('chk'), 'anon-popout', 'the pending rung is the first signed-out rung');
+    checkEqual(s.PlayHLS_AnonRungRefused('chk', 'chan', 'chk', '9', 'testCallback'), true, 'the refusal is handled by the ladder');
+    checkEqual(String(s.lastCall.args[2]).indexOf('"playerType":"embed"') !== -1, true, "the channel's other signed-out rungs are skipped at once");
+    checkEqual(s.lastCall.args[4], userHeaders, 'signed in again');
+    checkEqual(
+        s.logs.some((line) => line.indexOf('the signed-out session of chan was refused') !== -1),
+        true,
+        'the refusal is logged'
+    );
+    checkEqual(s.PlayHLS_AnonRefusedChannel('chan', Date.now()), true, 'the channel is remembered');
+    checkEqual(s.PlayHLS_AnonRefusedChannel('other', Date.now()), false, 'only that channel');
+})();
+
+//The refusal arrives through the playlist result handler, and ends the ladder properly when
+//no session is left: a new open then holds the full quality session like after any other
+//exhausted ladder
+(function () {
+    const s = makeSandbox();
+    s.hasToken = true;
+    s.Main_IsOn_OSInterface = true;
+    s.Main_IsOn_OSInterfaceVersion = '3.0.407';
+    s.PlayHLS_AdRetryStates['chk'] = {original: masterResult, attempt: 0, current: masterResult};
+    s.PlayHLS_AnonByCheck['chk'] = true;
+    s.PlayHLS_PlayerTypeByCheck['chk'] = 'site';
+    s.PlayHLS_PlayListUrlResult(JSON.stringify({status: 403, responseText: ''}), 'chk', '1', '0', 'chan', '0', '9', 'testCallback');
+    checkEqual(String(s.lastCall.args[2]).indexOf('"playerType":"embed"') !== -1, true, 'the ladder goes on with the signed-in sessions');
+    checkEqual(s.lastCall.args[4], userHeaders, 'signed in');
+    checkEqual(s.finished, undefined, 'no error reaches playback');
+
+    const last = makeSandbox();
+    last.hasToken = true;
+    last.Main_IsOn_OSInterface = true;
+    last.Main_IsOn_OSInterfaceVersion = '3.0.407';
+    last.PlayHLS_AnonRefuse('chan', Date.now());
+    last.PlayHLS_AdRetryStates['chk'] = {
+        original: masterResult,
+        attempt: 0,
+        current: masterResult,
+        tried: {site: true, embed: true, popout: true, mobile_web: true, autoplay: true}
+    };
+    last.PlayHLS_AnonByCheck['chk'] = true;
+    last.PlayHLS_PlayListUrlResult(JSON.stringify({status: 403, responseText: ''}), 'chk', '1', '0', 'chan', '0', '9', 'testCallback');
+    checkEqual(last.finished, masterResult, 'nothing left to try: the full quality session is held on its preroll');
+    checkEqual(last.OSInterface_calls.length, 0, 'no further request');
+
+    const plain = makeSandbox();
+    plain.PlayHLS_PlayListUrlResult(JSON.stringify({status: 403, responseText: ''}), 'chk', '1', '0', 'chan', '0', '9', 'testCallback');
+    checkEqual(JSON.parse(plain.finished).status, 403, 'a refusal outside a ladder is the error it was');
+    checkEqual(plain.PlayHLS_AnonRefusedChannel('chan', Date.now()), false, 'and remembers nothing');
+
+    const old = makeSandbox();
+    old.PlayHLS_AnonRefuse('chan', Date.now() - old.PlayHLS_AnonRefusedMs);
+    checkEqual(old.PlayHLS_AnonRefusedChannel('chan', Date.now()), false, 'a refusal is forgotten after 5 minutes');
+})();
+
+//Play.js: the escape rounds walk the same ladder, a round on a signed-out session asks for a
+//token without the login, and so does the switch to a kept signed-out session
+(function () {
+    const p = makePlaySandbox();
+    p.hasToken = true;
+    p.Play_AdHoldChanged(0, true);
+    p.Play_AdBlockReload();
+    checkEqual(p.logs[p.logs.length - 1], 'ad escape reload round 1 (anon-popout)', 'the first round tries the signed-out popout session');
+    checkEqual(String(p.loads[0].token).indexOf('"playerType":"popout"') !== -1, true, 'of its player type');
+    checkEqual(p.PlayHLS_AdRetryAnon, true, 'without the login');
+
+    p.Play_AdBlockReloadLast -= 16000;
+    p.Play_AdBlockReload();
+    checkEqual(p.logs[p.logs.length - 1], 'ad escape reload round 2 (anon-site)', 'the second round the next one');
+
+    //The picture plays again, a round keeps a signed-out session for the freeze to come
+    p.Play_AdHoldChanged(0, false);
+    checkEqual(p.Play_AdCleanKept('chan', 'anon-site'), true, 'kept while nothing is frozen');
+    p.Play_AdHoldChanged(0, true);
+    checkEqual(p.loads.length, 3, 'the freeze switches to the kept signed-out session');
+    checkEqual(String(p.loads[2].token).indexOf('"playerType":"site"') !== -1, true, 'of the normal player type');
+    checkEqual(p.PlayHLS_AdRetryAnon, true, 'without the login');
 })();
 
 console.log(passed + ' ad probe checks passed');

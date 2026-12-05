@@ -747,7 +747,10 @@ public class PlayerActivity extends Activity {
         if (PlayerObj[PlayerObjPosition].adHold && PlayerObj[PlayerObjPosition].adHoldSource != PlayerObj[PlayerObjPosition].mediaSources) {
             AdHoldSet(PlayerObjPosition, false);
         }
-        if (PlayerObj[PlayerObjPosition].adHold) AdHoldScheduleCheck();
+        if (PlayerObj[PlayerObjPosition].adHold) {
+            AdHoldScheduleCheck();
+            AdHoldTickStart();
+        }
 
         //A new start plays at its own speed, the ad shield only slows a player down when needed
         AdShieldSlow(PlayerObjPosition, false);
@@ -2535,17 +2538,23 @@ public class PlayerActivity extends Activity {
     }
 
     private final TextView[] AdHoldLabels = new TextView[PlayerAccountPlus];
+    //The text the web side sent for a held player. While the player is held its label shows it
+    //with the seconds left in the ad break, updated once a second (see AdHoldTick)
+    private final String[] AdHoldLabelText = new String[PlayerAccountPlus];
 
     //The ads in progress label, drawn in the player view's overlay: a grid preview plays above the
     //WebView, so the web side cannot draw over it. The text comes from the web side (translated)
     private void AdHoldLabelSet(int position, String text) {
         if (position < 0 || position >= PlayerAccountPlus || PlayerObj[position] == null) return;
 
+        AdHoldLabelText[position] = text;
+
         boolean show = text != null && !text.isEmpty() && PlayerObj[position].adHold;
         TextView label = AdHoldLabels[position];
 
         if (!show) {
             if (label != null) label.setVisibility(View.GONE);
+            AdHoldTickStop();
             return;
         }
 
@@ -2582,8 +2591,55 @@ public class PlayerActivity extends Activity {
         params.setMargins(margin, margin, margin, margin);
         label.setLayoutParams(params);
 
-        label.setText(text);
+        label.setText(AdHoldLabelWithBreak(position));
         label.setVisibility(View.VISIBLE);
+
+        AdHoldTickStart();
+    }
+
+    //The label of a held player: the web side's text, then the seconds left in its ad break once
+    //Twitch declares how long the break lasts ("Ads In Progress · 87s")
+    private String AdHoldLabelWithBreak(int position) {
+        String text = AdHoldLabelText[position];
+
+        long remainingMs = AdPlaylistFilter.getAdBreakRemainingMs(AdHoldPlaylistPath(position));
+        if (remainingMs < 0) return text;
+
+        return text + " · " + Math.max(1, (remainingMs + 999) / 1000) + "s";
+    }
+
+    private final Runnable AdHoldTickRunnable = this::AdHoldTick;
+
+    //The seconds left only run while a player is held
+    private void AdHoldTickStart() {
+        MainThreadHandler.removeCallbacks(AdHoldTickRunnable);
+        MainThreadHandler.postDelayed(AdHoldTickRunnable, 1000);
+    }
+
+    private void AdHoldTickStop() {
+        for (int i = 0; i < PlayerAccountPlus; i++) {
+            if (PlayerObj[i] != null && PlayerObj[i].adHold) return;
+        }
+
+        MainThreadHandler.removeCallbacks(AdHoldTickRunnable);
+    }
+
+    private void AdHoldTick() {
+        boolean anyHeld = false;
+
+        for (int i = 0; i < PlayerAccountPlus; i++) {
+            if (PlayerObj[i] == null || !PlayerObj[i].adHold || PlayerObj[i].player == null) continue;
+
+            anyHeld = true;
+
+            String text = AdHoldLabelText[i];
+            TextView label = AdHoldLabels[i];
+            if (text == null || text.isEmpty() || label == null) continue;
+
+            label.setText(AdHoldLabelWithBreak(i));
+        }
+
+        if (anyHeld) MainThreadHandler.postDelayed(AdHoldTickRunnable, 1000);
     }
 
     private final Runnable AdHoldCheckRunnable = this::AdHoldCheck;

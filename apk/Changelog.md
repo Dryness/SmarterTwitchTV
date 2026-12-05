@@ -9,6 +9,16 @@ The App is divided in two part, **Apk** and **Web** you can check it version in 
 
 The app has a building update check function, so whenever there is a update a red text will show up bellow the main pages clock, also a short warning will pop on the screen let you know if is a **Apk** or **Web** update.
 
+December 05 2026 (3.0.409)
+==============
+
+* Improvement: Block ads now also looks for a stream without ads among signed-out sessions. They sometimes get none while the signed-in ones are in an ad break: when one is ad free, the break becomes a short reload to the signed-out stream and a short reload back once the signed-in one is clean again, instead of a frozen picture for the whole break. When every session has ads the picture waits out the break as before
+* Improvement: the mobile web player type is tried too, and a channel that cannot be watched signed out (subscriber only streams) goes on as before, its signed-out attempts are skipped for 5 minutes
+* Improvement: an ad break that starts right after the stream switched to another session is escaped at once, instead of waiting up to 15 seconds
+* APK: the search for a stream without ads starts as soon as ads reach the live edge, 6 seconds sooner. Without "Buffer through ads" the picture runs dry about 4 seconds into a break
+* APK: the "Ads In Progress" label of a frozen picture shows how many seconds the break has left, for example "Ads In Progress · 47s"
+* Needs APK 409 for the sooner start and the seconds left, older APKs get the signed-out sessions and keep their previous behaviour otherwise
+
 December 04 2026 (3.0.408)
 ==============
 

@@ -21,11 +21,22 @@
 //Spacing for release maker not trow errors from jshint
 var version = {
     VersionBase: '3.0',
-    publishVersionCode: 408, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
-    ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/408/SmarterPurpleTV_3_0_408.apk',
-    WebVersion: 'December 04 2026',
-    WebTag: 820, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    publishVersionCode: 409, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
+    ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/409/SmarterPurpleTV_3_0_409.apk',
+    WebVersion: 'December 05 2026',
+    WebTag: 821, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'December 05 2026 (Web 821 / APK 409)',
+            changes: [
+                'Improvement: Block ads now also looks for a stream without ads among signed-out sessions. They sometimes get none while the signed-in ones are in an ad break: when one is ad free, the break becomes a short reload to the signed-out stream and a short reload back once the signed-in one is clean again, instead of a frozen picture for the whole break. When every session has ads the picture waits out the break as before',
+                'Improvement: the mobile web player type is tried too, and a channel that cannot be watched signed out (subscriber only streams) goes on as before, its signed-out attempts are skipped for 5 minutes',
+                'Improvement: an ad break that starts right after the stream switched to another session is escaped at once, instead of waiting up to 15 seconds',
+                'APK: the search for a stream without ads starts as soon as ads reach the live edge, 6 seconds sooner. Without "Buffer through ads" the picture runs dry about 4 seconds into a break',
+                'APK: the "Ads In Progress" label of a frozen picture shows how many seconds the break has left, for example "Ads In Progress · 47s"',
+                'Needs APK 409 for the sooner start and the seconds left, older APKs get the signed-out sessions and keep their previous behaviour otherwise'
+            ]
+        },
         {
             title: 'December 04 2026 (Web 820 / APK 408)',
             changes: [

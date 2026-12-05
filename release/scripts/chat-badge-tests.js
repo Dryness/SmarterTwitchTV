@@ -38,6 +38,7 @@ const names = [
     'Play_onPlayer',
     'PlayHLS_AdProbeResult',
     'PlayHLS_AdRetryFinish',
+    'PlayHLS_AdSessionAnon',
     'PlayHLS_AdScheduleRestore',
     'PlayHLS_AdLog'
 ];
@@ -122,6 +123,10 @@ function environment(target) {
         PlayHLS_AdRestoreNextMs: 45000,
         PlayHLS_AdKeepCurrentId: 0,
         PlayHLS_AdMainAutoplay: false,
+        PlayHLS_AdMainAnon: false,
+        PlayHLS_AdRestoreCleanAt: 0,
+        PlayHLS_AdRestoreAnonNextMs: 15000,
+        PlayHLS_AdRestoreConfirmMs: 8000,
         PlayHLS_AdKeepsCurrent: () => false,
         Play_AdCleanKept: () => false,
         Main_A_includes_B: (a, b) => a.indexOf(b) !== -1,

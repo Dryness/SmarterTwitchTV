@@ -50,6 +50,10 @@ function makeSandbox() {
     s.Main_clearTimeout = function () {};
     s.PlayClip_BaseUrl = 'https://gql.twitch.tv/gql';
     s.Play_Headers = '[]';
+    //Not logged in: the escape ladder has no signed-out sessions to try before its player types
+    s.AddUser_UserHasToken = function () {
+        return false;
+    };
 
     //Named declarations (not property-assigned expressions): PlayHLS_GetPlayListAsync hands
     //the callback to the Java bridge as callBackSuccess.name

@@ -811,6 +811,8 @@ function Play_loadData(synchronous, keepCurrentOnAds) {
             Play_AdHoldEndedAt = 0;
             //Neither does an ad free session kept for the previous one
             Play_AdCleanSession = null;
+            //Or a clean look at its signed-in session
+            PlayHLS_AdRestoreCleanAt = 0;
         }
 
         //On resume to avoid out of sync resumes we run PP synchronous
@@ -829,11 +831,18 @@ function Play_loadData(synchronous, keepCurrentOnAds) {
 }
 
 var Play_AdBlockReloadLast = 0;
+//The session (its master playlist) the last escape round ran on. Rounds keep at most 15 seconds
+//apart, but not across a session change: the one an escape just switched to can meet a break of
+//its own within seconds
+var Play_AdBlockReloadLastPlaylist = null;
 var Play_AdBlockReloadRound = 0;
 var Play_AdBlockReloadSuppressUntil = 0;
 //Ad hold state per player position (see Play_AdHoldChanged) and when the last hold ended
 var Play_AdHeld = {};
 var Play_AdHoldEndedAt = 0;
+//The session (its master playlist) each player's hold started on: one that ends because the
+//stream switched to another session says nothing about that one's break, which may well be starting
+var Play_AdHoldStarted = {};
 //After a hold ends, the ad segments still in the playlist window keep being stripped for a
 //while and the apk asks for an escape: the break is over, nothing is left to escape
 var Play_AdHoldAfterglow = 45000;
@@ -859,14 +868,14 @@ function Play_AdBlockReload() {
         return;
     }
 
-    if (now - Play_AdBlockReloadLast <= 15000) return;
+    if ((!Play_data.playlist || Play_data.playlist === Play_AdBlockReloadLastPlaylist) && now - Play_AdBlockReloadLast <= 15000) return;
 
-    //A previous ad break is long over, start from the first player type again
+    //A previous ad break is long over, start from the first session again
     if (now - Play_AdBlockReloadLast > 180000) Play_AdBlockReloadRound = 0;
 
-    var playerTypes = ['embed', 'popout', 'autoplay'];
+    var ladder = PlayHLS_AdLadder();
 
-    if (Play_AdBlockReloadRound >= playerTypes.length) {
+    if (Play_AdBlockReloadRound >= ladder.length) {
         Play_AdBlockReloadRound = 0;
         Play_AdBlockReloadLast = now;
         Play_AdBlockReloadSuppressUntil = now + 300000;
@@ -874,16 +883,20 @@ function Play_AdBlockReload() {
         return;
     }
 
-    PlayHLS_AdLog('ad escape reload round ' + (Play_AdBlockReloadRound + 1) + ' (' + playerTypes[Play_AdBlockReloadRound] + ')');
+    PlayHLS_AdLog('ad escape reload round ' + (Play_AdBlockReloadRound + 1) + ' (' + ladder[Play_AdBlockReloadRound] + ')');
 
-    Play_AdEscapeWith(playerTypes[Play_AdBlockReloadRound++]);
+    Play_AdBlockReloadLastPlaylist = Play_data.playlist;
+
+    Play_AdEscapeWith(ladder[Play_AdBlockReloadRound++]);
 }
 
-//One escape round on a player type: its session is minted (or taken from the master playlist
-//cache) and probed, an ad free one replaces the current session, see PlayHLS
-function Play_AdEscapeWith(playerType) {
+//One escape round on a session: its token is minted (or its master taken from the cache) and
+//probed, an ad free one replaces the current session, see PlayHLS. A session is a player type,
+//'anon-' prefixed when its token is requested without the login (PlayHLS_AdSessionAnon)
+function Play_AdEscapeWith(session) {
     Play_AdBlockReloadLast = new Date().getTime();
-    PlayHLS_AdRetryToken = Play_live_token.replace('"playerType":"site"', '"playerType":"' + playerType + '"');
+    PlayHLS_AdRetryToken = Play_live_token.replace('"playerType":"site"', '"playerType":"' + PlayHLS_AdSessionPlayerType(session) + '"');
+    PlayHLS_AdRetryAnon = PlayHLS_AdSessionAnon(session);
 
     //No loading dialog: the player waits on its still frame with the ads label, and a round
     //that finds no ad free session keeps it as is; a spinner every round would only flicker
@@ -942,7 +955,12 @@ function Play_AdReloadKept() {
 //true), and when it resumes or is released (held false). The label over that picture is drawn by
 //JAVA (a grid preview plays above the WebView), only its translated text comes from here
 function Play_AdHoldChanged(position, held) {
-    if (Play_AdHeld[position] && !held && position < 4) Play_AdHoldEndedAt = new Date().getTime();
+    if (held) {
+        Play_AdHoldStarted[position] = Play_data.playlist;
+    } else if (Play_AdHeld[position] && position < 4 && (!Play_data.playlist || Play_data.playlist === Play_AdHoldStarted[position])) {
+        Play_AdHoldEndedAt = new Date().getTime();
+    }
+
     Play_AdHeld[position] = held;
 
     //The stream of player 0 froze while an ad free session was kept for this break: the break
