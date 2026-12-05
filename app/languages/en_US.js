@@ -694,6 +694,9 @@ function en_USLang() {
     STR_AD_FILTER = 'Block ads';
     STR_AD_FILTER_SUMMARY =
         "When enabled, ads stitched into the stream are removed from the playback playlists. During a blocked ad the stream pauses briefly and resumes where the ad ended. This works directly with Twitch's servers, no proxy is involved.";
+    STR_AD_SHIELD = 'Buffer through ads';
+    STR_AD_SHIELD_SUMMARY =
+        'With Block ads on, the stream is watched about 20 seconds behind the live edge instead of close to it, so an ad break is covered by what is buffered ahead: a break of up to about 20 seconds is skipped without a freeze and a longer one only freezes for what is left of it. After a longer break the player plays slightly slower until the buffer is rebuilt. Chat then runs ahead of the video. Needs APK 408, older APKs keep the previous behaviour';
     STR_AD_IN_PROGRESS = 'Ads In Progress';
     STR_MENU_AUTO_HIDE = 'Menu auto-hide';
     STR_MENU_AUTO_HIDE_SUMMARY =

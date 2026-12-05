@@ -622,6 +622,8 @@
         STR_SOURCE_CHECK_SUMMARY,
         STR_AD_FILTER,
         STR_AD_FILTER_SUMMARY,
+        STR_AD_SHIELD,
+        STR_AD_SHIELD_SUMMARY,
         STR_AD_IN_PROGRESS,
         STR_MENU_AUTO_HIDE,
         STR_MENU_AUTO_HIDE_SUMMARY,
@@ -2199,6 +2201,9 @@
         STR_AD_FILTER = 'Block ads';
         STR_AD_FILTER_SUMMARY =
             "When enabled, ads stitched into the stream are removed from the playback playlists. During a blocked ad the stream pauses briefly and resumes where the ad ended. This works directly with Twitch's servers, no proxy is involved.";
+        STR_AD_SHIELD = 'Buffer through ads';
+        STR_AD_SHIELD_SUMMARY =
+            'With Block ads on, the stream is watched about 20 seconds behind the live edge instead of close to it, so an ad break is covered by what is buffered ahead: a break of up to about 20 seconds is skipped without a freeze and a longer one only freezes for what is left of it. After a longer break the player plays slightly slower until the buffer is rebuilt. Chat then runs ahead of the video. Needs APK 408, older APKs keep the previous behaviour';
         STR_AD_IN_PROGRESS = 'Ads In Progress';
         STR_MENU_AUTO_HIDE = 'Menu auto-hide';
         STR_MENU_AUTO_HIDE_SUMMARY =
@@ -8764,11 +8769,22 @@
     //Spacing for release maker not trow errors from jshint
     var version = {
         VersionBase: '3.0',
-        publishVersionCode: 407, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
-        ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/407/SmarterPurpleTV_3_0_407.apk',
+        publishVersionCode: 408, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
+        ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/408/SmarterPurpleTV_3_0_408.apk',
         WebVersion: 'December 04 2026',
-        WebTag: 819, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebTag: 820, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'December 04 2026 (Web 820 / APK 408)',
+                changes: [
+                    'New: "Buffer through ads", below Block ads and off by default. The stream is watched about 20 seconds behind the live edge instead of close to it, so an ad break is covered by what is buffered ahead: a break up to about 20 seconds plays through without a freeze, a longer one only freezes for what is left of it. After the buffer was used, the stream builds it back at 95% speed and returns to normal speed once it is full',
+                    'Improvement: during an ad break, a session without ads that is found while the picture still plays is kept for the freeze instead of reloading the stream right away, and is used at once when the freeze comes',
+                    'Improvement: after a drop to 360p during an ad break, the quality is restored sooner: the first check comes after 30 seconds and the next ones every 45 seconds, instead of every 75 seconds',
+                    'APK: a preview hitting an ad break no longer makes the stream being watched reload',
+                    'APK: a short ad break, with the stream back right behind the ads, no longer ends with a second reload a few seconds after the picture returned',
+                    'Needs APK 408 for "Buffer through ads" and the preview fix, older APKs keep the previous behaviour'
+                ]
+            },
             {
                 title: 'December 04 2026 (Web 819)',
                 changes: [
@@ -25519,6 +25535,14 @@
         if (Main_IsOn_OSInterface) Android.SetAdFilter(enable);
     }
 
+    //public void SetAdShield(boolean enable)
+    //enable enable disable
+    //Android specific: true, APK 408 or newer
+    //Lets a live main player start far enough behind the live edge for the ad filter to skip an ad break
+    function OSInterface_SetAdShield(enable) {
+        if (Main_IsOn_OSInterface && PlayHLS_AdApkHasShield()) Android.SetAdShield(enable);
+    }
+
     //public void SetDebugLog(boolean enable)
     //enable enable disable
     //Android specific: true
@@ -27236,6 +27260,8 @@
                 Play_AdBlockReloadSuppressUntil = 0;
                 //A hold released by leaving the previous stream says nothing about this one
                 Play_AdHoldEndedAt = 0;
+                //Neither does an ad free session kept for the previous one
+                Play_AdCleanSession = null;
             }
 
             //On resume to avoid out of sync resumes we run PP synchronous
@@ -27289,24 +27315,63 @@
         //A previous ad break is long over, start from the first player type again
         if (now - Play_AdBlockReloadLast > 180000) Play_AdBlockReloadRound = 0;
 
-        Play_AdBlockReloadLast = now;
-        Play_AdBlockReloadRound++;
-
         var playerTypes = ['embed', 'popout', 'autoplay'];
 
-        if (Play_AdBlockReloadRound > playerTypes.length) {
+        if (Play_AdBlockReloadRound >= playerTypes.length) {
             Play_AdBlockReloadRound = 0;
+            Play_AdBlockReloadLast = now;
             Play_AdBlockReloadSuppressUntil = now + 300000;
             PlayHLS_AdLog('every player type is serving ads, waiting out this ad break');
             return;
         }
 
-        PlayHLS_AdRetryToken = Play_live_token.replace('"playerType":"site"', '"playerType":"' + playerTypes[Play_AdBlockReloadRound - 1] + '"');
-        PlayHLS_AdLog('ad escape reload round ' + Play_AdBlockReloadRound + ' (' + playerTypes[Play_AdBlockReloadRound - 1] + ')');
+        PlayHLS_AdLog('ad escape reload round ' + (Play_AdBlockReloadRound + 1) + ' (' + playerTypes[Play_AdBlockReloadRound] + ')');
+
+        Play_AdEscapeWith(playerTypes[Play_AdBlockReloadRound++]);
+    }
+
+    //One escape round on a player type: its session is minted (or taken from the master playlist
+    //cache) and probed, an ad free one replaces the current session, see PlayHLS
+    function Play_AdEscapeWith(playerType) {
+        Play_AdBlockReloadLast = new Date().getTime();
+        PlayHLS_AdRetryToken = Play_live_token.replace('"playerType":"site"', '"playerType":"' + playerType + '"');
 
         //No loading dialog: the player waits on its still frame with the ads label, and a round
         //that finds no ad free session keeps it as is; a spinner every round would only flicker
         Play_loadData(false, true);
+    }
+
+    //An ad free session an escape round found while the picture was still playing, kept for the
+    //freeze in case the break outlasts the stream buffered ahead: {channel, type, found at}
+    var Play_AdCleanSession = null;
+    //How long it is kept, no longer than the master playlist cache keeps its session
+    var Play_AdCleanSessionTtl = 90000;
+
+    //Called by PlayHLS when an escape round finds an ad free session. True when player 0, whose
+    //stream the escape rounds reload, is not frozen yet, and the session is kept for the freeze
+    //instead of switching to it now: the break may well be over before the buffer runs out, and a
+    //session the probe wrongly called clean would bring the ads back for nothing
+    function Play_AdCleanKept(channel, playerType) {
+        if (Play_AdHeld[0]) return false;
+
+        Play_AdCleanSession = {channel: channel, type: playerType, at: new Date().getTime()};
+
+        return true;
+    }
+
+    //The switch to the kept ad free session, without waiting for the next escape round. Its session
+    //is still in the master playlist cache, the round only probes it once more
+    function Play_AdCleanSwitch() {
+        var kept = Play_AdCleanSession;
+        var now = new Date().getTime();
+
+        Play_AdCleanSession = null;
+
+        if (!kept || now - kept.at > Play_AdCleanSessionTtl || kept.channel !== Play_data.data[6]) return;
+
+        PlayHLS_AdLog('the freeze came, switching to the kept ' + kept.type + ' session');
+
+        Play_AdEscapeWith(kept.type);
     }
 
     //Whether a main player is waiting on an ad hold (positions 0 to 3, previews excluded)
@@ -27330,6 +27395,11 @@
     function Play_AdHoldChanged(position, held) {
         if (Play_AdHeld[position] && !held && position < 4) Play_AdHoldEndedAt = new Date().getTime();
         Play_AdHeld[position] = held;
+
+        //The stream of player 0 froze while an ad free session was kept for this break: the break
+        //outlasted the buffer after all, switch to it now. The kept session is player 0's, the one
+        //the escape rounds reload, another player's freeze says nothing about it
+        if (held && position === 0) Play_AdCleanSwitch();
 
         OSInterface_SetAdHoldLabel(position, held ? STR_AD_IN_PROGRESS : '');
     }
@@ -36344,6 +36414,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         var live = check_1 === '1' && check_2 !== '1';
         var status = 0;
         var hasAds = false;
+        var playlist = '';
 
         try {
             var response = JSON.parse(result);
@@ -36351,6 +36422,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             //'#EXT-X-CUE-OUT' is the SCTE-35 bracket some edge nodes emit without the
             //'stitched' DATERANGE, so a pure-SCTE pod must still count as ads
             status = response.status;
+            playlist = response.responseText;
             hasAds =
                 live &&
                 status === 200 &&
@@ -36389,6 +36461,18 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             var current = state.current;
 
             delete PlayHLS_AdRetryStates[checkResult];
+
+            //An escape round that finds an ad free session while the picture still plays (the apk has
+            //stream buffered ahead of the break) keeps it for the freeze instead of switching now,
+            //see Play_AdCleanKept. Not the quality restore, it wants the full quality session it
+            //found, nor a full quality session for a stream that is on 360p already
+            var isRestore = String(checkResult) === String(PlayHLS_AdRestoreLoadId);
+            var from360p = PlayHLS_AdMainAutoplay && state.type !== 'autoplay';
+
+            if (PlayHLS_AdKeepsCurrent(checkResult) && !isRestore && !from360p && Play_AdCleanKept(check_3, state.type)) {
+                PlayHLS_AdKeepCurrent(checkResult, 'ad free ' + state.type + ' session found, keeping it in case the picture freezes');
+                return;
+            }
 
             //A clean autoplay session (a ladder end, or the autoplay escape round's own first try)
             //is still 360p, PlayHLS_AdRetryFinish schedules the quality restore
@@ -36451,32 +36535,38 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     //After an autoplay (360p) escape, reload the current stream once the ad break should be over,
-    //restoring the normal quality (and the normal player type)
+    //restoring the normal quality (and the normal player type). The first try comes early, a break is
+    //often over by then, the ones after a try that still found ads follow at a slower pace
     var PlayHLS_AdRestoreScheduled = false;
-    function PlayHLS_AdScheduleRestore() {
+    var PlayHLS_AdRestoreFirstMs = 30000;
+    var PlayHLS_AdRestoreNextMs = 45000;
+    function PlayHLS_AdScheduleRestore(delay) {
         if (PlayHLS_AdRestoreScheduled) return;
 
         PlayHLS_AdRestoreScheduled = true;
         PlayHLS_AdRestoreChannel = typeof Play_data !== 'undefined' && Play_data.data.length > 6 ? Play_data.data[6] : null;
         PlayHLS_AdLog('scheduled a quality restore reload');
 
-        Main_setTimeout(function () {
-            PlayHLS_AdRestoreScheduled = false;
+        Main_setTimeout(
+            function () {
+                PlayHLS_AdRestoreScheduled = false;
 
-            //The main stream left 360p meanwhile (another channel, a reopen at full quality)
-            if (!PlayHLS_AdMainAutoplay || Play_data.data[6] !== PlayHLS_AdRestoreChannel) {
-                PlayHLS_AdLog('quality restore not needed anymore');
-                return;
-            }
+                //The main stream left 360p meanwhile (another channel, a reopen at full quality)
+                if (!PlayHLS_AdMainAutoplay || Play_data.data[6] !== PlayHLS_AdRestoreChannel) {
+                    PlayHLS_AdLog('quality restore not needed anymore');
+                    return;
+                }
 
-            if (typeof Play_loadData === 'function' && Play_isOn && !Play_isEndDialogVisible() && Play_data.data.length > 6) {
-                PlayHLS_AdLog('running the quality restore reload');
-                //A new session often starts with a preroll on every player type; the restore
-                //then keeps the current playback and tries again later
-                Play_loadData(false, true);
-                PlayHLS_AdRestoreLoadId = Play_loadDataId;
-            }
-        }, 75000);
+                if (typeof Play_loadData === 'function' && Play_isOn && !Play_isEndDialogVisible() && Play_data.data.length > 6) {
+                    PlayHLS_AdLog('running the quality restore reload');
+                    //A new session often starts with a preroll on every player type; the restore
+                    //then keeps the current playback and tries again later
+                    Play_loadData(false, true);
+                    PlayHLS_AdRestoreLoadId = Play_loadDataId;
+                }
+            },
+            delay ? delay : PlayHLS_AdRestoreFirstMs
+        );
     }
 
     //Whether this load reloads the stream already playing (see PlayHLS_AdKeepCurrentId)
@@ -36497,7 +36587,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
         if (isRestore) {
             PlayHLS_AdRestoreLoadId = 0;
-            PlayHLS_AdScheduleRestore();
+            PlayHLS_AdScheduleRestore(PlayHLS_AdRestoreNextMs);
         }
 
         Play_AdReloadKept();
@@ -36534,13 +36624,24 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         return true;
     }
 
-    //Whether the apk pauses on a preroll instead of playing it (APK 407+, AdPlaylistFilter preroll hold)
-    function PlayHLS_AdApkHoldsPrerolls() {
-        if (typeof Main_IsOn_OSInterface === 'undefined' || !Main_IsOn_OSInterface) return false;
+    //The feature number of the apk, the last part of its version, 0 in a browser
+    function PlayHLS_AdApkNumber() {
+        if (typeof Main_IsOn_OSInterface === 'undefined' || !Main_IsOn_OSInterface) return 0;
 
         var parts = String(Main_IsOn_OSInterfaceVersion).split('.');
 
-        return parseInt(parts[parts.length - 1], 10) >= 407;
+        return parseInt(parts[parts.length - 1], 10) || 0;
+    }
+
+    //Whether the apk pauses on a preroll instead of playing it (APK 407+, AdPlaylistFilter preroll hold)
+    function PlayHLS_AdApkHoldsPrerolls() {
+        return PlayHLS_AdApkNumber() >= 407;
+    }
+
+    //Whether the apk can start a live main player far enough behind the live edge for the ad filter to
+    //skip an ad break (APK 408+, see OSInterface_SetAdShield)
+    function PlayHLS_AdApkHasShield() {
+        return PlayHLS_AdApkNumber() >= 408;
     }
 
     //Hands a probed playlist to its load; type is the player type that minted it. A main player
@@ -50890,6 +50991,11 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             values: ['no', 'yes'],
             defaultValue: 2
         },
+        //Only shown on an apk that starts its live players far enough behind the live edge for it
+        ad_shield: {
+            values: ['no', 'yes'],
+            defaultValue: 1
+        },
         debug_logs: {
             values: ['no', 'yes'],
             defaultValue: 2
@@ -51534,6 +51640,10 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
         div += Settings_Content('ad_filter', array_no_yes, STR_AD_FILTER, STR_AD_FILTER_SUMMARY);
 
+        if (PlayHLS_AdApkHasShield()) {
+            div += Settings_Content('ad_shield', array_no_yes, STR_AD_SHIELD, STR_AD_SHIELD_SUMMARY);
+        }
+
         div += Settings_Content('preview_settings', [STR_ENTER_TO_OPEN], STR_SIDE_PANEL_PLAYER, null);
         div += Settings_Content('vod_seek', [STR_ENTER_TO_OPEN], STR_VOD_SEEK, null);
         div += Settings_Content('playerend_opt', [STR_ENTER_TO_OPEN], STR_END_DIALOG_OPT, null);
@@ -51752,6 +51862,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         OSInterface_SetPreviewSize(Settings_Obj_default('preview_sizes'));
         OSInterface_SetCheckSource(Settings_Obj_default('check_source') === 1);
         OSInterface_SetAdFilter(Settings_Obj_default('ad_filter') === 1);
+        OSInterface_SetAdShield(Settings_Obj_default('ad_shield') === 1);
         OSInterface_SetDebugLog(Settings_Obj_default('debug_logs') === 1);
         Settings_SetPingWarning();
         SettingsColor_SetAnimationStyleRestore();
@@ -52051,6 +52162,8 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         else if (position === 'seek_preview') PlayVod_SetPreviewType();
         else if (position === 'check_source') OSInterface_SetCheckSource(Settings_Obj_default('check_source') === 1);
         else if (position === 'ad_filter') OSInterface_SetAdFilter(Settings_Obj_default('ad_filter') === 1);
+        //Settings is only reached outside the player, so the value simply applies to the players that start from now on
+        else if (position === 'ad_shield') OSInterface_SetAdShield(Settings_Obj_default('ad_shield') === 1);
         else if (position === 'debug_logs') {
             OSInterface_SetDebugLog(Settings_Obj_default('debug_logs') === 1);
             Settings_RefreshDebugLogToken();

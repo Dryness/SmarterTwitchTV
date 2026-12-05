@@ -115,6 +115,15 @@ function environment(target) {
         ChatLive_EmoteRefreshId: ['emotes0', 'emotes1'],
         PlayHLS_AdRetryStates: {},
         PlayHLS_AdRestoreScheduled: false,
+        //Escape round state the extracted PlayHLS functions read, the rest of PlayHLS and Play.js
+        //are not part of them: no reload of the stream being played, a clean session plays at once
+        PlayHLS_AdRestoreLoadId: 0,
+        PlayHLS_AdRestoreFirstMs: 30000,
+        PlayHLS_AdRestoreNextMs: 45000,
+        PlayHLS_AdKeepCurrentId: 0,
+        PlayHLS_AdMainAutoplay: false,
+        PlayHLS_AdKeepsCurrent: () => false,
+        Play_AdCleanKept: () => false,
         Main_A_includes_B: (a, b) => a.indexOf(b) !== -1,
         Main_A_equals_B: (a, b) => a === b,
         ChatLive_SpamLast: [null, null],

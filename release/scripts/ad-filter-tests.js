@@ -51,6 +51,7 @@ function makeSandbox() {
     const s = {
         OSInterface_calls: [],
         timeouts: [],
+        delays: [],
         logs: []
     };
 
@@ -76,8 +77,9 @@ function makeSandbox() {
             return fb;
         }
     };
-    s.Main_setTimeout = function (fn) {
+    s.Main_setTimeout = function (fn, delay) {
         s.timeouts.push(fn);
+        s.delays.push(delay);
     };
     //globals only referenced by the retry rotation handoff (PlayHLS_GetToken)
     s.PlayClip_BaseUrl = 'https://gql.twitch.tv/gql';
@@ -93,6 +95,11 @@ function makeSandbox() {
     s.kept = 0;
     s.Play_AdReloadKept = function () {
         s.kept++;
+    };
+    //Play.js keeps an ad free session found while nothing is frozen for the freeze to come; the
+    //default answer keeps the probe chain switching to it at once, like on an apk without buffer
+    s.Play_AdCleanKept = function () {
+        return false;
     };
     s.Play_isOn = true;
     s.Play_isEndDialogVisible = function () {
@@ -113,11 +120,15 @@ function makeSandbox() {
     return s;
 }
 
-//Respond to the newest request as if it were a variant playlist probe
+//Respond to the newest request as if it were a variant playlist probe; ads is false, or how many
+//seconds of ad the probed playlist holds (a 2 s preroll by default)
 function respondProbe(s, ads) {
     const call = s.lastCall;
     assert.ok(call, 'probe request expected');
-    const text = ads ? '#EXTM3U\n#EXTINF:2.000,Amazon|123\nhttps://host/ad.ts\n' : '#EXTM3U\n#EXTINF:2.000,live\nhttps://host/live.ts\n';
+    let text = '#EXTM3U\n#EXTINF:2.000,live\nhttps://host/live.ts\n';
+    if (ads) {
+        text = '#EXTM3U\n#EXTINF:2.000,Amazon|123\nhttps://host/ad.ts\n#EXTINF:2.000,live\nhttps://host/live.ts\n';
+    }
     //callback(result, checkResult, check_1..check_5, callBackSuccess)
     s[call.args[5]](
         JSON.stringify({status: 200, responseText: text}),
@@ -258,6 +269,7 @@ function startMainProbe(s, result) {
     s.PlayHLS_AdMainAutoplay = true;
     s.PlayHLS_AdScheduleRestore();
     checkEqual(s.timeouts.length, 1, 'restore scheduled');
+    checkEqual(s.delays[0], 30000, 'first restore try after 30s, a break is often over by then');
     s.timeouts.shift()();
     checkEqual(s.loads.length, 1, 'restore reloads the stream');
     checkEqual(s.loads[0].keep, true, 'restore reload keeps the current playback on ads');
@@ -270,7 +282,88 @@ function startMainProbe(s, result) {
     checkEqual(s.finished, undefined, 'restore with ads everywhere is not handed to playback');
     checkEqual(s.kept, 1, 'restore with ads everywhere keeps the current playback');
     checkEqual(s.timeouts.length, 1, 'kept restore is scheduled again');
+    checkEqual(s.delays[1], 45000, 'a kept restore is tried again after 45s');
     checkEqual(s.PlayHLS_AdRestoreLoadId, 0, 'kept restore clears its load id');
+})();
+
+//An escape round that finds an ad free session while the picture still plays (the apk has the
+//break buffered ahead) does not switch to it now: Play.js keeps the session for the freeze
+//(Play_AdCleanKept answers true), the reload ends without touching the playback
+(function () {
+    const s = makeSandbox();
+    s.cleanKept = [];
+    s.Play_AdCleanKept = function (channel, type) {
+        s.cleanKept.push([channel, type]);
+        return true;
+    };
+    s.PlayHLS_AdKeepCurrentId = 'chk';
+    s.PlayHLS_PlayerTypeByCheck['chk'] = 'embed';
+    s.PlayHLS_AdRetryStates['chk'] = {original: masterResult, attempt: 1, current: masterResult};
+    startProbe(s);
+    respondProbe(s, false);
+    respondProbe(s, false);
+    respondProbe(s, false);
+    checkEqual(s.finished, undefined, 'a kept clean session is not played right away');
+    checkEqual(s.cleanKept.length, 1, 'the clean session is handed to Play.js');
+    checkEqual(s.cleanKept[0][0], 'chan', 'kept for its channel');
+    checkEqual(s.cleanKept[0][1], 'embed', 'kept with its player type');
+    checkEqual(s.kept, 1, 'the current playback stays');
+    checkEqual(s.timeouts.length, 0, 'nothing is scheduled for a kept escape');
+    checkEqual(s.PlayHLS_AdRetryStates['chk'], undefined, 'kept reload clears its retry state');
+    checkEqual(s.PlayHLS_AdKeepCurrentId, 0, 'kept reload clears the keep id');
+})();
+
+//Only an escape round keeps a session: a new open plays the clean session it found, and the
+//quality restore the full quality one, also for a stream that is on 360p already
+(function () {
+    const s = makeSandbox();
+    s.keptClean = 0;
+    s.Play_AdCleanKept = function () {
+        s.keptClean++;
+        return true;
+    };
+    startProbe(s);
+    respondProbe(s, false);
+    respondProbe(s, false);
+    respondProbe(s, false);
+    checkEqual(s.finished, masterResult, 'a new open plays the clean session');
+    checkEqual(s.keptClean, 0, 'a new open keeps nothing');
+
+    const r = makeSandbox();
+    r.PlayHLS_AdMainAutoplay = true;
+    r.keptClean = 0;
+    r.Play_AdCleanKept = function () {
+        r.keptClean++;
+        return true;
+    };
+    r.PlayHLS_AdKeepCurrentId = 'chk';
+    r.PlayHLS_PlayerTypeByCheck['chk'] = 'site';
+    r.PlayHLS_AdRetryStates['chk'] = {original: masterResult, attempt: 1, current: masterResult};
+    r.PlayHLS_AdRestoreLoadId = 'chk';
+    startMainProbe(r);
+    respondProbe(r, false);
+    respondProbe(r, false);
+    respondProbe(r, false);
+    checkEqual(r.finished, masterResult, 'the restore switches to the full quality session it found');
+    checkEqual(r.PlayHLS_AdMainAutoplay, false, 'back at full quality');
+    checkEqual(r.keptClean, 0, 'a quality restore keeps nothing');
+
+    const f = makeSandbox();
+    f.PlayHLS_AdMainAutoplay = true;
+    f.keptClean = 0;
+    f.Play_AdCleanKept = function () {
+        f.keptClean++;
+        return true;
+    };
+    f.PlayHLS_AdKeepCurrentId = 'chk';
+    f.PlayHLS_PlayerTypeByCheck['chk'] = 'site';
+    f.PlayHLS_AdRetryStates['chk'] = {original: masterResult, attempt: 1, current: masterResult};
+    startMainProbe(f);
+    respondProbe(f, false);
+    respondProbe(f, false);
+    respondProbe(f, false);
+    checkEqual(f.finished, masterResult, 'a full quality session for a stream on 360p switches too');
+    checkEqual(f.keptClean, 0, 'nothing is kept for a stream on 360p');
 })();
 
 //The escape rounds reload as keep reloads (Play.js)
@@ -521,6 +614,78 @@ function makePlaySandbox() {
     p.Play_AdHoldChanged(4, false);
     checkEqual(p.Play_AdHoldEndedAt, 0, 'preview hold end ignored');
     checkEqual(p.Play_AdHoldActive(), false, 'preview hold is not a main hold');
+})();
+
+//An escape round found an ad free session while the picture still played (PlayHLS called
+//Play_AdCleanKept): the freeze then switches to it at once, neither the round spacing nor the
+//wait after an exhausted ladder holds the switch back
+(function () {
+    const p = makePlaySandbox();
+    checkEqual(p.Play_AdCleanKept('chan', 'popout'), true, 'clean session kept while nothing is frozen');
+    checkEqual(p.Play_AdCleanSession.type, 'popout', 'kept with its player type');
+    checkEqual(p.loads.length, 0, 'keeping it switches nothing yet');
+    p.Play_AdBlockReloadLast = new Date().getTime();
+    p.Play_AdBlockReloadSuppressUntil = new Date().getTime() + 300000;
+
+    p.Play_AdHoldChanged(0, true);
+    checkEqual(p.loads.length, 1, 'the freeze switches to the kept session');
+    checkEqual(p.loads[0].keep, true, 'the switch reloads with keepCurrentOnAds');
+    checkEqual(String(p.loads[0].token).indexOf('"playerType":"popout"') !== -1, true, 'the switch asks for the kept player type');
+    checkEqual(p.Play_AdCleanSession, null, 'the kept session is used up');
+    checkEqual(p.labels[0][0], 0, 'the freeze is still reported');
+    checkEqual(p.labels[0][1], 'Ads In Progress', 'and still labelled');
+
+    p.Play_AdBlockReloadSuppressUntil = 0;
+    p.Play_AdBlockReload();
+    checkEqual(p.loads.length, 1, 'an escape request right after the switch waits for the round spacing');
+})();
+
+//Nothing is kept while player 0 is frozen (a clean session then switches at once); a freeze of
+//another player or of a preview does not count, the escape rounds reload player 0's stream
+(function () {
+    const p = makePlaySandbox();
+    p.Play_AdHoldChanged(0, true);
+    checkEqual(p.Play_AdCleanKept('chan', 'embed'), false, 'nothing is kept while player 0 is frozen');
+    checkEqual(p.Play_AdCleanSession, null, 'no session kept');
+
+    const q = makePlaySandbox();
+    q.Play_AdHoldChanged(4, true);
+    checkEqual(q.Play_AdCleanKept('chan', 'embed'), true, 'a preview freeze keeps nothing back');
+
+    const r = makePlaySandbox();
+    r.Play_AdHoldChanged(1, true);
+    checkEqual(r.Play_AdCleanKept('chan', 'embed'), true, 'another player freezing keeps nothing back');
+})();
+
+//The switch to a kept session needs a fresh one of player 0's channel: the escape rounds reload
+//that stream, another player's freeze says nothing about it
+(function () {
+    const p = makePlaySandbox();
+    const now = new Date().getTime();
+    p.Play_AdHoldChanged(1, true);
+    checkEqual(p.loads.length, 0, 'a freeze without a kept session switches nothing');
+
+    p.Play_AdCleanKept('chan', 'embed');
+    p.Play_AdHoldChanged(2, true);
+    checkEqual(p.loads.length, 0, "another player's freeze leaves the kept session alone");
+    checkEqual(p.Play_AdCleanSession.type, 'embed', 'the kept session is still there');
+
+    p.Play_AdCleanSession.at = now - p.Play_AdCleanSessionTtl - 1;
+    p.Play_AdHoldChanged(0, true);
+    checkEqual(p.loads.length, 0, 'an expired kept session is ignored');
+    checkEqual(p.Play_AdCleanSession, null, 'an ignored kept session is dropped');
+
+    p.Play_AdCleanKept('other', 'popout');
+    p.Play_AdHoldChanged(0, true);
+    checkEqual(p.loads.length, 0, 'a kept session of another channel is ignored');
+
+    p.Play_AdHoldChanged(0, false);
+    p.Play_AdCleanKept('chan', 'popout');
+    p.Play_AdHoldChanged(0, true);
+    checkEqual(p.loads.length, 1, 'a fresh kept session of the channel switches');
+
+    const loadData = playSource.slice(playSource.indexOf('function Play_loadData('), playSource.indexOf('var Play_AdBlockReloadLast'));
+    checkEqual(/Play_AdCleanSession = null;/.test(loadData), true, 'a fresh open forgets the kept session');
 })();
 
 console.log(passed + ' ad probe checks passed');

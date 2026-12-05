@@ -49,6 +49,27 @@ import com.google.common.io.ByteStreams;
  * with no live segment ever seen) still fails open and plays the ad, because an empty playlist
  * would end playback with a PlaylistStuckException.
  *
+ * While a break holds the live edge no live segment arrives, so the stripped window would stay
+ * the same from refresh to refresh and the player would report its playlist stuck, resetting a
+ * player that may still have plenty of stream buffered. The window slides on its own instead
+ * (see slideWindow), which lets a player far enough behind the live edge ride the break out.
+ *
+ * The numbers of the segments are the player's own (see Numbering): Twitch numbers the ads like
+ * segments, so live coming back behind them does not follow the live ahead on Twitch's numbers,
+ * and a window keeping them starts ahead of what the player loaded. New live is numbered on from
+ * the newest segment served instead, one discontinuity in between, which lets a player with
+ * enough buffered play through a short break without a reload.
+ *
+ * How Twitch moves a window, as seen on device (the "window <media sequence> [LLLAAA]" log
+ * line): in steady live it slides, 15 or 16 segments of about two seconds, the media sequence
+ * following. A midroll appends its ad segments behind the live head and ran 13 to 110 seconds
+ * in five recorded ones: the head slid out at its normal pace while the ads arrived, the
+ * sequence stayed fixed once the window was all ads, up to the last ad segment, and live came
+ * back behind the ads, which stay at the head until Twitch drops them. In an earlier capture
+ * the live head was kept and the sequence fixed while the ads arrived, a growing window of 15
+ * live and 16 ad segments. A session opened during a break, preroll or midroll, is handed the
+ * whole break from its start: a few ad segments that grow, then live behind them.
+ *
  * The filter is intentionally fail-open: on any parse error the original playlist is returned
  * unmodified so playback is never broken by the ad blocking itself.
  */
@@ -75,6 +96,9 @@ public final class AdPlaylistFilter {
     private static final String TAG_SCTE35_IN = "#EXT-X-SCTE35-IN";
     private static final String TAG_CUE_OUT = "#EXT-X-CUE-OUT";
     private static final String TAG_CUE_IN = "#EXT-X-CUE-IN";
+    private static final String TAG_DISCONTINUITY = "#EXT-X-DISCONTINUITY";
+    //Progress markers of a stitched ad, meaningless once the ad segments are gone
+    private static final String MARKER_AD_QUARTILE = "twitch-ad-quartile";
 
     public static volatile boolean enabled = true;
 
@@ -106,8 +130,88 @@ public final class AdPlaylistFilter {
     //preroll is 1 while the window is all ads and no live segment was ever seen for it (a new
     //session that starts with ads): nothing live to freeze on, so the player pauses on the ad
     private static final Map<String, long[]> AD_HOLDS = new HashMap<>();
-    private static volatile long strippingSince;
-    private static volatile long lastReloadNotify;
+
+    //Escape reload tracking per media playlist path, {ads holding the live edge since, last reload
+    //request}, same key as AD_HOLDS. Per playlist, so a preview's ads neither ask for a reload of
+    //the stream being watched nor use up its cooldown
+    private static final Map<String, long[]> AD_RELOADS = new HashMap<>();
+
+    //The window slide of a held live edge (see slideWindow), per playlist url
+    private static final Map<String, Slide> AD_SLIDES = new HashMap<>();
+
+    //Where the last filter pass of a media playlist path left the live content past its ads,
+    //{offset in ms, time of the pass}: the start position once the break is over, see
+    //getResumeOffsetMs
+    private static final Map<String, long[]> AD_RESUME = new HashMap<>();
+
+    //The numbering of the live segments served so far, per playlist url, see numberSegments
+    private static final Map<String, Numbering> AD_NUMBERING = new HashMap<>();
+
+    /**
+     * The numbering of a playlist's live segments as the player knows them. Twitch numbers the ads
+     * like segments, so the live content past an ad gap does not follow the live content before
+     * it: served with Twitch's numbers a window starting there jumps ahead of what the player
+     * loaded. Each new live segment is numbered on from the newest one served instead.
+     */
+    private static final class Numbering {
+
+        //Ranges of Twitch numbers, oldest first: {first number, offset to the served number}. A
+        //new one starts wherever the served numbers part with Twitch's
+        final List<long[]> ranges = new ArrayList<>();
+        long lastTrue = Long.MIN_VALUE;
+        long lastNumber;
+        //Whether any live segment was served yet
+        boolean history;
+        //Live was served under numbers of its own: every later window goes on with them
+        boolean shifted;
+        //Live that did not follow what the player had was served. A window starting on such
+        //live needs a discontinuity ahead of it, also once the live before the gap is gone
+        boolean jumped;
+
+        //The offset the segments of a Twitch number were (or are the first to be) served under
+        long offsetOf(long trueNumber) {
+            for (int i = ranges.size() - 1; i >= 0; i--) {
+                if (trueNumber >= ranges.get(i)[0]) return ranges.get(i)[1];
+            }
+
+            return 0;
+        }
+
+        void range(long firstTrue, long offset) {
+            //Far more than one window spans
+            if (ranges.size() >= 8) ranges.remove(0);
+
+            ranges.add(new long[] {firstTrue, offset});
+            shifted |= offset != 0;
+        }
+    }
+
+    //One window slide: the window it belongs to (media sequence and newest live segment), when
+    //its live edge froze, the lead of its first drop, how much was paced out since, and the
+    //segments it took off the window head. Those stay out until the window moved past them on
+    //its own, see slideWindow
+    private static final class Slide {
+
+        //Far more than one window holds; past it the numbering is let go of rather than tracked
+        private static final int DROPPED_MAX = 64;
+
+        String key;
+        long startedAt;
+        long leadMs;
+        long pacedMs;
+        final List<String> droppedUris = new ArrayList<>();
+
+        Slide(String key, long now) {
+            restart(key, now);
+        }
+
+        void restart(String key, long now) {
+            this.key = key;
+            this.startedAt = now;
+            this.leadMs = 0;
+            this.pacedMs = 0;
+        }
+    }
 
     //A midroll shorter than this is usually covered by the player buffer and never visible
     private static final long STRIP_GRACE_MS = 6000;
@@ -142,6 +246,9 @@ public final class AdPlaylistFilter {
     //Longer than any ad break. A freeze lasting more than this no longer excuses player failures,
     //so a stream that never comes back from a break is still declared ended
     static final long FREEZE_EXCUSE_MAX_MS = 300000;
+    //A filter pass older than a few refreshes no longer tells where a window starts, its live
+    //content moved on since
+    static final long RESUME_FRESH_MS = 5000;
 
     private AdPlaylistFilter() {}
 
@@ -249,32 +356,98 @@ public final class AdPlaylistFilter {
         if (listener != null) listener.onAdHoldChanged();
     }
 
-    private static void requestAdReloadIfNeeded(boolean allAds) {
-        long now = System.currentTimeMillis();
+    //Only ads holding the live edge (window ends in ads, or is all ads) are worth escaping. Ads
+    //left at the head of the window with live content after them are the tail of a break that
+    //already ended: they scroll out on their own within a few refreshes, and a reload there
+    //only restarts playback on a fresh session for nothing. They also restart the grace period,
+    //so a new break needs its own STRIP_GRACE_MS at the live edge before asking for a reload
+    private static void requestAdReloadIfNeeded(String playlistPath, boolean allAds, boolean holdsLiveEdge, long now) {
+        if (playlistPath == null) return;
 
-        if (!allAds) {
-            if (strippingSince == 0) {
-                strippingSince = now;
+        long[] tracking;
+        boolean request = false;
+
+        synchronized (AD_RELOADS) {
+            tracking = AD_RELOADS.get(playlistPath);
+
+            if (!allAds && !holdsLiveEdge) {
+                //Not worth escaping anymore, the next break needs its own grace period
+                if (tracking != null) tracking[0] = 0;
                 return;
             }
 
-            if (now - strippingSince < STRIP_GRACE_MS) return;
+            if (tracking == null) {
+                //Sessions that ended mid break never get cleared, same size cap as LIVE_SEGMENTS
+                if (AD_RELOADS.size() >= LIVE_SEGMENTS_MAX) AD_RELOADS.clear();
+
+                tracking = new long[2];
+                AD_RELOADS.put(playlistPath, tracking);
+            }
+
+            if (!allAds) {
+                if (tracking[0] == 0) {
+                    tracking[0] = now;
+                    return;
+                }
+
+                if (now - tracking[0] < STRIP_GRACE_MS) return;
+            }
+
+            if (now - tracking[1] < RELOAD_COOLDOWN_MS) return;
+
+            tracking[1] = now;
+            tracking[0] = 0;
+            request = true;
         }
 
-        if (now - lastReloadNotify < RELOAD_COOLDOWN_MS) return;
-
-        lastReloadNotify = now;
-        strippingSince = 0;
-
         AdReloadListener listener = adReloadListener;
-        if (listener != null) {
+        if (request && listener != null) {
             Log.i(TAG, "requesting a stream reload to escape ads");
             listener.onAdReloadRequested();
         }
     }
 
-    private static void resetAdReloadTracking() {
-        strippingSince = 0;
+    private static void resetAdReloadTracking(String playlistPath) {
+        if (playlistPath == null) return;
+
+        synchronized (AD_RELOADS) {
+            AD_RELOADS.remove(playlistPath);
+        }
+    }
+
+    /**
+     * Where a player on this media playlist (its path) should start once its ad hold is over: the
+     * position of the first live segment past the ads, as its last filter pass left the window, so
+     * the end of the break is not replayed. Negative when that pass saw no ad or is too old to
+     * still describe the window.
+     */
+    public static long getResumeOffsetMs(String playlistPath) {
+        return getResumeOffsetMs(playlistPath, System.currentTimeMillis());
+    }
+
+    static long getResumeOffsetMs(String playlistPath, long now) {
+        if (playlistPath == null) return -1;
+
+        synchronized (AD_RESUME) {
+            long[] resume = AD_RESUME.get(playlistPath);
+
+            return resume != null && now - resume[1] <= RESUME_FRESH_MS ? resume[0] : -1;
+        }
+    }
+
+    private static void onResumeOffset(String playlistPath, long offsetMs, long now) {
+        if (playlistPath == null) return;
+
+        synchronized (AD_RESUME) {
+            if (offsetMs < 0) {
+                AD_RESUME.remove(playlistPath);
+            } else {
+                //Sessions are few, same size cap as LIVE_SEGMENTS
+                if (AD_RESUME.size() >= LIVE_SEGMENTS_MAX) AD_RESUME.clear();
+
+                AD_RESUME.put(playlistPath, new long[] {offsetMs, now});
+            }
+        }
     }
 
     /**
@@ -293,24 +466,31 @@ public final class AdPlaylistFilter {
      * null when the response must not be buffered (the caller then reads the stream normally).
      */
     public static byte[] readAndFilter(Uri uri, InputStream inputStream) throws IOException {
+        return readAndFilter(uri, inputStream, System.currentTimeMillis());
+    }
+
+    static byte[] readAndFilter(Uri uri, InputStream inputStream, long now) throws IOException {
         if (!enabled || !shouldFilter(uri)) return null;
 
         byte[] original = ByteStreams.toByteArray(inputStream);
 
         try {
-            FilterResult result = filter(original, uri.toString());
+            FilterResult result = filter(original, uri.toString(), now);
+            String playlistPath = uri.getPath();
 
             if (result == null) {
                 //No ad content, playback is clean
-                resetAdReloadTracking();
-                onAdHoldOver(uri.getPath());
+                resetAdReloadTracking(playlistPath);
+                onResumeOffset(playlistPath, -1, now);
+                onAdHoldOver(playlistPath);
                 return original;
             }
 
-            if (result.holdsLiveEdge) onAdHoldServed(uri.getPath(), System.currentTimeMillis(), result.preroll);
-            else onAdHoldOver(uri.getPath());
+            if (result.holdsLiveEdge) onAdHoldServed(playlistPath, now, result.preroll);
+            else onAdHoldOver(playlistPath);
 
-            requestAdReloadIfNeeded(result.allAds);
+            onResumeOffset(playlistPath, result.resumeOffsetMs, now);
+            requestAdReloadIfNeeded(playlistPath, result.allAds, result.holdsLiveEdge, now);
 
             return result.playlist != null ? result.playlist : original;
         } catch (Exception e) {
@@ -323,7 +503,8 @@ public final class AdPlaylistFilter {
 
     /**
      * The outcome of a filter pass: the scrubbed playlist (null when the original must be
-     * served) and whether the whole window turned out to be ad content.
+     * served), whether the whole window turned out to be ad content, and where the live content
+     * past the ads starts in the scrubbed playlist.
      */
     private static class FilterResult {
 
@@ -333,16 +514,24 @@ public final class AdPlaylistFilter {
         final boolean holdsLiveEdge;
         //All ads and nothing live seen yet: the ad is served as is, the player pauses on it
         final boolean preroll;
+        //Duration of the live segments before the last ad segment of the window: a player
+        //restarting there picks up with the first live segment past the ads
+        final long resumeOffsetMs;
 
         FilterResult(byte[] playlist, boolean allAds, boolean holdsLiveEdge) {
-            this(playlist, allAds, holdsLiveEdge, false);
+            this(playlist, allAds, holdsLiveEdge, false, 0);
         }
 
         FilterResult(byte[] playlist, boolean allAds, boolean holdsLiveEdge, boolean preroll) {
+            this(playlist, allAds, holdsLiveEdge, preroll, 0);
+        }
+
+        FilterResult(byte[] playlist, boolean allAds, boolean holdsLiveEdge, boolean preroll, long resumeOffsetMs) {
             this.playlist = playlist;
             this.allAds = allAds;
             this.holdsLiveEdge = holdsLiveEdge;
             this.preroll = preroll;
+            this.resumeOffsetMs = resumeOffsetMs;
         }
     }
 
@@ -350,7 +539,7 @@ public final class AdPlaylistFilter {
      * Returns the filter outcome, or null when the playlist has no ad content. The playlist url
      * keys the live segment memory used to build freeze frame playlists.
      */
-    private static FilterResult filter(byte[] playlistBytes, String playlistUrl) {
+    private static FilterResult filter(byte[] playlistBytes, String playlistUrl, long now) {
         String playlist = new String(playlistBytes, StandardCharsets.UTF_8);
 
         // Playlists are small, a simple split is cheaper than a streaming parser
@@ -364,9 +553,34 @@ public final class AdPlaylistFilter {
         boolean lastSegmentIsAd = false;
         String lastLiveExtInf = null;
         String lastLiveUri = null;
+        int headLiveSegments = 0;
+        long liveMs = 0;
+        long livePastAdsMs = 0;
+        //The window as it came, one letter per segment (live or ad), for the log of an ad break
+        StringBuilder windowShape = new StringBuilder(lines.length / 3);
+        //Twitch numbers every segment, ads included. The live ones kept, {number, duration in ms,
+        //1 when an ad or a discontinuity of Twitch's own comes ahead of it}, for numberSegments
+        long mediaSequence = 0;
+
+        try {
+            mediaSequence = Long.parseLong(mediaSequenceOf(lines));
+        } catch (NumberFormatException e) {
+            //No usable media sequence, the numbers count from here
+        }
+
+        int segmentIndex = 0;
+        boolean boundary = false;
+        List<long[]> keptSegments = new ArrayList<>(lines.length / 3);
 
         for (int i = 0; i < lines.length; i++) {
             String line = lines[i].trim();
+
+            //The discontinuities of the window go, numberSegments puts back a single one where
+            //the served content jumps
+            if (line.equals(TAG_DISCONTINUITY)) {
+                boundary = true;
+                continue;
+            }
 
             // SCTE-35 markers delimit an ad insertion window, the SSAI DATERANGE marks a
             // twitch-stitched-ad region; both only exist to describe ads, so they are dropped.
@@ -392,16 +606,27 @@ public final class AdPlaylistFilter {
                 } else if (line.contains(MARKER_STREAM_SOURCE)) {
                     //Live content resumed after the ad; only when the marker really says live,
                     //during an ad it describes the ad creative instead
-                    if (line.contains(MARKER_STREAM_SOURCE_LIVE)) inAdRegion = false;
+                    if (line.contains(MARKER_STREAM_SOURCE_LIVE)) {
+                        inAdRegion = false;
+                    } else if (inAdRegion) {
+                        //The ad's own source marker
+                        continue;
+                    }
+                } else if (line.contains(MARKER_AD_QUARTILE)) {
+                    continue;
                 }
             } else if (line.startsWith("#EXT-X-SCTE35") || line.startsWith("#EXT-X-ASSET")) {
                 // Leftover SSAI signalling tags
                 continue;
             }
 
-            //While inside an ad region the remaining tags only describe ad content, dropping
-            //them avoids orphan PROGRAM-DATE-TIME entries mis-timestamping the next kept segment
-            if (inAdRegion && (line.startsWith("#EXT-X-PROGRAM-DATE-TIME") || line.startsWith("#EXT-X-BYTERANGE"))) {
+            //While inside an ad region the remaining tags only describe ad content (its init
+            //segment for one), dropping them avoids orphan PROGRAM-DATE-TIME entries
+            //mis-timestamping the next kept segment
+            if (
+                inAdRegion &&
+                (line.startsWith("#EXT-X-PROGRAM-DATE-TIME") || line.startsWith("#EXT-X-BYTERANGE") || line.startsWith("#EXT-X-MAP:"))
+            ) {
                 continue;
             }
 
@@ -414,23 +639,39 @@ public final class AdPlaylistFilter {
 
                 if (segmentLine != -1 && isAdSegment(line, lines[segmentLine].trim(), inAdRegion)) {
                     removedSegments++;
+                    windowShape.append('A');
                     lastSegmentIsAd = true;
                     if (!seenKeptSegment) removedAtHead++;
+                    //Live content from here on is past the ads
+                    livePastAdsMs = 0;
 
                     // Drop the EXTINF, everything between it and the uri (PROGRAM-DATE-TIME and
                     // related) plus the uri itself
                     i = segmentLine;
+                    segmentIndex++;
+                    boundary = true;
                     continue;
                 }
 
                 seenKeptSegment = true;
+                windowShape.append('L');
                 lastSegmentIsAd = false;
+
+                long durationMs = segmentLine != -1 ? segmentDurationMs(line) : 0;
+
+                keptSegments.add(new long[] {mediaSequence + segmentIndex, durationMs, boundary ? 1 : 0});
+                segmentIndex++;
+                boundary = false;
 
                 //Remember the newest live segment, it becomes the freeze frame when the whole
                 //window turns into ad content
                 if (segmentLine != -1) {
                     lastLiveExtInf = line;
                     lastLiveUri = lines[segmentLine].trim();
+
+                    liveMs += durationMs;
+                    livePastAdsMs += durationMs;
+                    if (removedSegments == 0) headLiveSegments++;
                 }
             } else if (!line.isEmpty() && !line.startsWith("#")) {
                 seenKeptSegment = true;
@@ -450,7 +691,30 @@ public final class AdPlaylistFilter {
             }
         }
 
-        if (removedSegments == 0) return null;
+        int prefetches = 0;
+        if (removedSegments > 0) {
+            for (String line : lines) {
+                if (line.startsWith("#EXT-X-TWITCH-PREFETCH:")) prefetches++;
+            }
+
+            Log.i(TAG, "window " + mediaSequenceOf(lines) + " [" + windowShape + "] + " + prefetches + " prefetch");
+        }
+
+        if (removedSegments == 0) {
+            //No ad content. The window is served as it came, unless a slide still takes segments
+            //off its head (those stay out as long as the window holds them, see carrySlide) or the
+            //numbering of an earlier break still applies (see numberSegments)
+            boolean carried = carrySlide(playlistUrl, out);
+
+            if (!carried && !isRenumbered(playlistUrl)) return null;
+
+            if (carried) {
+                Log.i(TAG, "window " + mediaSequenceOf(lines) + " [" + windowShape + "] + " + prefetches + " prefetch");
+                Log.i(TAG, "carried " + (windowShape.length() - segmentCount(out)) + " slid out segment(s)");
+            }
+
+            return new FilterResult(joinLines(numberSegments(playlistUrl, out, keptSegments)), false, false, false, -1);
+        }
 
         if (!seenKeptSegment) {
             //The whole window is ad content. Freeze on the last live segment seen for this
@@ -460,7 +724,7 @@ public final class AdPlaylistFilter {
 
             if (liveSegment != null) {
                 Log.i(TAG, "playlist is all ad content, freezing on the last live segment");
-                onFreezeServed(System.currentTimeMillis());
+                onFreezeServed(now);
 
                 return new FilterResult(freezePlaylist(lines, liveSegment, removedSegments), true, true);
             }
@@ -474,13 +738,427 @@ public final class AdPlaylistFilter {
             return new FilterResult(null, true, true, true);
         }
 
-        collapseDiscontinuities(out);
+        //Live content with ads at its end: nothing new arrives until the break is over, so from
+        //now on only the slide changes the window (see slideWindow). The last live segment stays,
+        //and so does everything past the ads
+        int segmentsBefore = segmentCount(out);
+        long durationBeforeMs = segmentsDurationMs(out);
 
-        if (removedAtHead > 0) bumpMediaSequence(out, removedAtHead);
+        if (lastSegmentIsAd) {
+            slideWindow(playlistUrl, out, headLiveSegments - 1, mediaSequenceOf(lines) + "|" + lastLiveUri, now);
+        } else if (removedAtHead > 0) {
+            //The window starts with ads, what a slide took off its head is long gone
+            clearSlide(playlistUrl);
+        } else {
+            //Live content is arriving again, the window moves on its own. What the slide took off
+            //the head stays out, its numbers must not go back
+            carrySlide(playlistUrl, out);
+        }
 
-        Log.i(TAG, "removed " + removedSegments + " ad segment(s)");
+        out = numberSegments(playlistUrl, out, keptSegments);
 
-        return new FilterResult(joinLines(out), false, lastSegmentIsAd);
+        int slid = segmentsBefore - segmentCount(out);
+
+        Log.i(TAG, "removed " + removedSegments + " ad segment(s)" + (slid > 0 ? ", slid " + slid + " live segment(s)" : ""));
+
+        //The player was served the window without the head the slide took off, so the live content
+        //past the ads starts that much earlier for it
+        long resumeOffsetMs = liveMs - livePastAdsMs - (durationBeforeMs - segmentsDurationMs(out));
+
+        return new FilterResult(joinLines(out), false, lastSegmentIsAd, false, Math.max(0, resumeOffsetMs));
+    }
+
+    /**
+     * Whether a window without ads of this playlist still needs the filter: live was served whose
+     * numbers no longer match Twitch's, so every later window goes on with them.
+     */
+    private static boolean isRenumbered(String playlistUrl) {
+        if (playlistUrl == null) return false;
+
+        synchronized (AD_NUMBERING) {
+            Numbering numbering = AD_NUMBERING.get(playlistUrl);
+
+            return numbering != null && numbering.history && (numbering.shifted || numbering.jumped);
+        }
+    }
+
+    /**
+     * Numbers the live segments of a stripped window the way the player takes them, see
+     * {@link Numbering}. The segments served before keep their numbers, new live is numbered on
+     * from the newest segment served, and a single discontinuity tag goes where the content jumps:
+     * past an ad gap, or where Twitch marks a discontinuity of its own. Whatever the ads left
+     * between the segments (their init segment, progress markers, the doubled discontinuity tags)
+     * is not carried over. The media sequence line follows.
+     * Returns the given list when nothing of it applies, a rebuilt one otherwise. Only the head of
+     * the window may be missing from the kept segments (see slideWindow), they match the
+     * segments of the list in order.
+     */
+    private static List<String> numberSegments(String playlistUrl, List<String> out, List<long[]> kept) {
+        int count = segmentCount(out);
+        //The slide may have taken the head of the window off: the segments of the list start
+        //this far into the kept ones
+        int first = kept.size() - count;
+        //The number of the first segment and where the discontinuity tags go
+        long firstNumber = 0;
+        boolean[] tags = new boolean[count];
+
+        for (int i = 0; i < count; i++) tags[i] = kept.get(first + i)[2] == 1;
+
+        if (playlistUrl != null && count > 0) {
+            synchronized (AD_NUMBERING) {
+                Numbering numbering = AD_NUMBERING.get(playlistUrl);
+
+                //Twitch's numbers went backwards, the stream came back on new ones: what was
+                //served before says nothing about this window, it starts over on Twitch's numbers
+                if (numbering != null && numbering.history && kept.get(kept.size() - 1)[0] < numbering.lastTrue) numbering = null;
+
+                if (numbering == null) {
+                    //Sessions are few, same size cap as LIVE_SEGMENTS
+                    if (AD_NUMBERING.size() >= LIVE_SEGMENTS_MAX) AD_NUMBERING.clear();
+
+                    numbering = new Numbering();
+                    AD_NUMBERING.put(playlistUrl, numbering);
+                }
+
+                //The live served before comes first in the window, what follows it is new
+                int servedCount = 0;
+
+                while (numbering.history && servedCount < count && kept.get(first + servedCount)[0] <= numbering.lastTrue) servedCount++;
+
+                boolean hasNew = servedCount < count;
+                //Twitch spent numbers on the ads, or on live the window skipped, between what the
+                //player has and the new live
+                boolean jump = hasNew && numbering.history && kept.get(first + servedCount)[0] > numbering.lastTrue + 1;
+
+                //The new live comes right after the newest segment served; live that follows on
+                //from the live before it keeps that offset
+                long newOffset = hasNew && numbering.history ? numbering.lastNumber + 1 - kept.get(first + servedCount)[0] : 0;
+
+                firstNumber = kept.get(first)[0] + (servedCount > 0 ? numbering.offsetOf(kept.get(first)[0]) : newOffset);
+
+                //The window starts on live that does not follow what came before it in the window
+                if (servedCount == 0 && numbering.history && (jump || numbering.jumped)) tags[0] = true;
+
+                if (hasNew) {
+                    if (numbering.ranges.isEmpty() || jump) numbering.range(kept.get(first + servedCount)[0], newOffset);
+
+                    numbering.lastTrue = kept.get(kept.size() - 1)[0];
+                    numbering.lastNumber = kept.get(kept.size() - 1)[0] + newOffset;
+                    numbering.history = true;
+                    numbering.jumped |= jump;
+                }
+            }
+        }
+
+        boolean rebuild = false;
+
+        for (boolean tag : tags) rebuild |= tag;
+
+        List<Integer> extInfs = extInfIndices(out);
+        //A window whose numbers did not move needs no new list
+        rebuild |= out.indexOf("#EXT-X-MEDIA-SEQUENCE:" + firstNumber) == -1;
+
+        if (!rebuild || extInfs.isEmpty()) return out;
+
+        List<String> result = new ArrayList<>(out.size() + count);
+        int end = -1;
+
+        //The playlist level tags, up to the init segment or the date time of the first segment
+        int firstStart = blockStart(out, extInfs.get(0));
+
+        for (int i = 0; i < firstStart; i++) result.add(out.get(i));
+
+        for (int i = 0; i < count; i++) {
+            if (tags[i]) result.add(TAG_DISCONTINUITY);
+
+            int start = blockStart(out, extInfs.get(i));
+
+            end = uriEnd(out, extInfs.get(i));
+
+            for (int j = start; j <= end; j++) result.add(out.get(j));
+        }
+
+        //Whatever follows the last segment, Twitch's prefetch tags for one
+        for (int i = end + 1; i < out.size(); i++) result.add(out.get(i));
+
+        setMediaSequence(result, firstNumber);
+
+        return result;
+    }
+
+    //The indexes of the EXTINF lines of a filtered playlist
+    private static List<Integer> extInfIndices(List<String> out) {
+        List<Integer> indexes = new ArrayList<>();
+
+        for (int i = 0; i < out.size(); i++) {
+            if (out.get(i).startsWith("#EXTINF")) indexes.add(i);
+        }
+
+        return indexes;
+    }
+
+    //Where a segment begins: its EXTINF line, with the init segment and the date time tags
+    //directly ahead of it (they belong to the segment and not to the playlist level tags)
+    private static int blockStart(List<String> out, int extInfIndex) {
+        int start = extInfIndex;
+
+        while (
+            start > 0 &&
+            (out.get(start - 1).startsWith("#EXT-X-PROGRAM-DATE-TIME") || out.get(start - 1).startsWith("#EXT-X-MAP:"))
+        ) {
+            start--;
+        }
+
+        return start;
+    }
+
+    //The line the segment of an EXTINF line ends with, its uri; the EXTINF line itself when it
+    //has none
+    private static int uriEnd(List<String> out, int extInfIndex) {
+        for (int i = extInfIndex + 1; i < out.size(); i++) {
+            String line = out.get(i);
+
+            if (line.startsWith("#EXTINF")) break;
+
+            if (!line.isEmpty() && !line.startsWith("#")) return i;
+        }
+
+        return extInfIndex;
+    }
+
+    //Sets the media sequence of a filtered playlist
+    private static void setMediaSequence(List<String> lines, long sequence) {
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).startsWith("#EXT-X-MEDIA-SEQUENCE:")) {
+                lines.set(i, "#EXT-X-MEDIA-SEQUENCE:" + sequence);
+                return;
+            }
+        }
+    }
+
+    /**
+     * Keeps the window of a held live edge changing. Once a break holds the live edge no live
+     * segment arrives; while Twitch leaves the window head alone the stripped window is the same
+     * from refresh to refresh and the player reports its playlist stuck (three target durations
+     * without a change) and resets, although it may still have plenty of stream buffered. The
+     * window slides on its own instead: the oldest live segments, long buffered by the player,
+     * are dropped at the pace the window normally moves at, one segment per segment duration. It
+     * moves at once when the edge freezes, the last change the player saw is a segment old
+     * already by then. Only the segments ahead of the first ad are touched, at most droppable of
+     * them. Every segment ever dropped stays out of the head for as long as the window holds it,
+     * also once live content is back (see carrySlide): a playlist is only accepted when it is
+     * newer than the one before, and bringing a dropped segment back would move every segment
+     * back to an older number.
+     */
+    private static void slideWindow(String playlistUrl, List<String> out, int droppable, String key, long now) {
+        if (playlistUrl == null) return;
+
+        Slide slide;
+        boolean frozen;
+
+        synchronized (AD_SLIDES) {
+            slide = AD_SLIDES.get(playlistUrl);
+            //No slide on record: the edge froze since the previous refresh
+            frozen = slide == null;
+
+            if (frozen) {
+                //Sessions are few, same size cap as LIVE_SEGMENTS
+                if (AD_SLIDES.size() >= LIVE_SEGMENTS_MAX) AD_SLIDES.clear();
+
+                slide = new Slide(key, now);
+                AD_SLIDES.put(playlistUrl, slide);
+            } else if (!slide.key.equals(key)) {
+                //Twitch moved the window itself since the last refresh, nothing to pace for now
+                slide.restart(key, now);
+            }
+
+            int dropped = carryLocked(slide, out);
+
+            //The edge just froze. The last change the player saw is the previous live segment, up to
+            //a segment old already, so the window moves at once and keeps a lead of that segment
+            long headMs = frozen ? headSegmentDurationMs(out) : 0;
+
+            if (headMs > 0 && segmentCount(out) > 1) {
+                slide.droppedUris.add(headSegmentUri(out));
+                dropHeadSegment(out);
+
+                slide.leadMs = headMs;
+                slide.pacedMs = headMs;
+                dropped++;
+            }
+
+            //The window's own pace from there, a segment per segment duration
+            long elapsedMs = now - slide.startedAt + slide.leadMs;
+
+            while (dropped < droppable && segmentCount(out) > 1) {
+                headMs = headSegmentDurationMs(out);
+                if (headMs <= 0 || slide.pacedMs + headMs > elapsedMs) break;
+
+                slide.droppedUris.add(headSegmentUri(out));
+                dropHeadSegment(out);
+
+                slide.pacedMs += headMs;
+                dropped++;
+            }
+        }
+    }
+
+    private static void clearSlide(String playlistUrl) {
+        if (playlistUrl == null) return;
+
+        synchronized (AD_SLIDES) {
+            AD_SLIDES.remove(playlistUrl);
+        }
+    }
+
+    /**
+     * Takes the segments a slide dropped earlier back off the head of a stripped playlist, as
+     * long as the window still holds them, see slideWindow. The newest segment stays, an empty
+     * playlist would end playback. Returns false when nothing was left to take off, which also
+     * ends the slide.
+     */
+    private static boolean carrySlide(String playlistUrl, List<String> out) {
+        if (playlistUrl == null) return false;
+
+        synchronized (AD_SLIDES) {
+            Slide slide = AD_SLIDES.get(playlistUrl);
+            if (slide == null) return false;
+
+            boolean carried = carryLocked(slide, out) > 0;
+
+            //Nothing of it left in the window, the window moved past it on its own
+            if (slide.droppedUris.isEmpty()) AD_SLIDES.remove(playlistUrl);
+
+            return carried;
+        }
+    }
+
+    //The carrying part of both, under the slide lock: the segments of the list that are the head
+    //of the playlist go, in order. Returns how many
+    private static int carryLocked(Slide slide, List<String> out) {
+        //Segments the window moved past on its own are through being carried
+        slide.droppedUris.retainAll(segmentUris(out));
+
+        if (slide.droppedUris.size() >= Slide.DROPPED_MAX) slide.droppedUris.clear();
+
+        int carried = 0;
+
+        while (segmentCount(out) > 1 && carried < slide.droppedUris.size() && slide.droppedUris.get(carried).equals(headSegmentUri(out))) {
+            dropHeadSegment(out);
+
+            carried++;
+        }
+
+        return carried;
+    }
+
+    //Duration in ms of the segment an EXTINF line describes, 0 when it does not parse
+    private static long segmentDurationMs(String extInfLine) {
+        int commaIndex = extInfLine.indexOf(',');
+        if (commaIndex < 0) return 0;
+
+        try {
+            return (long) (Float.parseFloat(extInfLine.substring("#EXTINF:".length(), commaIndex).trim()) * 1000);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    //The media sequence tag value of a playlist, empty when there is none
+    private static String mediaSequenceOf(String[] lines) {
+        for (String line : lines) {
+            if (line.startsWith("#EXT-X-MEDIA-SEQUENCE:")) return line.substring("#EXT-X-MEDIA-SEQUENCE:".length()).trim();
+        }
+
+        return "";
+    }
+
+    //How many segments a filtered playlist holds
+    private static int segmentCount(List<String> lines) {
+        int count = 0;
+
+        for (String line : lines) {
+            if (line.startsWith("#EXTINF")) count++;
+        }
+
+        return count;
+    }
+
+    //Duration in ms of every segment of a filtered playlist together
+    private static long segmentsDurationMs(List<String> lines) {
+        long ms = 0;
+
+        for (String line : lines) {
+            if (line.startsWith("#EXTINF")) ms += segmentDurationMs(line);
+        }
+
+        return ms;
+    }
+
+    //Duration in ms of the first segment of a filtered playlist, 0 when it has none
+    private static long headSegmentDurationMs(List<String> out) {
+        for (String line : out) {
+            if (line.startsWith("#EXTINF")) return segmentDurationMs(line);
+        }
+
+        return 0;
+    }
+
+    //The uri of the first segment of a filtered playlist, null when it has none
+    private static String headSegmentUri(List<String> out) {
+        boolean afterExtInf = false;
+
+        for (String line : out) {
+            if (line.startsWith("#EXTINF")) {
+                afterExtInf = true;
+            } else if (afterExtInf && !line.isEmpty() && !line.startsWith("#")) {
+                return line;
+            }
+        }
+
+        return null;
+    }
+
+    //The uris of the segments of a filtered playlist, the lines that are no tags
+    private static List<String> segmentUris(List<String> out) {
+        List<String> uris = new ArrayList<>(out.size());
+
+        for (String line : out) {
+            if (!line.isEmpty() && !line.startsWith("#")) uris.add(line);
+        }
+
+        return uris;
+    }
+
+    /**
+     * Removes the first segment of a filtered playlist with its own tags (the program date time
+     * ahead of it), leaving the playlist level tags in place.
+     */
+    private static void dropHeadSegment(List<String> out) {
+        int start = -1;
+
+        for (int i = 0; i < out.size(); i++) {
+            if (out.get(i).startsWith("#EXTINF")) {
+                start = i > 0 && out.get(i - 1).startsWith("#EXT-X-PROGRAM-DATE-TIME") ? i - 1 : i;
+                break;
+            }
+        }
+
+        if (start == -1) return;
+
+        //The segment ends at its uri, the first line that is no tag after its EXTINF
+        int end = out.size() - 1;
+
+        for (int i = start + 1; i < out.size(); i++) {
+            String line = out.get(i);
+
+            if (!line.isEmpty() && !line.startsWith("#")) {
+                end = i;
+                break;
+            }
+        }
+
+        out.subList(start, end + 1).clear();
     }
 
     private static String[] getLiveSegment(String playlistUrl) {
@@ -570,27 +1248,6 @@ public final class AdPlaylistFilter {
         }
 
         return -1;
-    }
-
-    /**
-     * Removing ad segments leaves behind the discontinuity tags that surrounded them, resulting
-     * in back to back EXT-X-DISCONTINUITY entries; those must collapse into a single one.
-     */
-    private static void collapseDiscontinuities(List<String> lines) {
-        boolean previousWasDiscontinuity = false;
-
-        for (int i = 0; i < lines.size(); i++) {
-            String line = lines.get(i);
-            // EXT-X-DISCONTINUITY-SEQUENCE also prefix matches EXT-X-DISCONTINUITY, exclude it
-            boolean isDiscontinuity = line.startsWith("#EXT-X-DISCONTINUITY") && !line.startsWith("#EXT-X-DISCONTINUITY-SEQUENCE");
-
-            if (isDiscontinuity && previousWasDiscontinuity) {
-                lines.remove(i);
-                i--;
-            } else {
-                previousWasDiscontinuity = isDiscontinuity;
-            }
-        }
     }
 
     /**

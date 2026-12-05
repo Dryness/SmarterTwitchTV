@@ -809,6 +809,8 @@ function Play_loadData(synchronous, keepCurrentOnAds) {
             Play_AdBlockReloadSuppressUntil = 0;
             //A hold released by leaving the previous stream says nothing about this one
             Play_AdHoldEndedAt = 0;
+            //Neither does an ad free session kept for the previous one
+            Play_AdCleanSession = null;
         }
 
         //On resume to avoid out of sync resumes we run PP synchronous
@@ -862,24 +864,63 @@ function Play_AdBlockReload() {
     //A previous ad break is long over, start from the first player type again
     if (now - Play_AdBlockReloadLast > 180000) Play_AdBlockReloadRound = 0;
 
-    Play_AdBlockReloadLast = now;
-    Play_AdBlockReloadRound++;
-
     var playerTypes = ['embed', 'popout', 'autoplay'];
 
-    if (Play_AdBlockReloadRound > playerTypes.length) {
+    if (Play_AdBlockReloadRound >= playerTypes.length) {
         Play_AdBlockReloadRound = 0;
+        Play_AdBlockReloadLast = now;
         Play_AdBlockReloadSuppressUntil = now + 300000;
         PlayHLS_AdLog('every player type is serving ads, waiting out this ad break');
         return;
     }
 
-    PlayHLS_AdRetryToken = Play_live_token.replace('"playerType":"site"', '"playerType":"' + playerTypes[Play_AdBlockReloadRound - 1] + '"');
-    PlayHLS_AdLog('ad escape reload round ' + Play_AdBlockReloadRound + ' (' + playerTypes[Play_AdBlockReloadRound - 1] + ')');
+    PlayHLS_AdLog('ad escape reload round ' + (Play_AdBlockReloadRound + 1) + ' (' + playerTypes[Play_AdBlockReloadRound] + ')');
+
+    Play_AdEscapeWith(playerTypes[Play_AdBlockReloadRound++]);
+}
+
+//One escape round on a player type: its session is minted (or taken from the master playlist
+//cache) and probed, an ad free one replaces the current session, see PlayHLS
+function Play_AdEscapeWith(playerType) {
+    Play_AdBlockReloadLast = new Date().getTime();
+    PlayHLS_AdRetryToken = Play_live_token.replace('"playerType":"site"', '"playerType":"' + playerType + '"');
 
     //No loading dialog: the player waits on its still frame with the ads label, and a round
     //that finds no ad free session keeps it as is; a spinner every round would only flicker
     Play_loadData(false, true);
+}
+
+//An ad free session an escape round found while the picture was still playing, kept for the
+//freeze in case the break outlasts the stream buffered ahead: {channel, type, found at}
+var Play_AdCleanSession = null;
+//How long it is kept, no longer than the master playlist cache keeps its session
+var Play_AdCleanSessionTtl = 90000;
+
+//Called by PlayHLS when an escape round finds an ad free session. True when player 0, whose
+//stream the escape rounds reload, is not frozen yet, and the session is kept for the freeze
+//instead of switching to it now: the break may well be over before the buffer runs out, and a
+//session the probe wrongly called clean would bring the ads back for nothing
+function Play_AdCleanKept(channel, playerType) {
+    if (Play_AdHeld[0]) return false;
+
+    Play_AdCleanSession = {channel: channel, type: playerType, at: new Date().getTime()};
+
+    return true;
+}
+
+//The switch to the kept ad free session, without waiting for the next escape round. Its session
+//is still in the master playlist cache, the round only probes it once more
+function Play_AdCleanSwitch() {
+    var kept = Play_AdCleanSession;
+    var now = new Date().getTime();
+
+    Play_AdCleanSession = null;
+
+    if (!kept || now - kept.at > Play_AdCleanSessionTtl || kept.channel !== Play_data.data[6]) return;
+
+    PlayHLS_AdLog('the freeze came, switching to the kept ' + kept.type + ' session');
+
+    Play_AdEscapeWith(kept.type);
 }
 
 //Whether a main player is waiting on an ad hold (positions 0 to 3, previews excluded)
@@ -903,6 +944,11 @@ function Play_AdReloadKept() {
 function Play_AdHoldChanged(position, held) {
     if (Play_AdHeld[position] && !held && position < 4) Play_AdHoldEndedAt = new Date().getTime();
     Play_AdHeld[position] = held;
+
+    //The stream of player 0 froze while an ad free session was kept for this break: the break
+    //outlasted the buffer after all, switch to it now. The kept session is player 0's, the one
+    //the escape rounds reload, another player's freeze says nothing about it
+    if (held && position === 0) Play_AdCleanSwitch();
 
     OSInterface_SetAdHoldLabel(position, held ? STR_AD_IN_PROGRESS : '');
 }

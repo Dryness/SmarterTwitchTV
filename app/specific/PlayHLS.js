@@ -607,6 +607,7 @@ function PlayHLS_AdProbeResult(result, checkResult, check_1, check_2, check_3, c
     var live = check_1 === '1' && check_2 !== '1';
     var status = 0;
     var hasAds = false;
+    var playlist = '';
 
     try {
         var response = JSON.parse(result);
@@ -614,6 +615,7 @@ function PlayHLS_AdProbeResult(result, checkResult, check_1, check_2, check_3, c
         //'#EXT-X-CUE-OUT' is the SCTE-35 bracket some edge nodes emit without the
         //'stitched' DATERANGE, so a pure-SCTE pod must still count as ads
         status = response.status;
+        playlist = response.responseText;
         hasAds =
             live &&
             status === 200 &&
@@ -652,6 +654,18 @@ function PlayHLS_AdProbeResult(result, checkResult, check_1, check_2, check_3, c
         var current = state.current;
 
         delete PlayHLS_AdRetryStates[checkResult];
+
+        //An escape round that finds an ad free session while the picture still plays (the apk has
+        //stream buffered ahead of the break) keeps it for the freeze instead of switching now,
+        //see Play_AdCleanKept. Not the quality restore, it wants the full quality session it
+        //found, nor a full quality session for a stream that is on 360p already
+        var isRestore = String(checkResult) === String(PlayHLS_AdRestoreLoadId);
+        var from360p = PlayHLS_AdMainAutoplay && state.type !== 'autoplay';
+
+        if (PlayHLS_AdKeepsCurrent(checkResult) && !isRestore && !from360p && Play_AdCleanKept(check_3, state.type)) {
+            PlayHLS_AdKeepCurrent(checkResult, 'ad free ' + state.type + ' session found, keeping it in case the picture freezes');
+            return;
+        }
 
         //A clean autoplay session (a ladder end, or the autoplay escape round's own first try)
         //is still 360p, PlayHLS_AdRetryFinish schedules the quality restore
@@ -714,9 +728,12 @@ function PlayHLS_AdLadderType(attempt) {
 }
 
 //After an autoplay (360p) escape, reload the current stream once the ad break should be over,
-//restoring the normal quality (and the normal player type)
+//restoring the normal quality (and the normal player type). The first try comes early, a break is
+//often over by then, the ones after a try that still found ads follow at a slower pace
 var PlayHLS_AdRestoreScheduled = false;
-function PlayHLS_AdScheduleRestore() {
+var PlayHLS_AdRestoreFirstMs = 30000;
+var PlayHLS_AdRestoreNextMs = 45000;
+function PlayHLS_AdScheduleRestore(delay) {
     if (PlayHLS_AdRestoreScheduled) return;
 
     PlayHLS_AdRestoreScheduled = true;
@@ -741,7 +758,7 @@ function PlayHLS_AdScheduleRestore() {
                 PlayHLS_AdRestoreLoadId = Play_loadDataId;
             }
         },
-        75000
+        delay ? delay : PlayHLS_AdRestoreFirstMs
     );
 }
 
@@ -763,7 +780,7 @@ function PlayHLS_AdKeepCurrent(checkResult, message) {
 
     if (isRestore) {
         PlayHLS_AdRestoreLoadId = 0;
-        PlayHLS_AdScheduleRestore();
+        PlayHLS_AdScheduleRestore(PlayHLS_AdRestoreNextMs);
     }
 
     Play_AdReloadKept();
@@ -800,13 +817,24 @@ function PlayHLS_AdRetryFinishOriginal(checkResult, CheckId_x, CheckId_y, callBa
     return true;
 }
 
-//Whether the apk pauses on a preroll instead of playing it (APK 407+, AdPlaylistFilter preroll hold)
-function PlayHLS_AdApkHoldsPrerolls() {
-    if (typeof Main_IsOn_OSInterface === 'undefined' || !Main_IsOn_OSInterface) return false;
+//The feature number of the apk, the last part of its version, 0 in a browser
+function PlayHLS_AdApkNumber() {
+    if (typeof Main_IsOn_OSInterface === 'undefined' || !Main_IsOn_OSInterface) return 0;
 
     var parts = String(Main_IsOn_OSInterfaceVersion).split('.');
 
-    return parseInt(parts[parts.length - 1], 10) >= 407;
+    return parseInt(parts[parts.length - 1], 10) || 0;
+}
+
+//Whether the apk pauses on a preroll instead of playing it (APK 407+, AdPlaylistFilter preroll hold)
+function PlayHLS_AdApkHoldsPrerolls() {
+    return PlayHLS_AdApkNumber() >= 407;
+}
+
+//Whether the apk can start a live main player far enough behind the live edge for the ad filter to
+//skip an ad break (APK 408+, see OSInterface_SetAdShield)
+function PlayHLS_AdApkHasShield() {
+    return PlayHLS_AdApkNumber() >= 408;
 }
 
 //Hands a probed playlist to its load; type is the player type that minted it. A main player

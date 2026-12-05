@@ -970,6 +970,14 @@ function OSInterface_SetAdFilter(enable) {
     if (Main_IsOn_OSInterface) Android.SetAdFilter(enable);
 }
 
+//public void SetAdShield(boolean enable)
+//enable enable disable
+//Android specific: true, APK 408 or newer
+//Lets a live main player start far enough behind the live edge for the ad filter to skip an ad break
+function OSInterface_SetAdShield(enable) {
+    if (Main_IsOn_OSInterface && PlayHLS_AdApkHasShield()) Android.SetAdShield(enable);
+}
+
 //public void SetDebugLog(boolean enable)
 //enable enable disable
 //Android specific: true

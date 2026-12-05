@@ -21,11 +21,22 @@
 //Spacing for release maker not trow errors from jshint
 var version = {
     VersionBase: '3.0',
-    publishVersionCode: 407, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
-    ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/407/SmarterPurpleTV_3_0_407.apk',
+    publishVersionCode: 408, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
+    ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/408/SmarterPurpleTV_3_0_408.apk',
     WebVersion: 'December 04 2026',
-    WebTag: 819, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    WebTag: 820, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'December 04 2026 (Web 820 / APK 408)',
+            changes: [
+                'New: "Buffer through ads", below Block ads and off by default. The stream is watched about 20 seconds behind the live edge instead of close to it, so an ad break is covered by what is buffered ahead: a break up to about 20 seconds plays through without a freeze, a longer one only freezes for what is left of it. After the buffer was used, the stream builds it back at 95% speed and returns to normal speed once it is full',
+                'Improvement: during an ad break, a session without ads that is found while the picture still plays is kept for the freeze instead of reloading the stream right away, and is used at once when the freeze comes',
+                'Improvement: after a drop to 360p during an ad break, the quality is restored sooner: the first check comes after 30 seconds and the next ones every 45 seconds, instead of every 75 seconds',
+                'APK: a preview hitting an ad break no longer makes the stream being watched reload',
+                'APK: a short ad break, with the stream back right behind the ads, no longer ends with a second reload a few seconds after the picture returned',
+                'Needs APK 408 for "Buffer through ads" and the preview fix, older APKs keep the previous behaviour'
+            ]
+        },
         {
             title: 'December 04 2026 (Web 819)',
             changes: [

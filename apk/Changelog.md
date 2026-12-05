@@ -9,6 +9,16 @@ The App is divided in two part, **Apk** and **Web** you can check it version in 
 
 The app has a building update check function, so whenever there is a update a red text will show up bellow the main pages clock, also a short warning will pop on the screen let you know if is a **Apk** or **Web** update.
 
+December 04 2026 (3.0.408)
+==============
+
+* New: "Buffer through ads", below Block ads and off by default. The stream is watched about 20 seconds behind the live edge instead of close to it, so an ad break is covered by what is buffered ahead: a break up to about 20 seconds plays through without a freeze, a longer one only freezes for what is left of it. After the buffer was used, the stream builds it back at 95% speed and returns to normal speed once it is full
+* Improvement: during an ad break, a session without ads that is found while the picture still plays is kept for the freeze instead of reloading the stream right away, and is used at once when the freeze comes
+* Improvement: after a drop to 360p during an ad break, the quality is restored sooner: the first check comes after 30 seconds and the next ones every 45 seconds, instead of every 75 seconds
+* APK: a preview hitting an ad break no longer makes the stream being watched reload
+* APK: a short ad break, with the stream back right behind the ads, no longer ends with a second reload a few seconds after the picture returned
+* Needs APK 408 for "Buffer through ads" and the preview fix, older APKs keep the previous behaviour
+
 December 04 2026 (3.0.407)
 ==============
 

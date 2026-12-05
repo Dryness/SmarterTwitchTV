@@ -76,6 +76,7 @@ import androidx.media3.common.Metadata;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.Player;
+import androidx.media3.common.Player.PositionInfo;
 import androidx.media3.common.TrackGroup;
 import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.TrackSelectionParameters;
@@ -205,6 +206,8 @@ public class PlayerActivity extends Activity {
     private long SpeedCounter = 0L;
     private int mLowLatency = 0;
     private int mLowLatencyVod = 7;
+    //The ad shield (see AD_SHIELD_START_MS), set by the web side through SetAdShield
+    private boolean mAdShield = false;
     private boolean speedAdjustment = false;
     private boolean AlreadyStarted;
     private boolean onCreateReady;
@@ -307,6 +310,15 @@ public class PlayerActivity extends Activity {
         //Tied to the media source it was set for, a new stream never starts held
         boolean adHold;
         MediaSource adHoldSource;
+        //Where the next start picks up once an ad hold ended, see AdHoldEnd (one shot)
+        long adResumeOffsetMs = C.TIME_UNSET;
+        //Slowed down by the ad shield to rebuild its buffer, see AdShieldTick
+        boolean adShieldSlowed;
+        //What the ad shield last saw buffered ahead of this player, a new start begins below any
+        //real value so its first tick tells the buffer as still loading
+        long adShieldBufferedMs = -2000;
+        //The playback speed the web side asked for, the ad shield leaves anything but normal alone
+        float playbackSpeed = 1f;
 
         long ResumePosition;
         long LatencyOffSet;
@@ -396,9 +408,7 @@ public class PlayerActivity extends Activity {
 
             //When the ad filter can no longer hide a midroll ask the web to reload the stream,
             //the reload re-requests the token which often comes back ad free
-            AdPlaylistFilter.setAdReloadListener(
-                () -> runOnUiThread(() -> LoadUrlWebView("javascript:smartTwitchTV.Play_AdBlockReload()"))
-            );
+            AdPlaylistFilter.setAdReloadListener(() -> runOnUiThread(this::AdReloadRequest));
             //A held live edge started or ended, pause or resume the players it concerns
             AdPlaylistFilter.setAdHoldListener(() -> runOnUiThread(this::AdHoldCheck));
 
@@ -607,6 +617,13 @@ public class PlayerActivity extends Activity {
         AdHoldSet(4, false);
         AdHoldSet(PlayerObjPosition, previewHeld);
 
+        //The player that comes in runs at normal speed, the ad shield state of the slot was the old player's
+        PlayerObj[PlayerObjPosition].adShieldSlowed = PlayerObj[4].adShieldSlowed;
+        PlayerObj[PlayerObjPosition].adShieldBufferedMs = PlayerObj[4].adShieldBufferedMs;
+        PlayerObj[PlayerObjPosition].playbackSpeed = PlayerObj[4].playbackSpeed;
+        PlayerObj[PlayerObjPosition].adResumeOffsetMs = C.TIME_UNSET;
+        AdShieldScheduleTick();
+
         ExoPlayer tempPlayer = PlayerObj[PlayerObjPosition].player;
         PlayerObj[PlayerObjPosition].player = PlayerObj[4].player;
         PlayerObj[4].player = tempPlayer;
@@ -732,11 +749,17 @@ public class PlayerActivity extends Activity {
         }
         if (PlayerObj[PlayerObjPosition].adHold) AdHoldScheduleCheck();
 
+        //A new start plays at its own speed, the ad shield only slows a player down when needed
+        AdShieldSlow(PlayerObjPosition, false);
+        PlayerObj[PlayerObjPosition].adShieldBufferedMs = -2000;
+
         PlayerObj[PlayerObjPosition].player.setPlayWhenReady(!PlayerObj[PlayerObjPosition].adHold);
         if (PlayerObjPosition == 0) PlayerWallClockOffset = 0L;
-        PlayerObj[PlayerObjPosition].player.setMediaSource(PlayerObj[PlayerObjPosition].mediaSources, PlayerObj[PlayerObjPosition].ResumePosition);
+        PlayerObj[PlayerObjPosition].player.setMediaSource(PlayerObj[PlayerObjPosition].mediaSources, AdStartPositionMs(PlayerObjPosition));
 
         PlayerObj[PlayerObjPosition].player.prepare();
+
+        if (PlayerObjPosition < 4) AdShieldScheduleTick();
 
         KeepScreenOn(true);
 
@@ -780,6 +803,23 @@ public class PlayerActivity extends Activity {
 
     private int getLowLatency(int Type) {
         return Type == 1 ? mLowLatency : mLowLatencyVod;
+    }
+
+    //The low latency mode of a live player starting on a main position: none for a shielded one,
+    //it starts where the ad shield wants it (see AD_SHIELD_START_MS) and the player's own live
+    //offset logic must not pull it back towards the edge
+    private int getLowLatency(int Type, int position) {
+        return AdShieldApplies(Type, position) ? 0 : getLowLatency(Type);
+    }
+
+    //Whether the ad shield is on for a live player on this position: a main player (the previews
+    //excluded) with the ad filter on
+    private boolean AdShieldApplies(int Type, int position) {
+        return mAdShield && AdPlaylistFilter.enabled && Type == 1 && position < 4;
+    }
+
+    private boolean AdShieldApplies(int position) {
+        return PlayerObj[position] != null && AdShieldApplies(PlayerObj[position].Type, position);
     }
 
     private void ResetPPView() {
@@ -2552,6 +2592,19 @@ public class PlayerActivity extends Activity {
     //only at the window end is not the break yet, a few seconds of live content may still arrive
     private static final long AD_HOLD_STALL_MS = 1000;
 
+    //The ad shield. A live main player starts this far past the head of the playlist window instead
+    //of near the live edge, so the stream buffered ahead covers an ad break: the filter strips the
+    //ads and slides the window, a break up to about this size is skipped without a freeze and a
+    //longer one only freezes for what is left of it
+    //In milliseconds like every position this fork's setMediaSource takes
+    private static final long AD_SHIELD_START_MS = 6500;
+    //A shielded player back near the live edge, after a freeze that outlasted its buffer or as a
+    //preview taken over as the main player, plays slightly slower until it is this far behind the
+    //edge again, at normal speed once it is AD_SHIELD_MARGIN_MS further back
+    private static final long AD_SHIELD_TARGET_MS = 20000;
+    private static final long AD_SHIELD_MARGIN_MS = 2000;
+    private static final float AD_SHIELD_REARM_SPEED = 0.95f;
+
     //Pause once the player is still stuck in buffering after AD_HOLD_STALL_MS on a held playlist. Posted on
     //the player's CheckHandler, so reaching READY or a release cancels it
     private void AdHoldStartIfDry(int position) {
@@ -2623,7 +2676,7 @@ public class PlayerActivity extends Activity {
         else MainThreadHandler.removeCallbacks(AdHoldCheckRunnable);
     }
 
-    //The break is over, restart at the live edge: the paused position is long gone from the window
+    //The break is over, restart past it: the paused position is long gone from the window
     private void AdHoldEnd(int position) {
         if (BuildConfig.DEBUG) {
             Log.i(TAG, "AdHoldEnd position " + position);
@@ -2632,8 +2685,102 @@ public class PlayerActivity extends Activity {
         AdHoldSet(position, false);
 
         updateResumePosition(position);
+
+        //Start on the first live segment past the ads, not on the lead in of the break that was
+        //seen already. Read before the release, it comes from the player's current playlist
+        long resumeOffsetMs = AdPlaylistFilter.getResumeOffsetMs(AdHoldPlaylistPath(position));
+        PlayerObj[position].adResumeOffsetMs = resumeOffsetMs < 0 ? C.TIME_UNSET : resumeOffsetMs;
+
         SimpleReleasePlayer(position);
         SetupPlayer(position);
+    }
+
+    //Where a player starts. Its resume position, or for a live main player what the ad filter
+    //wants: after an ad hold the first live segment past the ads (see AdHoldEnd), otherwise with
+    //the ad shield on a little past the head of the window (see AD_SHIELD_START_MS)
+    private long AdStartPositionMs(int position) {
+        //A reset during an ad hold stays paused on the first frame of the freeze playlist (see
+        //SetupPlayer), a single segment: there is nothing to start past its head for
+        if (PlayerObj[position].adHold) return C.TIME_UNSET;
+
+        long resumeOffsetMs = PlayerObj[position].adResumeOffsetMs;
+        PlayerObj[position].adResumeOffsetMs = C.TIME_UNSET;
+
+        if (resumeOffsetMs != C.TIME_UNSET) return resumeOffsetMs;
+
+        return PlayerObj[position].ResumePosition == C.TIME_UNSET && AdShieldApplies(position) ? AD_SHIELD_START_MS : PlayerObj[position].ResumePosition;
+    }
+
+    //The ad filter can no longer hide a midroll on a playlist: ask the web side to reload the
+    //stream, the reload re-requests the token which often comes back ad free. Only for the main
+    //players, a preview hitting ads must not reload the stream being watched
+    private void AdReloadRequest() {
+        if (IsStopped) return;
+
+        for (int i = 0; i < PlayerAccount; i++) {
+            if (PlayerObj[i].player != null && AdPlaylistFilter.isAdHoldActive(AdHoldPlaylistPath(i))) {
+                LoadUrlWebView("javascript:smartTwitchTV.Play_AdBlockReload()");
+                return;
+            }
+        }
+    }
+
+    //Keeps the buffer of a shielded player deep. One that got back near the live edge, after a
+    //freeze that outlasted its buffer or as a preview taken over as the main player, plays slightly
+    //slower until AD_SHIELD_TARGET_MS of stream is buffered ahead again, then at normal speed
+    private final Runnable AdShieldTickRunnable = this::AdShieldTick;
+
+    private void AdShieldScheduleTick() {
+        MainThreadHandler.removeCallbacks(AdShieldTickRunnable);
+        MainThreadHandler.postDelayed(AdShieldTickRunnable, 5000);
+    }
+
+    private void AdShieldTick() {
+        if (IsStopped) return;
+
+        boolean again = false;
+
+        for (int i = 0; i < PlayerAccount; i++) {
+            if (!AdShieldApplies(i) || PlayerObj[i].player == null) continue;
+
+            again = true;
+
+            //Paused by the user or held by an ad break the buffer grows on its own, and a speed the
+            //web side asked for stays as it is
+            if (PlayerObj[i].adHold || !PlayerObj[i].player.getPlayWhenReady() || PlayerObj[i].playbackSpeed != 1f) {
+                AdShieldSlow(i, false);
+                continue;
+            }
+
+            long bufferedMs = PlayerObj[i].player.getBufferedPosition() - PlayerObj[i].player.getCurrentPosition();
+
+            //A buffer that grew since the last tick is still loading (a player that just started,
+            //or a slow moment on the line), slowing it down now would only hold it back
+            boolean loading = bufferedMs > PlayerObj[i].adShieldBufferedMs + 1000;
+
+            PlayerObj[i].adShieldBufferedMs = bufferedMs;
+
+            if (loading) continue;
+
+            if (bufferedMs < AD_SHIELD_TARGET_MS) AdShieldSlow(i, true);
+            else if (bufferedMs >= AD_SHIELD_TARGET_MS + AD_SHIELD_MARGIN_MS) AdShieldSlow(i, false);
+        }
+
+        if (again) MainThreadHandler.postDelayed(AdShieldTickRunnable, 5000);
+    }
+
+    private void AdShieldSlow(int position, boolean slow) {
+        if (PlayerObj[position].adShieldSlowed == slow) return;
+
+        PlayerObj[position].adShieldSlowed = slow;
+
+        if (BuildConfig.DEBUG) {
+            Log.i(TAG, "AdShield position " + position + (slow ? " rebuilding its buffer at " + AD_SHIELD_REARM_SPEED : " back at normal speed"));
+        }
+
+        if (PlayerObj[position].player != null) PlayerObj[position].player.setPlaybackParameters(
+            new PlaybackParameters(slow ? AD_SHIELD_REARM_SPEED : 1f)
+        );
     }
 
     //First check only reset the player as it may be stuck
@@ -2925,6 +3072,11 @@ public class PlayerActivity extends Activity {
         @JavascriptInterface
         public void SetAdFilter(boolean enable) {
             AdPlaylistFilter.setEnabled(enable);
+        }
+
+        @JavascriptInterface
+        public void SetAdShield(boolean enable) {
+            mAdShield = enable;
         }
 
         @JavascriptInterface
@@ -3234,7 +3386,7 @@ public class PlayerActivity extends Activity {
                                 Uri.parse(uri),
                                 mWebViewContext,
                                 Type,
-                                getLowLatency(Type),
+                                getLowLatency(Type, PlayerObjPosition),
                                 speedAdjustment,
                                 mainPlaylistString,
                                 userAgent
@@ -3277,7 +3429,7 @@ public class PlayerActivity extends Activity {
                         Uri.parse(uri),
                         mWebViewContext,
                         Type,
-                        getLowLatency(Type),
+                        getLowLatency(Type, position),
                         speedAdjustment,
                         mainPlaylistString,
                         userAgent
@@ -3538,7 +3690,7 @@ public class PlayerActivity extends Activity {
                     Uri.parse(uri),
                     mWebViewContext,
                     1,
-                    getLowLatency(1),
+                    getLowLatency(1, 0),
                     speedAdjustment,
                     mainPlaylistString,
                     userAgent
@@ -3571,7 +3723,7 @@ public class PlayerActivity extends Activity {
                     Uri.parse(uri),
                     mWebViewContext,
                     Type,
-                    getLowLatency(Type),
+                    getLowLatency(Type, 0),
                     speedAdjustment,
                     mainPlaylistString,
                     userAgent
@@ -3800,7 +3952,8 @@ public class PlayerActivity extends Activity {
                     boolean state = !PlayerObj[0].player.isPlaying();
 
                     for (int i = 0; i < PlayerAccount; i++) {
-                        if (PlayerObj[i].player != null) PlayerObj[i].player.setPlayWhenReady(state);
+                        //A player held by an ad break stays paused, the hold check restarts it once the break is over
+                        if (PlayerObj[i].player != null && !(state && PlayerObj[i].adHold)) PlayerObj[i].player.setPlayWhenReady(state);
                     }
 
                     KeepScreenOn(state);
@@ -3813,7 +3966,8 @@ public class PlayerActivity extends Activity {
         public void PlayPause(boolean state) {
             runOnUiThread(() -> {
                 for (int i = 0; i < PlayerAccount; i++) {
-                    if (PlayerObj[i].player != null) PlayerObj[i].player.setPlayWhenReady(state);
+                    //Same as above, an ad held player is not resumed by hand
+                    if (PlayerObj[i].player != null && !(state && PlayerObj[i].adHold)) PlayerObj[i].player.setPlayWhenReady(state);
                 }
 
                 KeepScreenOn(state);
@@ -3829,6 +3983,11 @@ public class PlayerActivity extends Activity {
         public void setPlaybackSpeed(float speed) {
             runOnUiThread(() -> {
                 for (int i = 0; i < PlayerAccount; i++) {
+                    PlayerObj[i].playbackSpeed = speed;
+
+                    //The speed asked for wins over the ad shield's
+                    PlayerObj[i].adShieldSlowed = false;
+
                     if (PlayerObj[i].player != null) PlayerObj[i].player.setPlaybackParameters(new PlaybackParameters(speed));
                 }
             });
@@ -4004,7 +4163,7 @@ public class PlayerActivity extends Activity {
                     Uri.parse(uri),
                     mWebViewContext,
                     1,
-                    getLowLatency(1),
+                    getLowLatency(1, position),
                     speedAdjustment,
                     mainPlaylistString,
                     userAgent
@@ -4145,6 +4304,42 @@ public class PlayerActivity extends Activity {
             this.position = position;
         }
 
+        //Why a player is not playing when the stall check finds it, for the debug log
+        private void logStall() {
+            if (!BuildConfig.DEBUG || PlayerObj[position].player == null) return;
+
+            ExoPlayer player = PlayerObj[position].player;
+
+            Log.i(
+                TAG,
+                "stall position " +
+                position +
+                " state " +
+                player.getPlaybackState() +
+                " suppression " +
+                player.getPlaybackSuppressionReason() +
+                " loading " +
+                player.isLoading() +
+                " playWhenReady " +
+                player.getPlayWhenReady() +
+                " position " +
+                player.getCurrentPosition() +
+                " buffered " +
+                player.getBufferedPosition() +
+                " totalBuffered " +
+                player.getTotalBufferedDuration() +
+                " duration " +
+                player.getDuration()
+            );
+        }
+
+        @Override
+        public void onPositionDiscontinuity(@NonNull PositionInfo oldPosition, @NonNull PositionInfo newPosition, int reason) {
+            if (BuildConfig.DEBUG) {
+                Log.i(TAG, "onPositionDiscontinuity position " + position + " " + oldPosition.positionMs + " -> " + newPosition.positionMs + " reason " + reason);
+            }
+        }
+
         @Override
         public void onTracksChanged(@NonNull Tracks tracks) {
             //onTracksChanged -> Called when the available or selected tracks change.
@@ -4231,6 +4426,7 @@ public class PlayerActivity extends Activity {
                             //Check if Player was released or is on pause
                             if (PlayerObj[position].player == null || !PlayerObj[position].player.isPlaying()) return;
 
+                            logStall();
                             PlayerEventListenerCheckCounter(position, 2, 0); //Player_Lag
                         },
                         Delay_ms
