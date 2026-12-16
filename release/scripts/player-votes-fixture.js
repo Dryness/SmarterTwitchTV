@@ -93,7 +93,8 @@ function makeDom() {
                     .split(' ')
                     .filter(item => item !== name)
                     .join(' ');
-            }
+            },
+            contains: name => node.className.split(' ').includes(name)
         };
         return node;
     };

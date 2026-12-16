@@ -179,37 +179,78 @@ function equal(value, expected, label) {
     s.PlayerUI_State.frames = [];
     w.push(prediction(w, {status: 'RESOLVED', winning_outcome_id: 'o1'}));
     w.advance(14000);
-    equal(w.countdown('prediction'), '', 'no hint of the result before the picture gets there');
+    equal(w.countdown('prediction') + w.countdown('prediction-result'), '', 'no hint of the result before the picture gets there');
     w.advance(1000);
-    equal(w.countdown('prediction'), 'Prediction result · 02:00', 'then the time left to see it, also after looking at the choices');
+    equal(w.countdown('prediction-result'), 'Prediction result · 02:00', 'then the time left to see it, also after looking at the choices');
     w.keepAlive(60000);
-    equal(w.countdown('prediction'), 'Prediction result · 01:00', 'counting down');
+    equal(w.countdown('prediction-result'), 'Prediction result · 01:00', 'counting down');
     w.push(prediction(w, {id: 'p2'}));
-    equal(w.countdown('prediction'), 'Prediction open · 02:00', 'a new prediction comes first');
+    equal(w.countdown('prediction'), 'Prediction open · 02:00', 'a new prediction has its own line');
+    equal(w.countdown('prediction-result'), 'Prediction result · 01:00', 'and leaves the result of the one before in place');
     s.PlayerUI_Show(1);
     s.PlayerUI_ActivateBar(4);
-    equal(w.countdown('prediction'), '', 'the drawer shows both, so it clears both');
+    equal(w.countdown('prediction'), '', 'the drawer clears the one it is about');
+    w.advance(1000);
+    equal(w.countdown('prediction-result'), '', 'and the result once its row was on screen');
     s.PlayerUI_State.frames = [];
 
     w.push(prediction(w, {id: 'p3'}));
     bet();
     w.push(prediction(w, {id: 'p3', status: 'CANCELED'}));
-    equal(w.countdown('prediction'), 'Prediction result · 02:00', 'a canceled bet is worth a look too');
+    equal(w.countdown('prediction-result'), 'Prediction result · 02:00', 'a canceled bet is worth a look too');
     w.keepAlive(120000);
-    equal(w.countdown('prediction'), '', 'for as long as it is kept');
+    equal(w.countdown('prediction-result'), '', 'for as long as it is kept');
 
     w.push(prediction(w, {id: 'p4'}));
     w.push(prediction(w, {id: 'p4', status: 'RESOLVED', winning_outcome_id: 'o1'}));
     w.advance(15000);
-    check(w.countdown('prediction') === '' && s.PlayVotes_Result('prediction').id === 'p4', 'no result countdown without a bet');
+    check(w.countdown('prediction-result') === '' && s.PlayVotes_Result('prediction').id === 'p4', 'no result countdown without a bet');
 
     w.push(poll());
     s.PlayVotes_Items.poll.mine = {choice: 'c1', points: 0};
     w.push(poll({status: 'COMPLETED'}));
-    equal(w.countdown('poll'), 'Poll result · 02:00', 'a poll the viewer voted in has one');
+    equal(w.countdown('poll-result'), 'Poll result · 02:00', 'a poll the viewer voted in has one');
     s.PlayerUI_Show(1);
     s.PlayerUI_ActivateBar(5);
-    equal(s.PlayerUI_Frame().group + w.countdown('poll'), 'poll', 'opening it clears it');
+    equal(s.PlayerUI_Frame().group + w.countdown('poll-result'), 'poll', 'opening it clears it');
+})();
+
+//The next one opens while the result of the one before is still on its way to the picture, and its choices fill the drawer
+(function () {
+    const w = makeWorld().start(),
+        s = w.s,
+        result = () => w.countdown('prediction-result');
+    w.push(prediction(w));
+    s.PlayVotes_Items.prediction.mine = {choice: 'o1', points: 590};
+    w.push(prediction(w, {status: 'RESOLVED', winning_outcome_id: 'o2'}));
+    w.advance(5000);
+    w.push(prediction(w, {id: 'p2', title: 'Next one'}));
+    equal(w.countdown('prediction') + result(), 'Prediction open · 02:00', 'the next one is on before the picture gets to the result');
+    w.advance(10000);
+    equal(w.countdown('prediction') + ' | ' + result(), 'Prediction open · 01:50 | Prediction result · 02:00', 'then both count down');
+    s.PlayVotes_Result('prediction').mine.result = 'LOSE';
+
+    const list = w.dom.get('player-ui-scroll');
+    s.PlayerUI_Show(1);
+    Object.assign(list, {clientHeight: 380, scrollHeight: 500});
+    s.PlayerUI_ActivateBar(4);
+    w.advance(3000);
+    equal(w.row(2), ' | Last result: No | You lost your bet · Will it $& work? · Your bet: 590 (Yes)', 'its row says how the bet ended');
+    equal(w.countdown('prediction') + result(), 'Prediction result · 01:57', 'a result below the edge of the drawer was not seen');
+    s.PlayVotes_Items.prediction.mine = {choice: 'o1', points: 70};
+    s.PlayVotes_Changed();
+    s.PlayerUI_State.frames = [];
+    w.advance(1000);
+    equal(w.countdown('prediction') + result(), 'Prediction result · 01:56', 'so it is still there after a bet on the next one');
+
+    s.PlayerUI_Show(1);
+    s.PlayerUI_ActivateBar(4);
+    w.press('DOWN');
+    w.press('DOWN');
+    list.scrollTop = 120;
+    s.PlayerUI_ScrollHints();
+    w.advance(1000);
+    equal(result(), '', 'and goes once the viewer scrolled down to it');
 })();
 
 //An open drawer already shows the result when it comes in
@@ -222,7 +263,10 @@ function equal(value, expected, label) {
     s.PlayVotes_Items.prediction.mine = {choice: 'o1', points: 10};
     w.push(prediction(w, {status: 'RESOLVED', winning_outcome_id: 'o1'}));
     w.advance(15000);
-    check(w.text('player-ui-info-status') === 'Result: Yes' && w.countdown('prediction') === '', 'no countdown for a result already on screen');
+    check(
+        w.text('player-ui-info-status') === 'Result: Yes' && w.countdown('prediction-result') === '',
+        'no countdown for a result already on screen'
+    );
 })();
 
 /* Where it is: the corner of the picture */
@@ -490,7 +534,7 @@ function equal(value, expected, label) {
     equal(w.s.PlayVotes_StatusText(item), 'Result: Yes', 'a recent result is there on arrival');
     equal(w.s.PlayVotes_OutcomeText(item), 'You won 1,330 points · ', 'with what the bet paid');
     check(w.s.PlayVotes_DetailText(item, item.choices[0], 40).endsWith('Your bet: 10'), "with the viewer's bet");
-    equal(w.countdown('prediction'), 'Prediction result · 01:15', 'and the time left to see it');
+    equal(w.countdown('prediction-result'), 'Prediction result · 01:15', 'and the time left to see it');
     w.keepAlive(60000 + 15000);
     equal(w.s.PlayVotes_Item('prediction'), null, 'its time counts from its end, not from the arrival');
     equal(join(600000).s.PlayVotes_Item('prediction'), null, 'an older one than the setting is not shown');
@@ -666,7 +710,7 @@ check(index.includes('src="specific/PlayVotes.js"') && index.includes('id="playe
 check(
     index.indexOf('id="user_feed"') < index.indexOf('id="player-votes-countdown"') &&
         index.indexOf('id="player-ui-paused"') < index.indexOf('id="player-votes-countdown"') &&
-        ['poll', 'prediction'].every(type => index.includes('id="player-votes-countdown-' + type + '"')),
+        ['poll-result', 'poll', 'prediction-result', 'prediction'].every(type => index.includes('id="player-votes-countdown-' + type + '"')),
     'and the countdown after the feed and the paused badge, which its styles look back at'
 );
 for (const name of new Set((code + settings).match(/\bSTR_VOTES_\w+/g))) {

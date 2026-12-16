@@ -570,23 +570,22 @@ function PlayVotes_HoldMs() {
 
 /* Countdown in the corner of the picture, with the look of the label of an ad break (AdHoldLabelSet in JAVA). */
 
-//The time left to take part, then the time left to see how it ended for the viewer who did.
-//Each one goes once the viewer took part or opened the drawer during it
-function PlayVotes_CountdownText(type) {
+//The time left to take part, until the viewer did or opened the drawer
+function PlayVotes_OpenText(type) {
+    var item = PlayVotes_Items[type];
+
+    if (!item || item.mine || PlayVotes_Phase(item) !== 'open' || item.seen === 'open') return '';
+
+    return (type === 'poll' ? STR_VOTES_POLL_COUNTDOWN : STR_VOTES_PREDICTION_COUNTDOWN).replace('%x', Play_timeMs(item.endsAt - PlayVotes_Now()));
+}
+
+//The time left to see how it ended, for the viewer who took part, until it was on screen in the drawer.
+//It has its own line: the next one often opens right away
+function PlayVotes_EndedText(type) {
     var item = PlayVotes_Items[type],
-        phase = item && PlayVotes_Phase(item),
-        canceled = phase === 'canceled' && item.mine,
+        canceled = item && item.mine && PlayVotes_Phase(item) === 'canceled',
         ended = canceled ? item : PlayVotes_Result(type),
         left;
-
-    if (PlayVotes_Setting(type) !== 1 || !PlayVotes_IsWatched()) return '';
-
-    if (phase === 'open' && !item.mine && item.seen !== phase) {
-        return (type === 'poll' ? STR_VOTES_POLL_COUNTDOWN : STR_VOTES_PREDICTION_COUNTDOWN).replace(
-            '%x',
-            Play_timeMs(item.endsAt - PlayVotes_Now())
-        );
-    }
 
     if (!ended || !ended.mine || ended.seen === PlayVotes_Phase(ended)) return '';
 
@@ -597,11 +596,18 @@ function PlayVotes_CountdownText(type) {
 
 function PlayVotes_Countdown() {
     var counting = false,
-        i = 0;
+        i = 0,
+        type,
+        show;
 
     for (i; i < PlayVotes_Types.length; i++) {
-        if (PlayVotes_Item(PlayVotes_Types[i])) counting = true;
-        Main_textContent('player-votes-countdown-' + PlayVotes_Types[i], PlayVotes_CountdownText(PlayVotes_Types[i]));
+        type = PlayVotes_Types[i];
+        show = PlayVotes_Setting(type) === 1 && PlayVotes_IsWatched();
+
+        if (PlayVotes_Item(type)) counting = true;
+
+        Main_textContent('player-votes-countdown-' + type, show ? PlayVotes_OpenText(type) : '');
+        Main_textContent('player-votes-countdown-' + type + '-result', show ? PlayVotes_EndedText(type) : '');
     }
 
     Main_clearTimeout(PlayVotes_CountdownId);
@@ -710,7 +716,6 @@ function PlayVotes_Render(frame, menu) {
 
     //What the viewer has looked at needs no countdown
     item.seen = PlayVotes_Phase(item);
-    if (frame.last) frame.last.seen = PlayVotes_Phase(frame.last);
     PlayVotes_Countdown();
 
     for (i; i < item.choices.length; i++) {
@@ -756,7 +761,18 @@ function PlayVotes_Tick() {
     var frame = PlayerUI_Frame();
 
     if (!frame || !PlayVotes_IsDrawer(frame.group)) Main_clearInterval(PlayVotes_TickId);
-    else PlayVotes_Changed();
+    else {
+        //The result of the one before is the last row, often below the edge: seen once nothing is left to scroll down to
+        if (
+            frame.last &&
+            frame.entries[frame.entries.length - 1] === 'last' &&
+            !Main_getElementById('player-ui-drawer').classList.contains('player-ui-more-below')
+        ) {
+            frame.last.seen = PlayVotes_Phase(frame.last);
+        }
+
+        PlayVotes_Changed();
+    }
 }
 
 function PlayVotes_Update(frame) {
@@ -797,7 +813,7 @@ function PlayVotes_Update(frame) {
         title = STR_VOTES_LAST_RESULT.replace('%x', function () {
             return PlayVotes_Winner(last);
         });
-        detail = last.title + (last.mine && last.mine.points ? STR_UI.separator + PlayVotes_MyBetText(last) : '');
+        detail = PlayVotes_OutcomeText(last) + last.title + (last.mine && last.mine.points ? STR_UI.separator + PlayVotes_MyBetText(last) : '');
         Main_textContentWithEle(row.querySelector('.player-ui-vote-title'), title);
         Main_textContentWithEle(row.querySelector('.player-ui-vote-detail'), detail);
         row.setAttribute('aria-label', title + ', ' + detail);
