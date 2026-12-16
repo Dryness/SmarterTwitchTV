@@ -118,6 +118,7 @@ function PlayVotes_SetChannel(channelId) {
     PlayVotes_Topics = topics.join();
     PlayVotes_Active = true;
     PlayVotes_Retries = 0;
+    PlayVotesCast_WatchOk();
     PlayVotes_WatchExpiry();
     PlayVotes_Connect();
 }
@@ -132,6 +133,7 @@ function PlayVotes_Close() {
     Main_clearTimeout(PlayVotes_WatchdogId);
     Main_clearTimeout(PlayVotes_ResultId);
     Main_clearTimeout(PlayVotes_ExpireId);
+    PlayVotesCast_Reset();
 
     PlayVotes_DropSocket();
 
@@ -645,17 +647,27 @@ function PlayVotes_CountdownPlace() {
 /* Player bar and drawer. PlayerUI owns the keys, the focus and the frames; this fills in the content. */
 
 function PlayVotes_IsDrawer(group) {
-    return PlayVotes_SettingKeys.hasOwnProperty(group);
+    return PlayVotes_SettingKeys.hasOwnProperty(group) || PlayVotesCast_IsStep(group);
 }
 
+function PlayVotes_Help(frame) {
+    var item = PlayVotes_FrameItem(frame);
+
+    if (frame.group === 'voteAmount') return STR_VOTES_AMOUNT_HELP;
+
+    return item && PlayVotes_Phase(item) === 'open' ? STR_UI.playerHelpList : STR_VOTES_HELP;
+}
+
+//The first drawer is named after what it shows, its steps carry it.
 //A result stays in an open drawer until the viewer closes it: past its time, and when the next one opens
 function PlayVotes_FrameItem(frame) {
-    var item = frame.result;
+    var item = frame.result,
+        type = frame.type || frame.group;
 
     //A canceled one has nothing to read, the next one may take its place
-    if (item && !item.gone && PlayVotes_ChannelId && (PlayVotes_Phase(item) === 'result' || !PlayVotes_Items[frame.group])) return item;
+    if (item && !item.gone && PlayVotes_ChannelId && (PlayVotes_Phase(item) === 'result' || !PlayVotes_Items[type])) return item;
 
-    return PlayVotes_Item(frame.group);
+    return PlayVotes_Item(type);
 }
 
 function PlayVotes_IsWatched() {
@@ -675,19 +687,22 @@ function PlayVotes_BarGroups() {
 
 //What was received changed: update what is on screen, and only rebuild it when it must
 function PlayVotes_Changed() {
-    var frame = PlayerUI_Frame();
+    var frame = PlayerUI_Frame(),
+        item;
 
     PlayVotes_Countdown();
 
     if (!frame || PlayerUI_State.suspended || PlayerUI_State.mode !== 1) return;
 
+    item = PlayVotes_FrameItem(frame);
+
     if (!PlayVotes_IsDrawer(frame.group)) {
         if (PlayerUI_State.barSignature !== PlayerUI_BarSignature()) PlayerUI_Render();
-    } else if (!PlayVotes_FrameItem(frame)) {
+    } else if (!item) {
         PlayerUI_State.frames.length = 1;
         PlayerUI_Render();
         PlayerUI_ScheduleHide();
-    } else if (frame.signature !== PlayVotes_Signature(frame, PlayVotes_FrameItem(frame))) {
+    } else if (PlayVotesCast_Expire() || frame.signature !== PlayVotes_Signature(frame, item)) {
         PlayerUI_Render();
     } else PlayVotes_Update(frame);
 }
@@ -702,7 +717,14 @@ function PlayVotes_LastResult(frame, item) {
 function PlayVotes_Signature(frame, item) {
     var last = PlayVotes_LastResult(frame, item);
 
-    return [item.id, last ? last.id : '', PlayVotes_Phase(item), item.mine ? item.mine.choice : '', PlayerUI_BarSignature()].join();
+    return [
+        item.id,
+        last ? last.id : '',
+        PlayVotes_Phase(item),
+        item.mine ? item.mine.choice : '',
+        PlayerUI_BarSignature(),
+        PlayVotesCast_Signature(frame, item)
+    ].join();
 }
 
 function PlayVotes_Render(frame, menu) {
@@ -723,20 +745,23 @@ function PlayVotes_Render(frame, menu) {
     item.seen = PlayVotes_Phase(item);
     PlayVotes_Countdown();
 
-    for (i; i < item.choices.length; i++) {
-        row = PlayVotes_AddRow(frame, menu, i);
-        PlayVotes_AddSpan(row, 'player-ui-vote-share');
-        PlayVotes_AddSpan(row, 'player-ui-vote-title');
-        PlayVotes_AddSpan(PlayVotes_AddSpan(row, 'player-ui-vote-bar'), 'player-ui-vote-fill');
-        PlayVotes_AddSpan(row, 'player-ui-vote-detail');
-        frame.entries.push('vote:' + item.choices[i].id);
-    }
+    if (PlayVotesCast_IsStep(frame.group)) PlayVotesCast_Render(frame, item, menu);
+    else {
+        for (i; i < item.choices.length; i++) {
+            row = PlayVotes_AddRow(frame, menu, i);
+            PlayVotes_AddSpan(row, 'player-ui-vote-share');
+            PlayVotes_AddSpan(row, 'player-ui-vote-title');
+            PlayVotes_AddSpan(PlayVotes_AddSpan(row, 'player-ui-vote-bar'), 'player-ui-vote-fill');
+            PlayVotes_AddSpan(row, 'player-ui-vote-detail');
+            frame.entries.push('vote:' + item.choices[i].id);
+        }
 
-    if (frame.last) {
-        row = PlayVotes_AddRow(frame, menu, i);
-        PlayVotes_AddSpan(row, 'player-ui-vote-title');
-        PlayVotes_AddSpan(row, 'player-ui-vote-detail');
-        frame.entries.push('last');
+        if (frame.last) {
+            row = PlayVotes_AddRow(frame, menu, i);
+            PlayVotes_AddSpan(row, 'player-ui-vote-title');
+            PlayVotes_AddSpan(row, 'player-ui-vote-detail');
+            frame.entries.push('last');
+        }
     }
 
     PlayVotes_Update(frame);
@@ -744,7 +769,7 @@ function PlayVotes_Render(frame, menu) {
 }
 
 function PlayVotes_AddRow(frame, menu, index) {
-    var row = Navigation_Button(menu, 'player-ui-vote-' + index, '', noop_fun);
+    var row = Navigation_Button(menu, 'player-ui-vote-' + index, '', PlayVotesCast_Click.bind(null, index));
 
     row.className += ' player-ui-vote';
     row.onfocus = PlayerUI_SetIndex.bind(null, index, frame.group);
@@ -790,9 +815,15 @@ function PlayVotes_Update(frame) {
         share,
         last;
 
-    Main_textContent('player-ui-info-title', item.title);
-    Main_textContent('player-ui-info-status', PlayVotes_StatusText(item));
+    Main_textContent('player-ui-info-status', PlayVotesCast_Message || PlayVotes_StatusText(item));
     Main_textContent('player-ui-info-points', item.type === 'prediction' ? PlayVotes_OutcomeText(item) + PlayVotes_BalanceText() : '');
+
+    if (PlayVotesCast_IsStep(frame.group)) {
+        PlayVotesCast_Update(frame, item);
+        return;
+    }
+
+    Main_textContent('player-ui-info-title', item.title);
 
     for (i; i < item.choices.length; i++) {
         row = Main_getElementById('player-ui-vote-' + i);

@@ -860,13 +860,41 @@ function en_USLang() {
     STR_VOTES_NO_COUNTDOWN = 'Yes, without timers';
     STR_VOTES_PREDICTIONS_SETTING = 'Channel point predictions';
     STR_VOTES_PREDICTIONS_SETTING_SUMMARY =
-        'Adds a Prediction button to the player menu when the streamer starts one, with the choices and the odds. A timer in the corner shows how long you have to bet. Once a prediction you bet on ends, it shows how long you can still see the result.';
+        'Adds a Prediction button to the player menu when the streamer starts one, so you can bet channel points. A timer in the corner shows how long you have to bet. Once a prediction you bet on ends, it shows how long you can still see the result.';
     STR_VOTES_POLLS_SETTING = 'Polls';
     STR_VOTES_POLLS_SETTING_SUMMARY =
-        'Adds a Poll button to the player menu when the streamer starts one, with the choices and the votes. A timer in the corner shows how long you have to vote. Once a poll you voted in ends, it shows how long you can still see the result.';
+        'Adds a Poll button to the player menu when the streamer starts one, so you can vote. A timer in the corner shows how long you have to vote. Once a poll you voted in ends, it shows how long you can still see the result.';
     STR_VOTES_KEEP_SETTING = 'Keep poll and prediction results for';
     STR_VOTES_KEEP_SETTING_SUMMARY = 'How long the result of the last poll and the last prediction can be viewed in the player menu.';
     STR_VOTES_LAST_RESULT = 'Last result: %x';
+    STR_VOTES_AMOUNT = 'How many points?';
+    STR_VOTES_CONFIRM = 'Are you sure?';
+    STR_VOTES_AMOUNT_TOTAL = '{points} points';
+    STR_VOTES_AMOUNT_RANGE = 'From {min} to {max} points';
+    STR_VOTES_AMOUNT_MIN = 'The smallest bet is {points} points.';
+    STR_VOTES_AMOUNT_HELP = '{left}{right} Digit    {up}{down} Change    {ok} Next    {back} Return';
+    //{won} is what the bet would pay back in total, {left} the points left after placing it
+    STR_VOTES_AMOUNT_DETAIL = 'Pays about {won} if it wins · Leaves {left}';
+    STR_VOTES_BET_ON = 'Bet on "{choice}"';
+    STR_VOTES_BET_POINTS_ON = 'Bet {points} points on "{choice}"';
+    STR_VOTES_VOTE_FOR = 'Vote for "{choice}"';
+    STR_VOTES_BALANCE_AFTER = 'Your points: {points} ({left} after this bet)';
+    STR_VOTES_SEND_BET = 'Place the bet';
+    STR_VOTES_SEND_VOTE = 'Vote';
+    STR_VOTES_NO_UNDO = 'A bet cannot be taken back';
+    STR_VOTES_SENDING = 'Sending…';
+    STR_VOTES_BET_SENT = 'Your bet is placed.';
+    STR_VOTES_VOTE_SENT = 'Your vote is in.';
+    STR_VOTES_NO_ANSWER_BET = 'No answer from Twitch. Look for "Your bet" below before you try again.';
+    STR_VOTES_NO_ANSWER_VOTE = 'No answer from Twitch. Look for "Your vote" below before you try again.';
+    //{reason} comes from Twitch, in English
+    STR_VOTES_REFUSED = 'Twitch refused it: {reason}';
+    STR_VOTES_TOO_LATE = 'Too late, it has closed.';
+    STR_VOTES_SIGN_IN_FIRST = 'Sign in to take part.';
+    STR_VOTES_ALREADY_VOTED = 'You already voted.';
+    STR_VOTES_OTHER_CHOICE = 'You already bet on "{choice}".';
+    STR_VOTES_POINTS_LOADING = 'Still loading your points, try again in a moment.';
+    STR_VOTES_NOT_ENOUGH = 'You do not have enough points to bet.';
     STR_VOTES_WON = 'You won %x points';
     STR_VOTES_LOST = 'You lost your bet';
     STR_VOTES_REFUNDED = 'Your points were refunded';

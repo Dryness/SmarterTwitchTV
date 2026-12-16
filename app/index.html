@@ -3918,9 +3918,8 @@
             #player-ui-info-status,
             #player-ui-info-points {
                 font-size: 90%;
-                white-space: nowrap;
+                max-height: 2.6em;
                 overflow: hidden;
-                text-overflow: ellipsis;
             }
             .player-ui-has-info #player-ui-scroll {
                 top: 11.2em;
@@ -3934,6 +3933,56 @@
             .player-ui-vote-fill,
             .player-ui-vote-detail {
                 display: block;
+            }
+            /* The amount of a bet: a column per digit with an arrow above and below it */
+            .player-ui-vote-digits {
+                display: block;
+                margin: 0.1em 0 0.5em;
+                font-size: 150%;
+                text-align: center;
+                white-space: nowrap;
+            }
+            #player-ui-menu .player-ui-vote-digit {
+                display: inline-block;
+                width: 1.9em;
+                margin: 0 0.1em;
+                padding: 0.4em 0;
+                text-align: center;
+            }
+            .player-ui-vote-separator {
+                margin: 0 0.12em;
+            }
+            .player-ui-vote-number {
+                display: block;
+                line-height: 1.4;
+            }
+            .player-ui-vote-up,
+            .player-ui-vote-down {
+                display: block;
+                width: 0;
+                height: 0;
+                margin: 0 auto;
+                border-left: 0.32em solid transparent;
+                border-right: 0.32em solid transparent;
+            }
+            .player-ui-vote-up {
+                border-bottom: 0.42em solid currentColor;
+            }
+            .player-ui-vote-down {
+                border-top: 0.42em solid currentColor;
+            }
+            .player-ui-vote-note {
+                display: block;
+                font-size: 85%;
+                line-height: 1.5;
+                text-align: center;
+            }
+            #player-ui-vote-range {
+                opacity: 0.85;
+            }
+            /* A step's row without a second line */
+            .player-ui-vote-detail:empty {
+                display: none;
             }
             .player-ui-vote-title {
                 overflow: hidden;
@@ -6078,6 +6127,7 @@
         <script src="specific/PlayMulti.js" defer></script>
         <script src="specific/PlayRaid.js" defer></script>
         <script src="specific/PlayVotes.js" defer></script>
+        <script src="specific/PlayVotesCast.js" defer></script>
         <script src="specific/PlayEtc.js" defer></script>
         <script src="specific/PlayExtra.js" defer></script>
         <script src="specific/PlayClip.js" defer></script>
