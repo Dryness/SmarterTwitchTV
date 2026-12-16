@@ -25,24 +25,27 @@
 //What Twitch takes from each viewer per prediction, as on its site
 var PlayVotesCast_MinPoints = 10;
 var PlayVotesCast_MaxPoints = 250000;
-//An OK this soon after the confirmation shows is a double press, not an answer to it
-var PlayVotesCast_ConfirmWaitMs = 500;
+//An OK this soon after the confirmation shows is a double press, not an answer to it. Longer than the half second
+//a held key takes to start repeating
+var PlayVotesCast_ConfirmWaitMs = 700;
 
 //TV WebViews repeat the key down of a held key without marking it (event.repeat stays false), so follow the key itself
 var PlayVotesCast_Watching = false;
 var PlayVotesCast_OkDown = false;
 var PlayVotesCast_OkHeld = false;
 
-//What is on its way: {type, id, choice, points}
+//What is on its way: {serial, key, type, id, choice, points}
 var PlayVotesCast_Sending = null;
+//One for every send, so a late answer is never taken for the one to the next
+var PlayVotesCast_Serial = 0;
 var PlayVotesCast_SendingId = null;
 //For an answer that never comes back through the bridge. Longer than the request can take: 20 seconds to connect, 20 to read
 var PlayVotesCast_SendingMs = 45000;
 var PlayVotesCast_Message = '';
 var PlayVotesCast_MessageId = null;
 var PlayVotesCast_MessageMs = 6000;
-//Kept while a bet got no answer: trying the same one again with the same id can't count twice
-var PlayVotesCast_Transaction = {key: '', id: ''};
+//The ids of what got no clear answer, by what was sent: trying the same one again with the same id can't count twice
+var PlayVotesCast_Transactions = {};
 
 function PlayVotesCast_Reset() {
     Main_clearTimeout(PlayVotesCast_MessageId);
@@ -163,9 +166,14 @@ function PlayVotesCast_Enter(frame) {
 
     if (PlayVotesCast_OkHeld || !item || !frame.entries.length) return;
 
+    //Phone chat pauses the drawer: the step can still be about the one before
+    if (PlayVotesCast_Expire()) return;
+
     if (frame.group === 'voteConfirm') {
         if (frame.index) PlayerUI_Back();
         else if (new Date().getTime() - frame.shownAt >= PlayVotesCast_ConfirmWaitMs) PlayVotesCast_Send(frame, item);
+        //Wait again: some remotes send a held key as one press after the other
+        else frame.shownAt = new Date().getTime();
     } else if (frame.group === 'voteAmount') {
         if (frame.points < PlayVotesCast_MinPoints) {
             PlayVotesCast_Say(PlayVotesCast_Fill(STR_VOTES_AMOUNT_MIN, {points: PlayVotesCast_MinPoints}));
@@ -394,15 +402,16 @@ function PlayVotesCast_Send(frame, item) {
 
     if (PlayVotesCast_Sending || PlayVotes_Phase(item) !== 'open') return;
 
-    if (PlayVotesCast_Transaction.key !== key) PlayVotesCast_Transaction = {key: key, id: PlayVotesCast_NewId()};
+    if (!PlayVotesCast_Transactions[key]) PlayVotesCast_Transactions[key] = PlayVotesCast_NewId();
 
     input = poll
-        ? {pollID: item.id, choiceID: frame.choice, userID: AddUser_UsernameArray[0].id + '', voteID: PlayVotesCast_Transaction.id}
-        : {eventID: item.id, outcomeID: frame.choice, points: frame.points, transactionID: PlayVotesCast_Transaction.id};
+        ? {pollID: item.id, choiceID: frame.choice, userID: AddUser_UsernameArray[0].id + '', voteID: PlayVotesCast_Transactions[key]}
+        : {eventID: item.id, outcomeID: frame.choice, points: frame.points, transactionID: PlayVotesCast_Transactions[key]};
 
-    PlayVotesCast_Sending = {type: item.type, id: item.id, choice: frame.choice, points: frame.points};
+    PlayVotesCast_Serial++;
+    PlayVotesCast_Sending = {serial: PlayVotesCast_Serial, key: key, type: item.type, id: item.id, choice: frame.choice, points: frame.points};
     PlayVotesCast_SendingId = Main_setTimeout(
-        PlayVotesCast_SendSuccess.bind(null, {status: 0, responseText: ''}, 0, PlayVotes_Generation),
+        PlayVotesCast_SendSuccess.bind(null, {status: 0, responseText: ''}, 0, PlayVotesCast_Serial),
         PlayVotesCast_SendingMs,
         PlayVotesCast_SendingId
     );
@@ -413,7 +422,7 @@ function PlayVotesCast_Send(frame, item) {
         PlayVotesCast_SendSuccess,
         noop_fun,
         0,
-        PlayVotes_Generation,
+        PlayVotesCast_Serial,
         'POST',
         JSON.stringify({
             query: poll
@@ -433,8 +442,8 @@ function PlayVotesCast_SendSuccess(obj, key, id) {
         answer = null,
         result;
 
-    //The viewer left the channel meanwhile
-    if (id !== PlayVotes_Generation || !sent) return;
+    //The viewer left the channel meanwhile, or this one was given up on and another may be on its way
+    if (!sent || id !== sent.serial) return;
 
     PlayVotesCast_Sending = null;
     Main_clearTimeout(PlayVotesCast_SendingId);
@@ -450,14 +459,16 @@ function PlayVotesCast_SendSuccess(obj, key, id) {
     if (obj.status === 401 || obj.status === 403) {
         AddCode_validateToken(0);
         PlayVotesCast_Say(STR_VOTES_SIGN_IN_FIRST);
-    } else if (obj.status === 200 && answer && (answer.errors || (result && result.error))) {
-        PlayVotesCast_Transaction = {key: '', id: ''};
-        PlayVotesCast_Say(PlayVotesCast_Fill(STR_VOTES_REFUSED, {reason: PlayVotesCast_Reason(answer, result)}));
-    } else if (!result) {
-        //It may have gone through. The state asked for below shows whether it did
+    } else if (result && result.error && result.error.code) {
+        delete PlayVotesCast_Transactions[sent.key];
+        //Codes like NOT_ENOUGH_POINTS
+        PlayVotesCast_Say(PlayVotesCast_Fill(STR_VOTES_REFUSED, {reason: String(result.error.code).toLowerCase().replace(/_/g, ' ')}));
+    } else if (!result || result.error || answer.errors) {
+        //It may have gone through, also with an API error like a timeout. The state asked for below shows whether it did
+        if (answer && answer.errors) Main_Log('PlayVotesCast_SendSuccess ' + JSON.stringify(answer.errors));
         PlayVotesCast_Say(sent.type === 'poll' ? STR_VOTES_NO_ANSWER_VOTE : STR_VOTES_NO_ANSWER_BET);
     } else {
-        PlayVotesCast_Transaction = {key: '', id: ''};
+        delete PlayVotesCast_Transactions[sent.key];
 
         if (item && item.id === sent.id) {
             item.mine = {choice: sent.choice, points: (item.mine ? item.mine.points : 0) + sent.points};
@@ -468,11 +479,4 @@ function PlayVotesCast_SendSuccess(obj, key, id) {
 
     //The real points and bet, whatever the answer was
     PlayVotes_Load();
-}
-
-//Twitch answers with codes like NOT_ENOUGH_POINTS
-function PlayVotesCast_Reason(answer, result) {
-    var reason = result && result.error ? result.error.code : answer.errors[0].message;
-
-    return String(reason).toLowerCase().replace(/_/g, ' ');
 }

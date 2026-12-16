@@ -78,7 +78,7 @@ function open(type, options, user) {
     equal(mutations(w).length, 0, 'nothing sent before the confirmation');
     w.press('ENTER');
     equal(mutations(w).length, 0, 'a double press does not confirm');
-    w.advance(600);
+    w.advance(800);
     w.press('ENTER');
     equal(mutations(w).length, 1, 'OK sends it');
     const input = mutations(w)[0].body.variables.input;
@@ -124,6 +124,41 @@ function open(type, options, user) {
     w.hold('ENTER', 5000);
     equal(mutations(w).length, 1, 'a press of its own on the confirmation sends one bet, however long');
 })();
+
+//Nor does a remote that sends a held key as one press after the other
+for (const every of [50, 110, 300, 600]) {
+    const w = open('poll');
+    for (let held = 0; held < 10000; held += every) {
+        w.press('ENTER');
+        w.advance(every);
+    }
+    equal(w.group(), 'voteConfirm', 'presses every ' + every + ' ms stop at the confirmation');
+    equal(mutations(w).length, 0, 'and send nothing');
+    w.advance(800);
+    w.press('ENTER');
+    equal(mutations(w).length, 1, 'a press of its own after them does');
+}
+
+/* A step left open under the phone chat, with the next prediction on when it comes back */
+for (const step of ['voteAmount', 'voteConfirm']) {
+    const w = open('prediction'),
+        s = w.s;
+    s.UIFocus_Suspend = () => {};
+    s.Play_ForceShowPannel = () => {};
+    w.bet();
+    if (step === 'voteAmount') w.press('RETURN');
+    equal(w.group(), step, 'at ' + step);
+    s.PlayerUI_SuspendPhone();
+    w.push(prediction(w, {status: 'CANCELED'}));
+    w.push(prediction(w, {id: 'p2', title: 'The next one'}));
+    w.advance(5000);
+    s.PlayerUI_State.suspended = false;
+    w.press('ENTER');
+    equal(mutations(w).length, 0, 'OK does not send the old choice to the next prediction');
+    equal(w.group(), 'prediction', 'it goes back to the choices');
+    equal(w.text('player-ui-info-title'), 'The next one', 'of the one on now');
+    equal(w.status(), 'Too late, it has closed.', 'and says why');
+}
 
 /* Cancel and Back */
 (function () {
@@ -236,7 +271,7 @@ function open(type, options, user) {
 (function () {
     let w = open('prediction');
     w.bet();
-    w.advance(600);
+    w.advance(800);
     w.push(prediction(w, {status: 'LOCKED'}));
     equal(w.group(), 'prediction', 'a locked prediction goes back to the choices');
     equal(w.status(), 'Too late, it has closed.', 'and says why');
@@ -276,7 +311,7 @@ function open(type, options, user) {
 
     w = open('prediction');
     w.bet();
-    w.advance(600);
+    w.advance(800);
     w.push(prediction(w, {id: 'p2', title: 'Another', outcomes: [{id: 'z1', title: 'Z', total_points: 0, total_users: 0}]}));
     equal(w.group(), 'prediction', 'a bet never moves over to another prediction');
     equal(w.text('player-ui-info-title'), 'Another', 'the new one is shown');
@@ -292,8 +327,14 @@ function open(type, options, user) {
     function bet() {
         const w = open('prediction');
         w.bet();
-        w.advance(600);
+        w.advance(800);
         w.press('ENTER');
+        w.sentId = index => mutations(w)[index].body.variables.input.transactionID;
+        w.again = () => {
+            w.bet();
+            w.advance(800);
+            w.press('ENTER');
+        };
         return w;
     }
 
@@ -304,8 +345,25 @@ function open(type, options, user) {
     equal(w.s.PlayVotes_Items.prediction.mine, null, 'and marks no bet');
 
     w = bet();
-    w.reply(200, {errors: [{message: 'failed integrity check'}], data: {result: null}});
-    equal(w.status(), 'Twitch refused it: failed integrity check', 'an API error is shown too');
+    const refused = w.sentId(0);
+    w.reply(200, {data: {result: {error: {code: 'NOT_ENOUGH_POINTS'}}}});
+    w.again();
+    check(w.sentId(1) !== refused, 'a refused bet is over, the next try is a new one');
+
+    //An API error is no proof that nothing was bet
+    for (const answer of [
+        {errors: [{message: 'service timeout'}], data: {result: null}},
+        {errors: [{message: 'service timeout'}]},
+        {errors: [{message: 'service timeout'}], data: {result: {error: null}}},
+        {data: {result: {error: {}}}}
+    ]) {
+        w = bet();
+        w.reply(200, answer);
+        check(w.status().startsWith('No answer from Twitch.'), 'an API error is not called a refusal: ' + JSON.stringify(answer));
+        equal(w.s.PlayVotes_Items.prediction.mine, null, 'nor a success');
+        w.again();
+        equal(w.sentId(1), w.sentId(0), 'and the same bet tried again keeps its id');
+    }
 
     w = bet();
     w.reply(401, {});
@@ -334,12 +392,12 @@ function open(type, options, user) {
     );
     check(w.row(0).endsWith('Your bet: 10'), 'if it went through, the bet shows');
     w.bet();
-    w.advance(600);
+    w.advance(800);
     w.press('ENTER');
     equal(mutations(w)[1].body.variables.input.transactionID, first, 'the same bet tried again keeps its id, so it can not count twice');
     w.reply(200, {data: {result: {error: null}}});
     w.bet();
-    w.advance(600);
+    w.advance(800);
     w.press('ENTER');
     check(mutations(w)[2].body.variables.input.transactionID !== first, 'a new bet after an answer gets a new id');
 
@@ -349,6 +407,35 @@ function open(type, options, user) {
         w.socket().message({type: 'keepalive'});
     }
     check(w.status().startsWith('No answer from Twitch.'), 'an answer that never comes does not block the drawer');
+
+    //The answer to a bet that was given up on, with another one on its way
+    for (const late of [{data: {result: {error: null}}}, {data: {result: {error: {code: 'EVENT_NOT_ACTIVE'}}}}]) {
+        w = bet();
+        const old = mutations(w)[0],
+            answer = (call, object) => {
+                const asked = w.http.indexOf(call);
+                w.http[asked].success({status: 200, responseText: JSON.stringify(object)}, call.key, call.checkResult);
+            };
+        w.keepAlive(45000);
+        check(w.status().startsWith('No answer from Twitch.'), 'the first bet is given up on');
+        w.press('DOWN');
+        w.again();
+        equal(mutations(w)[1].body.variables.input.outcomeID, 'o2', 'another bet is sent');
+        answer(old, late);
+        equal(w.status(), 'Sending…', 'the late answer is not taken for the one to the second bet');
+        equal(w.s.PlayVotes_Items.prediction.mine, null, 'and marks no bet');
+        w.press('ENTER');
+        equal(w.group(), 'prediction', 'and allows no third one meanwhile');
+        w.keepAlive(45000);
+        check(w.status().startsWith('No answer from Twitch.'), 'the second bet still gets its own time');
+        w.again();
+        equal(w.sentId(2), w.sentId(1), 'and keeps its id');
+        answer(mutations(w)[2], {data: {result: {error: {code: 'EVENT_NOT_ACTIVE'}}}});
+        w.press('UP');
+        w.again();
+        equal(mutations(w)[3].body.variables.input.outcomeID, 'o1', 'back to the first bet');
+        equal(w.sentId(3), w.sentId(0), 'which has its own id still');
+    }
 
     w = bet();
     const call = w.http[w.http.length - 1];
@@ -365,7 +452,7 @@ function open(type, options, user) {
     equal(w.group(), 'voteConfirm', 'a vote needs no amount');
     equal(w.text('player-ui-info-title'), 'Vote for "Overwatch"', 'it names the choice');
     equal(w.text('player-ui-info-points'), '', 'and takes no points');
-    w.advance(600);
+    w.advance(800);
     w.press('ENTER');
     const input = mutations(w)[0].body.variables.input;
     equal([input.pollID, input.choiceID, input.userID].join(), 'v1,c2,42', 'the right vote is sent');
@@ -438,7 +525,7 @@ function open(type, options, user) {
     check(w.countdown('poll'), 'there before the vote');
     w.press('ENTER');
     equal(w.countdown('poll'), '', 'the steps of a vote are in the drawer too');
-    w.advance(600);
+    w.advance(800);
     w.press('ENTER');
     w.reply(200, {data: {result: {error: null}}});
     w.s.PlayVotes_Items.poll.seen = undefined;
