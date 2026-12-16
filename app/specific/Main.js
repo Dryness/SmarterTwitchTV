@@ -3838,6 +3838,9 @@ function Main_onNewIntentClearPlay() {
     PlayVod_isOn = false;
     PlayClip_isOn = false;
 
+    PlayRaid_Close();
+    PlayVotes_Close();
+
     if (Play_MultiEnable) {
         //Make sure PP is disabled first, then disable Multistream at last close all players
         PlayExtra_PicturePicture = false;

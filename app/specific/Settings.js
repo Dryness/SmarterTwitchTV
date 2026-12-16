@@ -732,6 +732,19 @@ var Settings_value = {
         values: ['no', 'yes'],
         defaultValue: 1
     },
+    player_predictions: {
+        values: ['no', 'yes', 'no countdown'],
+        defaultValue: 2
+    },
+    player_polls: {
+        values: ['no', 'yes', 'no countdown'],
+        defaultValue: 2
+    },
+    player_votes_keep: {
+        //Minutes, PlayVotes_KeepMinutes
+        values: ['2', '5', '10', '30', '60'],
+        defaultValue: 1
+    },
     show_chatters: {
         //Migrated to dialog
         values: ['no', 'chatters', 'viewers'],
@@ -1109,6 +1122,21 @@ function Settings_SetSettings() {
     div += Settings_Content('vod_seek', [STR_ENTER_TO_OPEN], STR_VOD_SEEK, null);
     div += Settings_Content('playerend_opt', [STR_ENTER_TO_OPEN], STR_END_DIALOG_OPT, null);
     div += Settings_Content('points_opt', [STR_ENTER_TO_OPEN], STR_POINTS_OPT, null);
+    div += Settings_Content(
+        'player_predictions',
+        [STR_NO, STR_YES, STR_VOTES_NO_COUNTDOWN],
+        STR_VOTES_PREDICTIONS_SETTING,
+        STR_VOTES_PREDICTIONS_SETTING_SUMMARY
+    );
+    div += Settings_Content('player_polls', [STR_NO, STR_YES, STR_VOTES_NO_COUNTDOWN], STR_VOTES_POLLS_SETTING, STR_VOTES_POLLS_SETTING_SUMMARY);
+    div += Settings_Content(
+        'player_votes_keep',
+        PlayVotes_KeepMinutes.map(function (minutes) {
+            return minutes + STR_MINUTES;
+        }),
+        STR_VOTES_KEEP_SETTING,
+        STR_VOTES_KEEP_SETTING_SUMMARY
+    );
 
     div += Settings_DivTitle('interface', STR_SETTINGS_INTERFACE);
 

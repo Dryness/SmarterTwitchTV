@@ -8,6 +8,7 @@ var PlayerUI_State = {
     timelineTimer: null,
     paused: false,
     barPaused: null,
+    barSignature: '',
     autoQuality: ''
 };
 
@@ -77,8 +78,19 @@ function PlayerUI_Labels() {
         audio: STR_UI.audio,
         preview: STR_UI.preview,
         diagnostics: STR_UI.diagnostics,
-        chatSettings: STR_CHAT_EXTRA
+        chatSettings: STR_CHAT_EXTRA,
+        prediction: STR_VOTES_PREDICTION,
+        poll: STR_VOTES_POLL
     };
+}
+
+//A poll or a prediction only has a button while it is on (PlayVotes)
+function PlayerUI_BarGroups() {
+    return ['pause', 'chat', 'quality', 'layout'].concat(PlayerUI_State.mode === 1 ? PlayVotes_BarGroups() : [], ['more', 'channels']);
+}
+
+function PlayerUI_BarSignature() {
+    return PlayerUI_BarGroups().join();
 }
 
 function PlayerUI_Visibility() {
@@ -214,6 +226,8 @@ function PlayerUI_Open(group) {
         Play_controls[initializer].enterKey.call(Play_controls[initializer], PlayerUI_State.mode);
     }
     PlayerUI_State.frames.push({group: group, index: 0});
+    //The viewer's points may have changed since the last time
+    if (PlayVotes_IsDrawer(group)) PlayVotes_Load();
     PlayerUI_Render();
 }
 
@@ -365,18 +379,28 @@ function PlayerUI_Render() {
     PlayerUI_TimelineClass();
     // Reuse the actual control DOM; there is no invisible duplicate strip behind the drawers.
     for (key in Play_controls) Play_controls[key].doc.style.display = 'none';
-    var barGroups = ['pause', 'chat', 'quality', 'layout', 'more', 'channels'],
+    var barGroups = PlayerUI_BarGroups(),
+        barFrame = PlayerUI_State.frames[0],
+        barKey = barFrame.entries ? barFrame.entries[barFrame.index] : null,
         barIcons = {
             pause: PlayerUI_State.paused ? 'play' : 'pause',
             chat: 'chat',
             quality: 'levels',
             layout: 'side-by-side',
+            prediction: 'status',
+            poll: 'users',
             more: 'options',
             channels: 'feed'
         };
-    //The bar only depends on the paused state, keep the built nodes between renders
-    if (PlayerUI_State.barPaused !== PlayerUI_State.paused || !bar.firstChild) {
+    //A button that comes or goes moves the ones after it, the focus and the open drawer's button move along
+    if (barFrame.group === 'bar') {
+        if (barGroups.indexOf(barKey) !== -1) barFrame.index = barGroups.indexOf(barKey);
+        barFrame.entries = barGroups;
+    }
+    //The bar only depends on the paused state and its groups, keep the built nodes between renders
+    if (PlayerUI_State.barPaused !== PlayerUI_State.paused || PlayerUI_State.barSignature !== barGroups.join() || !bar.firstChild) {
         PlayerUI_State.barPaused = PlayerUI_State.paused;
+        PlayerUI_State.barSignature = barGroups.join();
         Main_emptyWithEle(bar);
         for (i = 0; i < barGroups.length; i++) {
             key = barGroups[i];
@@ -398,6 +422,7 @@ function PlayerUI_Render() {
     Main_textContent('player-ui-value', PlayerUI_State.paused ? STR_UI.paused : '');
     drawer.style.display = frame.group === 'bar' ? 'none' : '';
     frame.list = false;
+    Main_RemoveClass('player-ui-drawer', 'player-ui-has-info');
     if (frame.group === 'bar') {
         frame.entries = barGroups;
     } else if (frame.group === 'more') {
@@ -406,6 +431,8 @@ function PlayerUI_Render() {
             node = Navigation_Button(menu, 'player-ui-row-' + i, labels[frame.entries[i]], PlayerUI_OpenAt.bind(null, i, frame.entries[i]));
             node.onfocus = PlayerUI_SetIndex.bind(null, i, 'more');
         }
+    } else if (PlayVotes_IsDrawer(frame.group)) {
+        PlayVotes_Render(frame, menu);
     } else if (frame.group === 'quality' && PlayerUI_Available(Play_controlsQuality, 'quality')) {
         // One row per rendition; the single-stream spinner row is replaced by the list. PiP and
         // multistream keep their spinner rows through the generic branch below.
@@ -497,6 +524,7 @@ function PlayerUI_Orient(frame, labels) {
 function PlayerUI_HelpText(frame) {
     if (frame.list) return STR_UI.playerHelpList;
     if (frame.group === 'more') return STR_UI.playerHelpMenu;
+    if (PlayVotes_IsDrawer(frame.group)) return STR_VOTES_HELP;
     var control = frame.entries && Play_controls[frame.entries[frame.index]];
     // Only rows with a value range use Left/Right; the others are toggles or actions pressed with OK.
     if (control && control.values && control.values.length > 1) return STR_UI.playerHelp;
@@ -513,6 +541,7 @@ function PlayerUI_Focus() {
     if (!frame || !frame.entries.length) return;
     if (frame.group === 'bar') target = Main_getElementById('player-ui-bar-' + frame.index);
     else if (frame.group === 'more') target = Main_getElementById('player-ui-row-' + frame.index);
+    else if (PlayVotes_IsDrawer(frame.group)) target = Main_getElementById('player-ui-vote-' + frame.index);
     else if (frame.list) target = Main_getElementById('player-ui-quality-' + frame.index);
     else {
         Play_PanelCounter = frame.entries[frame.index];
@@ -523,7 +552,10 @@ function PlayerUI_Focus() {
         target.focus();
         if (frame.group !== 'bar' && target.offsetTop > 0) {
             var list = Main_getElementById('player-ui-scroll');
-            if (target.offsetTop < list.scrollTop) list.scrollTop = target.offsetTop;
+            //All the way at both ends, or the margin left over keeps the fade on top of the row
+            if (!frame.index) list.scrollTop = 0;
+            else if (frame.index === frame.entries.length - 1) list.scrollTop = list.scrollHeight;
+            else if (target.offsetTop < list.scrollTop) list.scrollTop = target.offsetTop;
             else if (target.offsetTop + target.offsetHeight > list.scrollTop + list.clientHeight)
                 list.scrollTop = target.offsetTop + target.offsetHeight - list.clientHeight;
         }
@@ -542,8 +574,10 @@ function PlayerUI_ScrollHints() {
 }
 
 function PlayerUI_ActivateBar(index) {
-    var groups = ['pause', 'chat', 'quality', 'layout', 'more', 'channels'];
     if (!PlayerUI_Frame()) return;
+    //The buttons on screen: a poll or a prediction may have come or gone since they were drawn
+    var bar = PlayerUI_State.frames[0],
+        groups = (bar.group === 'bar' && bar.entries) || PlayerUI_BarGroups();
     PlayerUI_Frame().index = index;
     if (!index) {
         OSInterface_PlayPauseChange(PlayerUI_State.mode);
