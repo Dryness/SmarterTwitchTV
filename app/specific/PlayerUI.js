@@ -80,7 +80,9 @@ function PlayerUI_Labels() {
         diagnostics: STR_UI.diagnostics,
         chatSettings: STR_CHAT_EXTRA,
         prediction: STR_VOTES_PREDICTION,
-        poll: STR_VOTES_POLL
+        poll: STR_VOTES_POLL,
+        voteAmount: STR_VOTES_AMOUNT,
+        voteConfirm: STR_VOTES_CONFIRM
     };
 }
 
@@ -524,7 +526,7 @@ function PlayerUI_Orient(frame, labels) {
 function PlayerUI_HelpText(frame) {
     if (frame.list) return STR_UI.playerHelpList;
     if (frame.group === 'more') return STR_UI.playerHelpMenu;
-    if (PlayVotes_IsDrawer(frame.group)) return STR_VOTES_HELP;
+    if (PlayVotes_IsDrawer(frame.group)) return PlayVotes_Help(frame);
     var control = frame.entries && Play_controls[frame.entries[frame.index]];
     // Only rows with a value range use Left/Right; the others are toggles or actions pressed with OK.
     if (control && control.values && control.values.length > 1) return STR_UI.playerHelp;
@@ -625,6 +627,7 @@ function PlayerUI_Handle(event, up) {
     else if (code === KEY_ENTER) {
         if (frame.group === 'bar') PlayerUI_ActivateBar(frame.index);
         else if (frame.group === 'more') PlayerUI_Open(frame.entries[frame.index]);
+        else if (PlayVotes_IsDrawer(frame.group)) PlayVotesCast_Enter(frame);
         else if (frame.list) PlayerUI_QualityPick(frame.index);
         else if (frame.entries.length) PlayerUI_Action(frame.entries[frame.index], 0);
     } else if (code === KEY_LEFT || code === KEY_RIGHT || code === KEY_UP || code === KEY_DOWN) {

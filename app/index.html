@@ -3918,9 +3918,8 @@
             #player-ui-info-status,
             #player-ui-info-points {
                 font-size: 90%;
-                white-space: nowrap;
+                max-height: 2.6em;
                 overflow: hidden;
-                text-overflow: ellipsis;
             }
             .player-ui-has-info #player-ui-scroll {
                 top: 11.2em;
@@ -3934,6 +3933,10 @@
             .player-ui-vote-fill,
             .player-ui-vote-detail {
                 display: block;
+            }
+            /* A step's row without a second line */
+            .player-ui-vote-detail:empty {
+                display: none;
             }
             .player-ui-vote-title {
                 overflow: hidden;
@@ -6078,6 +6081,7 @@
         <script src="specific/PlayMulti.js" defer></script>
         <script src="specific/PlayRaid.js" defer></script>
         <script src="specific/PlayVotes.js" defer></script>
+        <script src="specific/PlayVotesCast.js" defer></script>
         <script src="specific/PlayEtc.js" defer></script>
         <script src="specific/PlayExtra.js" defer></script>
         <script src="specific/PlayClip.js" defer></script>

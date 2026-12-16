@@ -38,6 +38,7 @@ var TESTS = [
     'player-feed',
     'player-ui',
     'player-votes',
+    'player-votes-cast',
     'prewarm',
     'raid',
     'recommended-live',
