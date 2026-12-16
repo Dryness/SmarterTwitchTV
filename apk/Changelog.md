@@ -9,6 +9,13 @@ The App is divided in two part, **Apk** and **Web** you can check it version in 
 
 The app has a building update check function, so whenever there is a update a red text will show up bellow the main pages clock, also a short warning will pop on the screen let you know if is a **Apk** or **Web** update.
 
+December 16 2026 (3.0.411)
+==============
+
+* New: polls and channel point predictions of a live stream show in the player, with a Poll or Prediction button in the player menu and a countdown at the bottom left (#68, thanks Dryness)
+* New: vote in polls and bet on predictions from the TV. Nothing is sent without a confirm step, and a bet cannot be taken back (#69, thanks Dryness)
+* Both are on by default. Turn them off or hide the countdowns under Settings, Playback
+
 December 12 2026 (3.0.411)
 ==============
 

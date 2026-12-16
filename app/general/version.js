@@ -23,9 +23,17 @@ var version = {
     VersionBase: '3.0',
     publishVersionCode: 411, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
     ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/411/SmarterPurpleTV_3_0_411.apk',
-    WebVersion: 'December 12 2026',
-    WebTag: 827, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    WebVersion: 'December 16 2026',
+    WebTag: 828, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'December 16 2026 (Web 828 / APK 411)',
+            changes: [
+                'New: polls and channel point predictions of a live stream show in the player, with a Poll or Prediction button in the player menu and a countdown at the bottom left (#68, thanks Dryness)',
+                'New: vote in polls and bet on predictions from the TV. Nothing is sent without a confirm step, and a bet cannot be taken back (#69, thanks Dryness)',
+                'Both are on by default. Turn them off or hide the countdowns under Settings, Playback'
+            ]
+        },
         {
             title: 'December 12 2026 (Web 827 / APK 411)',
             changes: [
