@@ -25,6 +25,19 @@ function open(type, options, user) {
     s.PlayerUI_Show(1);
     w.group = () => s.PlayerUI_Frame().group;
     w.status = () => w.text('player-ui-info-status');
+    w.amount = () =>
+        s
+            .PlayerUI_Frame()
+            .entries.map((entry, i) => w.dom.get('player-ui-vote-' + i).querySelector('.player-ui-vote-number').textContent)
+            .join('');
+    w.bet = () => {
+        w.press('ENTER');
+        w.press('LEFT');
+        w.press('RIGHT');
+        w.press('RIGHT');
+        w.press('UP');
+        w.press('ENTER');
+    };
     for (let i = 0; i < 4; i++) w.press('RIGHT');
     w.press('ENTER');
     equal(w.group(), type, 'the ' + type + ' drawer is open');
@@ -44,15 +57,20 @@ function open(type, options, user) {
     equal(w.text('player-ui-info-title'), 'Bet on "No"', 'the choice is named');
     equal(w.text('player-ui-info-points'), 'Your points: 1,250', 'points in view at the amount');
     equal(w.text('player-ui-info-status'), 'Time left: 02:00', 'time left in view at the amount');
-    equal(s.PlayerUI_Frame().entries.length, 6, 'only amounts the viewer can afford: 10 to 1,000');
+    equal(w.amount(), '0000', 'a digit for each of the 1,250 points, at zero');
+    equal(w.text('player-ui-vote-range'), 'From 10 to 1,250 points', 'with what can be bet');
+    equal(w.text('player-ui-vote-pays'), '', 'and no return without an amount');
+    w.press('ENTER');
+    check(w.group() === 'voteAmount' && w.status() === 'The smallest bet is 10 points.', 'OK without an amount goes nowhere');
+    w.press('UP');
+    equal(w.amount(), '0100', 'Up changes the digit in focus');
     //(4000 + 100) * 100 / (1000 + 100)
-    equal(w.row(2), ' | 100 points | Pays about 373 if it wins · Leaves 1,150', 'each amount says what it returns and leaves');
+    equal(w.text('player-ui-vote-pays'), 'Pays about 373 if it wins · Leaves 1,150', 'the amount says what it returns and leaves');
     const changed = prediction(w);
     changed.event.outcomes[1].total_points = 4100;
     w.push(changed);
-    equal(w.row(2), ' | 100 points | Pays about 171 if it wins · Leaves 1,150', 'the return follows the other bets');
-    w.press('DOWN');
-    w.press('DOWN');
+    equal(w.text('player-ui-vote-pays'), 'Pays about 171 if it wins · Leaves 1,150', 'the return follows the other bets');
+    equal(w.amount(), '0100', 'and the amount stays');
     w.press('ENTER');
     equal(w.group(), 'voteConfirm', 'OK on an amount asks to confirm');
     equal(w.text('player-ui-info-title'), 'Bet 100 points on "No"', 'the confirmation repeats the bet');
@@ -99,6 +117,7 @@ function open(type, options, user) {
     equal(w.group(), 'prediction', 'holding OK on the bar button only opens the drawer');
     w.hold('ENTER', 5000);
     equal(w.group(), 'voteAmount', 'holding OK on a choice only goes to the amounts');
+    w.press('UP');
     w.hold('ENTER', 5000);
     equal(w.group(), 'voteConfirm', 'holding OK on an amount only goes to the confirmation');
     equal(mutations(w).length, 0, 'and sends nothing');
@@ -109,12 +128,12 @@ function open(type, options, user) {
 /* Cancel and Back */
 (function () {
     const w = open('prediction');
-    w.press('ENTER');
-    w.press('ENTER');
+    w.bet();
     w.press('DOWN');
     w.advance(1000);
     w.press('ENTER');
     equal(w.group(), 'voteAmount', 'Cancel goes back one step');
+    equal(w.amount(), '0010', 'with the amount as it was');
     w.press('RETURN');
     w.press('RETURN');
     equal(w.group(), 'bar', 'Back leaves step by step');
@@ -131,11 +150,12 @@ function open(type, options, user) {
     equal(w.status(), 'You do not have enough points to bet.', 'a channel without points');
     w = open('prediction', null, emptyUser({self: {communityPoints: {balance: 9000000}}}));
     w.press('ENTER');
-    equal(w.s.PlayerUI_Frame().entries.length, 13, 'a rich viewer gets every amount');
-    equal(w.row(12).split(' | ')[1], '250,000 points', 'up to what Twitch takes');
+    equal(w.text('player-ui-vote-range'), 'From 10 to 250,000 points', 'a rich viewer can bet up to what Twitch takes');
+    equal(w.amount(), '000000', 'with six digits');
     w.s.PlayVotes_Items.prediction.mine = {choice: 'o1', points: 240000};
     w.s.PlayVotes_Changed();
-    equal(w.row(w.s.PlayerUI_Frame().entries.length - 1).split(' | ')[1], '10,000 points', 'less what is already on it');
+    equal(w.text('player-ui-vote-range'), 'From 10 to 10,000 points', 'less what is already on it');
+    equal(w.amount(), '00000', 'and a digit less');
     w = open('prediction', {signedIn: false});
     w.press('ENTER');
     equal(w.status(), 'Sign in to take part.', 'signed out');
@@ -145,11 +165,77 @@ function open(type, options, user) {
     equal(w.group(), 'prediction', 'no amounts while the points are not known');
 })();
 
+/* Setting the amount digit by digit */
+(function () {
+    const w = open('prediction', null, emptyUser({self: {communityPoints: {balance: 94}}})),
+        s = w.s;
+    w.press('ENTER');
+    equal(w.amount(), '00', 'two digits for 94 points');
+    w.press('UP');
+    equal(w.amount(), '10', 'starting at the tens');
+    for (let i = 0; i < 20; i++) w.press('UP');
+    equal(w.amount(), '90', 'Up stops before more than the viewer has');
+    w.press('RIGHT');
+    for (let i = 0; i < 20; i++) w.press('UP');
+    equal(w.amount(), '94', 'every point can be bet');
+    equal(w.text('player-ui-vote-pays').split(' · ')[1], 'Leaves 0', 'leaving zero');
+    const arrows = index =>
+        ['up', 'down'].map(way => w.dom.get('player-ui-vote-' + index).querySelector('.player-ui-vote-' + way).style.opacity).join();
+    equal(arrows(1), '0.2,1', 'the arrow without an effect is dimmed');
+    w.press('RIGHT');
+    equal(s.PlayerUI_Frame().index, 1, 'Right stops at the last digit');
+    for (let i = 0; i < 5; i++) w.press('DOWN');
+    equal(w.amount(), '89', 'Down carries over to the next digit');
+    w.press('LEFT');
+    w.press('LEFT');
+    equal(s.PlayerUI_Frame().index, 0, 'Left stops at the first digit');
+    for (let i = 0; i < 20; i++) w.press('DOWN');
+    equal(w.amount(), '09', 'Down stops at what the digit has');
+    w.press('ENTER');
+    equal(w.status(), 'The smallest bet is 10 points.', 'under the minimum');
+
+    //Number keys
+    s.KEY_4 = 52;
+    s.KEY_NUMPAD_2 = 98;
+    s.KEY_8 = 56;
+    w.press('4');
+    equal(w.amount() + s.PlayerUI_Frame().index, '491', 'a number key writes the digit and moves on');
+    w.press('NUMPAD_2');
+    equal(w.amount(), '42', 'the number pad too');
+    s.PlayerUI_Frame().index = 0;
+    w.press('8');
+    w.press('8');
+    equal(w.amount(), '88', 'up to the last digit');
+    s.PlayerUI_Frame().index = 0;
+    s.KEY_9 = 57;
+    s.PlayerUI_Frame().points = 85;
+    s.PlayVotes_Changed();
+    w.press('9');
+    equal(w.amount() + s.PlayerUI_Frame().index, '850', 'a number that is too much is not taken');
+    equal(w.group(), 'voteAmount', 'number keys never leave the drawer here');
+
+    //Bonus points arrive: a third digit, the focus stays on the tens
+    w.s.PlayVotes_Balance = 114;
+    w.s.PlayVotes_Changed();
+    equal(w.amount() + s.PlayerUI_Frame().index, '0851', 'a new digit in front keeps the amount and the focus');
+    w.s.PlayVotes_Balance = 50;
+    w.s.PlayVotes_Changed();
+    equal(w.amount(), '50', 'points spent elsewhere lower the amount');
+
+    //Pointer
+    const click = {stopPropagation() {}};
+    w.dom.get('player-ui-vote-1').querySelector('.player-ui-vote-down').onclick(click);
+    equal(w.amount(), '49', 'an arrow can be clicked');
+    w.dom.get('player-ui-vote-0').onclick();
+    check(w.group() === 'voteAmount' && s.PlayerUI_Frame().index === 0, 'a click on a digit picks it');
+    w.dom.get('player-ui-vote-0').onclick();
+    equal(w.group(), 'voteConfirm', 'and once more goes on');
+})();
+
 /* It closes while the viewer is choosing */
 (function () {
     let w = open('prediction');
-    w.press('ENTER');
-    w.press('ENTER');
+    w.bet();
     w.advance(600);
     w.push(prediction(w, {status: 'LOCKED'}));
     equal(w.group(), 'prediction', 'a locked prediction goes back to the choices');
@@ -189,8 +275,7 @@ function open(type, options, user) {
     equal(w.group(), 'prediction', 'running out of time does the same');
 
     w = open('prediction');
-    w.press('ENTER');
-    w.press('ENTER');
+    w.bet();
     w.advance(600);
     w.push(prediction(w, {id: 'p2', title: 'Another', outcomes: [{id: 'z1', title: 'Z', total_points: 0, total_users: 0}]}));
     equal(w.group(), 'prediction', 'a bet never moves over to another prediction');
@@ -206,8 +291,7 @@ function open(type, options, user) {
 (function () {
     function bet() {
         const w = open('prediction');
-        w.press('ENTER');
-        w.press('ENTER');
+        w.bet();
         w.advance(600);
         w.press('ENTER');
         return w;
@@ -249,14 +333,12 @@ function open(type, options, user) {
         })
     );
     check(w.row(0).endsWith('Your bet: 10'), 'if it went through, the bet shows');
-    w.press('ENTER');
-    w.press('ENTER');
+    w.bet();
     w.advance(600);
     w.press('ENTER');
     equal(mutations(w)[1].body.variables.input.transactionID, first, 'the same bet tried again keeps its id, so it can not count twice');
     w.reply(200, {data: {result: {error: null}}});
-    w.press('ENTER');
-    w.press('ENTER');
+    w.bet();
     w.advance(600);
     w.press('ENTER');
     check(mutations(w)[2].body.variables.input.transactionID !== first, 'a new bet after an answer gets a new id');

@@ -653,6 +653,8 @@ function PlayVotes_IsDrawer(group) {
 function PlayVotes_Help(frame) {
     var item = PlayVotes_FrameItem(frame);
 
+    if (frame.group === 'voteAmount') return STR_VOTES_AMOUNT_HELP;
+
     return item && PlayVotes_Phase(item) === 'open' ? STR_UI.playerHelpList : STR_VOTES_HELP;
 }
 

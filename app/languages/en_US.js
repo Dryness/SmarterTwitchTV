@@ -869,7 +869,10 @@ function en_USLang() {
     STR_VOTES_LAST_RESULT = 'Last result: %x';
     STR_VOTES_AMOUNT = 'How many points?';
     STR_VOTES_CONFIRM = 'Are you sure?';
-    STR_VOTES_AMOUNT_ROW = '{points} points';
+    STR_VOTES_AMOUNT_TOTAL = '{points} points';
+    STR_VOTES_AMOUNT_RANGE = 'From {min} to {max} points';
+    STR_VOTES_AMOUNT_MIN = 'The smallest bet is {points} points.';
+    STR_VOTES_AMOUNT_HELP = '{left}{right} Digit    {up}{down} Change    {ok} Next    {back} Return';
     //{won} is what the bet would pay back in total, {left} the points left after placing it
     STR_VOTES_AMOUNT_DETAIL = 'Pays about {won} if it wins · Leaves {left}';
     STR_VOTES_BET_ON = 'Bet on "{choice}"';

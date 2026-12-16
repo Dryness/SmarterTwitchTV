@@ -22,8 +22,8 @@
 //Nothing is ever sent without the viewer confirming it, and nothing is sent again by itself.
 //The same undocumented GraphQL API as the auto claims, with the same login.
 
-//Offered amounts. Twitch takes at most 250000 points from each viewer per prediction
-var PlayVotesCast_Amounts = [10, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000];
+//What Twitch takes from each viewer per prediction, as on its site
+var PlayVotesCast_MinPoints = 10;
 var PlayVotesCast_MaxPoints = 250000;
 //An OK this soon after the confirmation shows is a double press, not an answer to it
 var PlayVotesCast_ConfirmWaitMs = 500;
@@ -118,7 +118,7 @@ function PlayVotesCast_Choose(item, choice) {
     } else if (PlayVotes_Balance === undefined) {
         PlayVotes_Load();
         PlayVotesCast_Say(STR_VOTES_POINTS_LOADING);
-    } else if (PlayVotesCast_Limit(item) < PlayVotesCast_Amounts[0]) {
+    } else if (PlayVotesCast_Limit(item) < PlayVotesCast_MinPoints) {
         PlayVotesCast_Say(STR_VOTES_NOT_ENOUGH);
     } else PlayVotesCast_Step('voteAmount', item, choice.id, 0);
 }
@@ -126,7 +126,8 @@ function PlayVotesCast_Choose(item, choice) {
 function PlayVotesCast_Step(group, item, choice, points) {
     PlayerUI_State.frames.push({
         group: group,
-        index: 0,
+        //The amount starts at the second digit, the first one is most of the points. With two digits at the tens
+        index: group === 'voteAmount' && PlayVotesCast_Digits(item) > 2 ? 1 : 0,
         type: item.type,
         id: item.id,
         choice: choice,
@@ -166,7 +167,9 @@ function PlayVotesCast_Enter(frame) {
         if (frame.index) PlayerUI_Back();
         else if (new Date().getTime() - frame.shownAt >= PlayVotesCast_ConfirmWaitMs) PlayVotesCast_Send(frame, item);
     } else if (frame.group === 'voteAmount') {
-        PlayVotesCast_Step('voteConfirm', item, frame.choice, PlayVotesCast_Offered(item)[frame.index]);
+        if (frame.points < PlayVotesCast_MinPoints) {
+            PlayVotesCast_Say(PlayVotesCast_Fill(STR_VOTES_AMOUNT_MIN, {points: PlayVotesCast_MinPoints}));
+        } else PlayVotesCast_Step('voteConfirm', item, frame.choice, frame.points);
     } else PlayVotesCast_Choose(item, item.choices[frame.index]);
 }
 
@@ -175,16 +178,66 @@ function PlayVotesCast_Click(index) {
 
     if (!frame || !PlayVotes_IsDrawer(frame.group)) return;
 
+    //A digit is clicked to change it, and once more to go on
+    if (frame.group === 'voteAmount' && frame.index !== index) {
+        frame.index = index;
+        PlayerUI_Focus();
+        return;
+    }
+
     frame.index = index;
     PlayVotesCast_Enter(frame);
 }
 
-function PlayVotesCast_Offered(item) {
-    var limit = PlayVotesCast_Limit(item);
+function PlayVotesCast_ClickArrow(index, direction, event) {
+    var frame = PlayerUI_Frame();
 
-    return PlayVotesCast_Amounts.filter(function (amount) {
-        return amount <= limit;
-    });
+    event.stopPropagation();
+
+    if (!frame || frame.group !== 'voteAmount') return;
+
+    frame.index = index;
+    PlayVotesCast_SetPoints(frame, frame.points + direction * PlayVotesCast_Place(frame, index));
+    PlayerUI_Focus();
+}
+
+//The amount is set digit by digit: one column each, as many as the largest bet has
+function PlayVotesCast_Digits(item) {
+    return String(PlayVotesCast_Limit(item)).length;
+}
+
+//What the digit in focus is worth: 1, 10, 100...
+function PlayVotesCast_Place(frame, index) {
+    return Math.pow(10, frame.entries.length - 1 - index);
+}
+
+//False when the viewer can't bet that much
+function PlayVotesCast_SetPoints(frame, points) {
+    if (points < 0 || points > PlayVotesCast_Limit(PlayVotes_FrameItem(frame))) return false;
+
+    frame.points = points;
+    PlayVotes_Update(frame);
+
+    return true;
+}
+
+function PlayVotesCast_MoveDigit(frame, step) {
+    frame.index = Math.max(0, Math.min(frame.entries.length - 1, frame.index + step));
+}
+
+//Left and Right pick the digit, Up and Down change it and carry over, number keys write it. True when the key was one of those
+function PlayVotesCast_AmountKey(frame, code) {
+    var place = PlayVotesCast_Place(frame, frame.index),
+        number = code >= KEY_NUMPAD_0 && code <= KEY_NUMPAD_9 ? code - KEY_NUMPAD_0 : code >= KEY_0 && code <= KEY_9 ? code - KEY_0 : -1;
+
+    if (code === KEY_LEFT || code === KEY_RIGHT) PlayVotesCast_MoveDigit(frame, code === KEY_LEFT ? -1 : 1);
+    else if (code === KEY_UP || code === KEY_DOWN) PlayVotesCast_SetPoints(frame, frame.points + (code === KEY_UP ? place : -place));
+    else if (number !== -1) {
+        if (PlayVotesCast_SetPoints(frame, frame.points + (number - (Math.floor(frame.points / place) % 10)) * place))
+            PlayVotesCast_MoveDigit(frame, 1);
+    } else return false;
+
+    return true;
 }
 
 //What the bet would return with the totals as they are now. Later bets still move it
@@ -199,55 +252,108 @@ function PlayVotesCast_Return(item, choiceId, points) {
     return Math.round((points * (PlayVotes_Total(item) + points)) / (onChoice + points));
 }
 
-//The rows of a step: [{title, detail}]
-function PlayVotesCast_Rows(frame, item) {
-    if (frame.group === 'voteConfirm') {
-        return [
-            {
-                title: item.type === 'poll' ? STR_VOTES_SEND_VOTE : STR_VOTES_SEND_BET,
-                detail: item.type === 'poll' ? '' : STR_VOTES_NO_UNDO
-            },
-            {title: STR_CANCEL, detail: ''}
-        ];
-    }
-
-    return PlayVotesCast_Offered(item).map(function (amount) {
-        return {
-            title: PlayVotesCast_Fill(STR_VOTES_AMOUNT_ROW, {points: Main_formatNumber(amount)}),
-            detail: PlayVotesCast_Fill(STR_VOTES_AMOUNT_DETAIL, {
-                won: Main_formatNumber(PlayVotesCast_Return(item, frame.choice, amount)),
-                left: Main_formatNumber(PlayVotes_Balance - amount) || '0'
-            })
-        };
-    });
+//The answers of the confirmation: [{title, detail}]
+function PlayVotesCast_Rows(item) {
+    return [
+        {
+            title: item.type === 'poll' ? STR_VOTES_SEND_VOTE : STR_VOTES_SEND_BET,
+            detail: item.type === 'poll' ? '' : STR_VOTES_NO_UNDO
+        },
+        {title: STR_CANCEL, detail: ''}
+    ];
 }
 
-//Rebuilt only when the amounts on offer change
+//Rebuilt only when the points at hand gain or lose a digit
 function PlayVotesCast_Signature(frame, item) {
-    return frame.group === 'voteAmount' ? PlayVotesCast_Offered(item).length : frame.group;
+    return frame.group === 'voteAmount' ? PlayVotesCast_Digits(item) : frame.group;
 }
 
 function PlayVotesCast_Render(frame, item, menu) {
-    var rows = PlayVotesCast_Rows(frame, item),
+    var count = frame.group === 'voteAmount' ? PlayVotesCast_Digits(item) : PlayVotesCast_Rows(item).length,
+        holder = menu,
         i = 0,
         row;
 
-    for (i; i < rows.length; i++) {
-        row = PlayVotes_AddRow(frame, menu, i);
-        PlayVotes_AddSpan(row, 'player-ui-vote-title');
-        PlayVotes_AddSpan(row, 'player-ui-vote-detail');
-        frame.entries.push(frame.group + ':' + i);
+    if (frame.group === 'voteAmount') holder = PlayVotes_AddSpan(menu, 'player-ui-vote-digits');
+
+    for (i; i < count; i++) {
+        if (frame.group === 'voteAmount') {
+            if (i && (count - i) % 3 === 0) PlayVotes_AddSpan(holder, 'player-ui-vote-separator').textContent = STR_NUMBER_SEPARATOR;
+
+            row = PlayVotes_AddRow(frame, holder, i);
+            row.className += ' player-ui-vote-digit';
+            PlayVotes_AddSpan(row, 'player-ui-vote-up').onclick = PlayVotesCast_ClickArrow.bind(null, i, 1);
+            PlayVotes_AddSpan(row, 'player-ui-vote-number');
+            PlayVotes_AddSpan(row, 'player-ui-vote-down').onclick = PlayVotesCast_ClickArrow.bind(null, i, -1);
+            //By its worth, so the focus stays on the same digit when one is added in front
+            frame.entries.push('digit:' + (count - i));
+        } else {
+            row = PlayVotes_AddRow(frame, holder, i);
+            PlayVotes_AddSpan(row, 'player-ui-vote-title');
+            PlayVotes_AddSpan(row, 'player-ui-vote-detail');
+            frame.entries.push(frame.group + ':' + i);
+        }
+    }
+
+    if (frame.group === 'voteAmount') {
+        PlayVotes_AddSpan(menu, 'player-ui-vote-note').id = 'player-ui-vote-pays';
+        PlayVotes_AddSpan(menu, 'player-ui-vote-note').id = 'player-ui-vote-range';
     }
 }
 
+function PlayVotesCast_UpdateAmount(frame, item) {
+    var limit = PlayVotesCast_Limit(item),
+        i = 0,
+        place,
+        digit,
+        row;
+
+    //Points spent elsewhere meanwhile
+    frame.points = Math.min(frame.points, limit);
+
+    for (i; i < frame.entries.length; i++) {
+        row = Main_getElementById('player-ui-vote-' + i);
+
+        if (!row) return;
+
+        place = PlayVotesCast_Place(frame, i);
+        digit = Math.floor(frame.points / place) % 10;
+        Main_textContentWithEle(row.querySelector('.player-ui-vote-number'), digit);
+        //Zeros in front are only there to be changed
+        row.querySelector('.player-ui-vote-number').style.opacity = frame.points >= place || place === 1 ? 1 : 0.35;
+        row.querySelector('.player-ui-vote-up').style.opacity = frame.points + place <= limit ? 1 : 0.2;
+        row.querySelector('.player-ui-vote-down').style.opacity = frame.points >= place ? 1 : 0.2;
+        row.setAttribute('aria-label', digit + ', ' + PlayVotesCast_Fill(STR_VOTES_AMOUNT_TOTAL, {points: Main_formatNumber(frame.points) || '0'}));
+    }
+
+    Main_textContent(
+        'player-ui-vote-pays',
+        frame.points < PlayVotesCast_MinPoints
+            ? ''
+            : PlayVotesCast_Fill(STR_VOTES_AMOUNT_DETAIL, {
+                  won: Main_formatNumber(PlayVotesCast_Return(item, frame.choice, frame.points)),
+                  left: Main_formatNumber(PlayVotes_Balance - frame.points) || '0'
+              })
+    );
+    Main_textContent(
+        'player-ui-vote-range',
+        PlayVotesCast_Fill(STR_VOTES_AMOUNT_RANGE, {min: PlayVotesCast_MinPoints, max: Main_formatNumber(limit)})
+    );
+}
+
 function PlayVotesCast_Update(frame, item) {
-    var rows = PlayVotesCast_Rows(frame, item),
+    var rows = PlayVotesCast_Rows(item),
         choice = PlayVotes_ChoiceTitle(item, frame.choice),
         i = 0,
         row;
 
-    if (frame.group === 'voteAmount') Main_textContent('player-ui-info-title', PlayVotesCast_Fill(STR_VOTES_BET_ON, {choice: choice}));
-    else if (item.type === 'poll') Main_textContent('player-ui-info-title', PlayVotesCast_Fill(STR_VOTES_VOTE_FOR, {choice: choice}));
+    if (frame.group === 'voteAmount') {
+        Main_textContent('player-ui-info-title', PlayVotesCast_Fill(STR_VOTES_BET_ON, {choice: choice}));
+        PlayVotesCast_UpdateAmount(frame, item);
+        return;
+    }
+
+    if (item.type === 'poll') Main_textContent('player-ui-info-title', PlayVotesCast_Fill(STR_VOTES_VOTE_FOR, {choice: choice}));
     else {
         Main_textContent(
             'player-ui-info-title',

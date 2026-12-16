@@ -623,7 +623,8 @@ function PlayerUI_Handle(event, up) {
     //asynchronously; other drawers re-render on the action itself, rebuilding
     //them on every focus move is wasted work on key repeat
     if (frame.group === 'quality') PlayerUI_Render();
-    if (code === KEY_RETURN || code === KEY_KEYBOARD_BACKSPACE || code === 27) PlayerUI_Back();
+    if (frame.group === 'voteAmount' && PlayVotesCast_AmountKey(frame, code)) PlayerUI_Focus();
+    else if (code === KEY_RETURN || code === KEY_KEYBOARD_BACKSPACE || code === 27) PlayerUI_Back();
     else if (code === KEY_ENTER) {
         if (frame.group === 'bar') PlayerUI_ActivateBar(frame.index);
         else if (frame.group === 'more') PlayerUI_Open(frame.entries[frame.index]);
