@@ -18,13 +18,13 @@
  *
  */
 
-//Polls and channel point predictions of the live stream being watched: a notice when one opens, a button in the
-//player bar while it is on, and a drawer with the choices, the totals, the time left and the viewer's points.
+//Polls and channel point predictions of the live stream being watched: a countdown in the corner of the picture, a button
+//in the player bar while it is on, and a drawer with the choices, the totals, the time left and the viewer's points.
 //Twitch's official API only gives these to the broadcaster. This uses the site's event socket (Hermes) and GraphQL API,
 //both undocumented: they may change without notice, and any failure here is silent and only hides the feature.
 
 var PlayVotes_Types = ['prediction', 'poll'];
-//0 = off, 1 = on, 2 = on without the notice
+//0 = off, 1 = on, 2 = on without the countdown
 var PlayVotes_SettingKeys = {prediction: 'player_predictions', poll: 'player_polls'};
 var PlayVotes_TopicNames = {prediction: 'predictions-channel-v1.', poll: 'polls.'};
 
@@ -52,7 +52,7 @@ var PlayVotes_ClearIds = {prediction: null, poll: null};
 var PlayVotes_Results = {};
 var PlayVotes_ResultId = null;
 var PlayVotes_ExpireId = null;
-var PlayVotes_Announced = {};
+var PlayVotes_CountdownId = null;
 //undefined = not known yet, null = this channel has no points or nobody is signed in
 var PlayVotes_Balance;
 var PlayVotes_TickId = null;
@@ -63,15 +63,13 @@ var PlayVotes_KeepMinutes = [2, 5, 10, 30, 60];
 var PlayVotes_CanceledMs = 120000;
 //The wait for the message that a poll is over, once its time is up
 var PlayVotes_PollEndMs = 30000;
-//No notice when there is no time left to open the menu and read the choices
-var PlayVotes_NoticeMinMs = 15000;
 //How far the picture is behind the streamer when the player can't tell
 var PlayVotes_DefaultHoldMs = 15000;
 var PlayVotes_MaxHoldMs = 120000;
 
 var PlayVotes_PredictionFields =
     '{ id title status createdAt endedAt predictionWindowSeconds winningOutcome { id } outcomes { id title totalUsers totalPoints } ' +
-    'self { prediction { points outcome { id } } } }';
+    'self { prediction { points pointsWon result outcome { id } } } }';
 var PlayVotes_PollFields =
     '{ id title status remainingDurationMilliseconds choices { id title votes { total } } self { voter { choices { pollChoice { id } } } } }';
 
@@ -346,6 +344,9 @@ function PlayVotes_ApplyResolved(item) {
     item.shownAt = item.endedAt - PlayVotes_ClockOffset + PlayVotes_HoldMs();
     wait = item.shownAt - new Date().getTime();
 
+    //How the viewer's bet ended is only known here
+    if (shown && shown.id === item.id && item.mine) shown.mine = item.mine;
+
     if ((shown && (shown.id === item.id || shown.shownAt > item.shownAt)) || wait + PlayVotes_KeepMs() <= 0) return;
 
     if (wait > 0) PlayVotes_ResultId = Main_setTimeout(PlayVotes_Settle.bind(null, item), wait, PlayVotes_ResultId);
@@ -372,7 +373,7 @@ function PlayVotes_ParsePrediction(event) {
                 users: outcome.total_users || outcome.totalUsers || 0
             };
         }),
-        mine: bet ? {choice: bet.outcome.id, points: bet.points} : null
+        mine: bet ? {choice: bet.outcome.id, points: bet.points, won: bet.pointsWon, result: bet.result} : null
     };
 }
 
@@ -430,6 +431,10 @@ function PlayVotes_Apply(item) {
 
         item.since = old.since;
         item.mine = item.mine || old.mine;
+        item.seen = old.seen;
+
+        //How the viewer's bet ended and their new points, not before the picture gets there
+        if (item.type === 'prediction' && item.ended && item.mine) Main_setTimeout(PlayVotes_Load, PlayVotes_HoldMs());
     } else {
         //Deleted by a moderator after its end
         if (phase === 'gone') PlayVotes_Forget(item);
@@ -451,8 +456,6 @@ function PlayVotes_Apply(item) {
     else {
         PlayVotes_Show(item);
 
-        if (!same) PlayVotes_Announce(item);
-
         //Have the delay ready for the result. The answer comes to ChatLive_SetLatency
         if (item.type === 'prediction' && (!same || old.status !== item.status)) OSInterface_getLatency(0);
     }
@@ -463,6 +466,7 @@ function PlayVotes_Show(item) {
     Main_clearTimeout(PlayVotes_ClearIds[item.type]);
 
     if (item.ended) {
+        item.shownAt = new Date().getTime();
         PlayVotes_ClearIds[item.type] = Main_setTimeout(PlayVotes_Clear.bind(null, item.type), PlayVotes_CanceledMs, PlayVotes_ClearIds[item.type]);
     } else if (item.type === 'poll') {
         PlayVotes_ClearIds.poll = Main_setTimeout(
@@ -564,22 +568,67 @@ function PlayVotes_HoldMs() {
     return latency > 0 && latency <= PlayVotes_MaxHoldMs ? latency : PlayVotes_DefaultHoldMs;
 }
 
-function PlayVotes_Announce(item) {
-    var left = item.endsAt - PlayVotes_Now();
+/* Countdown in the corner of the picture, with the look of the label of an ad break (AdHoldLabelSet in JAVA). */
 
-    //Once each, a reconnection or a return to the channel finds the same one again
-    if (PlayVotes_Announced[item.id] || PlayVotes_Phase(item) !== 'open') return;
+//The time left to take part, then the time left to see how it ended for the viewer who did.
+//Each one goes once the viewer took part or opened the drawer during it
+function PlayVotes_CountdownText(type) {
+    var item = PlayVotes_Items[type],
+        phase = item && PlayVotes_Phase(item),
+        canceled = phase === 'canceled' && item.mine,
+        ended = canceled ? item : PlayVotes_Result(type),
+        left;
 
-    PlayVotes_Announced[item.id] = true;
+    if (PlayVotes_Setting(type) !== 1 || !PlayVotes_IsWatched()) return '';
 
-    if (PlayVotes_Setting(item.type) !== 1 || left < PlayVotes_NoticeMinMs || !PlayVotes_CanShow() || Main_isStopped) return;
+    if (phase === 'open' && !item.mine && item.seen !== phase) {
+        return (type === 'poll' ? STR_VOTES_POLL_COUNTDOWN : STR_VOTES_PREDICTION_COUNTDOWN).replace(
+            '%x',
+            Play_timeMs(item.endsAt - PlayVotes_Now())
+        );
+    }
 
-    PlayAutoClaim_Notify(
-        PlayVotes_SettingKeys[item.type],
-        (item.type === 'poll' ? STR_VOTES_POLL_OPEN : STR_VOTES_PREDICTION_OPEN).replace('{time}', Play_timeMs(left)).replace('{title}', function () {
-            return item.title;
-        })
-    );
+    if (!ended || !ended.mine || ended.seen === PlayVotes_Phase(ended)) return '';
+
+    left = ended.shownAt + (canceled ? PlayVotes_CanceledMs : PlayVotes_KeepMs()) - new Date().getTime();
+
+    return (type === 'poll' ? STR_VOTES_POLL_RESULT_COUNTDOWN : STR_VOTES_PREDICTION_RESULT_COUNTDOWN).replace('%x', Play_timeMs(Math.max(0, left)));
+}
+
+function PlayVotes_Countdown() {
+    var counting = false,
+        i = 0;
+
+    for (i; i < PlayVotes_Types.length; i++) {
+        if (PlayVotes_Item(PlayVotes_Types[i])) counting = true;
+        Main_textContent('player-votes-countdown-' + PlayVotes_Types[i], PlayVotes_CountdownText(PlayVotes_Types[i]));
+    }
+
+    Main_clearTimeout(PlayVotes_CountdownId);
+
+    if (!counting) return;
+
+    PlayVotes_CountdownPlace();
+    PlayVotes_CountdownId = Main_setTimeout(PlayVotes_Countdown, 1000, PlayVotes_CountdownId);
+}
+
+//Bottom left of the picture, which is smaller with the chat beside it, and above the label of an ad break.
+//Bottom right while the chat covers that corner. The style sheet handles what opens over the picture
+function PlayVotes_CountdownPlace() {
+    var style = Main_getElementById('player-votes-countdown').style,
+        chat = Play_chat_container.style,
+        //What the chat beside the picture takes, in percent: the sizes of Play_SetChatSideBySide
+        beside = Play_isFullScreen ? 0 : 10 + Play_FullScreenSize * 5,
+        right = Play_isFullScreen && Play_isChatShown() && parseFloat(chat.left) < 20 && parseFloat(chat.top) + parseFloat(chat.height) > 80,
+        bottom = beside / 2;
+
+    //That label is sized in screen pixels, so it takes more of a 720p screen
+    if (!right && Play_AdHeld[0]) bottom += Math.max(6.5, 7000 / (screen.height * window.devicePixelRatio));
+
+    style.left = right ? 'auto' : (Play_FullScreenPosition ? 0 : beside) + '%';
+    style.right = right ? 0 : 'auto';
+    style.alignItems = right ? 'flex-end' : 'flex-start';
+    style.bottom = bottom + '%';
 }
 
 /* Player bar and drawer. PlayerUI owns the keys, the focus and the frames; this fills in the content. */
@@ -598,9 +647,13 @@ function PlayVotes_FrameItem(frame) {
     return PlayVotes_Item(frame.group);
 }
 
+function PlayVotes_IsWatched() {
+    return Boolean(PlayVotes_ChannelId && PlayVotes_CanShow() && Main_A_equals_B(Play_data.data[14] + '', PlayVotes_ChannelId));
+}
+
 //The buttons to add to the player bar. An open drawer keeps its own
 function PlayVotes_BarGroups() {
-    if (!PlayVotes_ChannelId || !PlayVotes_CanShow() || !Main_A_equals_B(Play_data.data[14] + '', PlayVotes_ChannelId)) return [];
+    if (!PlayVotes_IsWatched()) return [];
 
     return PlayVotes_Types.filter(function (type) {
         var drawer = PlayerUI_State.frames[1];
@@ -612,6 +665,8 @@ function PlayVotes_BarGroups() {
 //What was received changed: update what is on screen, and only rebuild it when it must
 function PlayVotes_Changed() {
     var frame = PlayerUI_Frame();
+
+    PlayVotes_Countdown();
 
     if (!frame || PlayerUI_State.suspended || PlayerUI_State.mode !== 1) return;
 
@@ -652,6 +707,11 @@ function PlayVotes_Render(frame, menu) {
     frame.last = PlayVotes_LastResult(frame, item);
     frame.signature = PlayVotes_Signature(frame, item);
     Main_AddClass('player-ui-drawer', 'player-ui-has-info');
+
+    //What the viewer has looked at needs no countdown
+    item.seen = PlayVotes_Phase(item);
+    if (frame.last) frame.last.seen = PlayVotes_Phase(frame.last);
+    PlayVotes_Countdown();
 
     for (i; i < item.choices.length; i++) {
         row = PlayVotes_AddRow(frame, menu, i);
@@ -711,7 +771,7 @@ function PlayVotes_Update(frame) {
 
     Main_textContent('player-ui-info-title', item.title);
     Main_textContent('player-ui-info-status', PlayVotes_StatusText(item));
-    Main_textContent('player-ui-info-points', item.type === 'prediction' ? PlayVotes_BalanceText() : '');
+    Main_textContent('player-ui-info-points', item.type === 'prediction' ? PlayVotes_OutcomeText(item) + PlayVotes_BalanceText() : '');
 
     for (i; i < item.choices.length; i++) {
         row = Main_getElementById('player-ui-vote-' + i);
@@ -798,6 +858,21 @@ function PlayVotes_StatusText(item) {
                   })
                 : STR_VOTES_POLL_ENDED;
     }
+}
+
+//How the viewer's own bet ended, once Twitch has paid it
+function PlayVotes_OutcomeText(item) {
+    var result = item.mine && item.mine.result,
+        text =
+            result === 'WIN'
+                ? STR_VOTES_WON.replace('%x', Main_formatNumber(item.mine.won) || '0')
+                : result === 'LOSE'
+                  ? STR_VOTES_LOST
+                  : result === 'REFUND'
+                    ? STR_VOTES_REFUNDED
+                    : '';
+
+    return text ? text + STR_UI.separator : '';
 }
 
 function PlayVotes_BalanceText() {

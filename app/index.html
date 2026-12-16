@@ -3866,6 +3866,35 @@
                 width: 100%;
                 margin-bottom: 0.3em;
             }
+            /* Time left of a poll or a prediction (PlayVotes_CountdownPlace sets the corner). Same look as
+             * the ads in progress label the APK draws there (AdHoldLabelSet). It steps aside for the player
+             * menu and the feed, and above the paused badge. */
+            #player-votes-countdown {
+                position: absolute;
+                z-index: 1;
+                display: flex;
+                flex-direction: column;
+                padding: 0 0.6em 0.6em;
+                font-size: 2.96vh;
+                line-height: 1.33;
+                color: #f5f1fa;
+                pointer-events: none;
+            }
+            .player-votes-countdown {
+                margin-top: 0.25em;
+                padding: 0.3em 0.7em;
+                border-radius: 0.3em;
+                background: rgba(30, 27, 37, 0.9);
+                white-space: nowrap;
+            }
+            .player-votes-countdown:empty,
+            #scene2.player-ui-active #player-votes-countdown,
+            #user_feed:not(.user_feed_hide) ~ #player-votes-countdown {
+                display: none;
+            }
+            #player-ui-paused:not(.hide) ~ #player-votes-countdown {
+                margin-bottom: 10vh;
+            }
             /* Poll and prediction drawers (PlayVotes.js): the question, the time left and the viewer's
              * points stay in view above the choices. Bars take the text color, so every theme fits. */
             #player-ui-info {
@@ -5991,6 +6020,10 @@
                             <i id="feed_refresh_button_icon" class="pause_button3d icon-refresh"></i>
                         </div>
                     </div>
+                </div>
+                <div id="player-votes-countdown">
+                    <div id="player-votes-countdown-poll" class="player-votes-countdown"></div>
+                    <div id="player-votes-countdown-prediction" class="player-votes-countdown"></div>
                 </div>
 
                 <div id="clip_embed" class="hide">

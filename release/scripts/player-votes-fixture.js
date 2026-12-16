@@ -118,10 +118,9 @@ function makeWorld(options) {
     const dom = makeDom(),
         sockets = [],
         http = [],
-        toasts = [],
         timers = new Map(),
         listeners = [],
-        world = {dom, sockets, http, toasts, timers, now: Date.parse('2026-12-16T01:00:00.000Z'), latencyAsked: 0};
+        world = {dom, sockets, http, timers, now: Date.parse('2026-12-16T01:00:00.000Z'), latencyAsked: 0};
     let serial = 0;
 
     class FakeSocket {
@@ -160,7 +159,7 @@ function makeWorld(options) {
         WebSocket: FakeSocket,
         Date: FakeDate,
         document: {createElement: () => dom.make('')},
-        window: {addEventListener: (type, fn) => listeners.push({type, fn})},
+        window: {devicePixelRatio: 2, addEventListener: (type, fn) => listeners.push({type, fn})},
         noop_fun: () => {},
         Main_Log: () => {},
         Settings_Obj_default: key => Object.assign({player_predictions: 1, player_polls: 1}, options.settings)[key] || 0,
@@ -179,11 +178,16 @@ function makeWorld(options) {
         PlayClip_isOn: false,
         Play_MultiEnable: false,
         PlayExtra_PicturePicture: false,
-        Main_isStopped: false,
         Play_data: {data: ['', 'Streamer', '', '', '', '', 'streamer', 'bc', false, null, null, '', '', 0, '111'], qualityPlaying: 'Auto'},
         ChatLive_Latency: [],
         OSInterface_getLatency: () => world.latencyAsked++,
-        PlayAutoClaim_Notify: (key, text) => toasts.push({key, text}),
+        screen: {height: 540},
+        Play_AdHeld: {},
+        Play_isFullScreen: true,
+        Play_FullScreenSize: 3,
+        Play_FullScreenPosition: 1,
+        Play_chat_container: {style: {}},
+        Play_isChatShown: () => Boolean(options.chat),
         Main_A_equals_B: (a, b) => a === b,
         Main_A_includes_B: (a, b) => String(a).includes(b),
         Main_formatNumber: value => (value ? String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ',') : value),
@@ -344,6 +348,7 @@ function makeWorld(options) {
     };
     world.bar = () => s.PlayerUI_State.frames[0].entries.join();
     world.text = id => dom.get(id).textContent;
+    world.countdown = type => world.text('player-votes-countdown-' + type);
     world.row = index => {
         const row = dom.get('player-ui-vote-' + index);
         return row

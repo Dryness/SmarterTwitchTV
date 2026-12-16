@@ -836,9 +836,11 @@ function en_USLang() {
     STR_POINTS_DROP_CLAIMED = 'Drop claimed: %x';
     STR_VOTES_PREDICTION = 'Prediction';
     STR_VOTES_POLL = 'Poll';
-    //{title} is the streamer's question, {time} the time left, e.g. 02:00
-    STR_VOTES_PREDICTION_OPEN = 'Prediction: {title} ({time} left)';
-    STR_VOTES_POLL_OPEN = 'Poll: {title} ({time} left)';
+    //Labels in the corner of the picture, keep them short. %x is the time left to take part, then to see the result, e.g. 02:00
+    STR_VOTES_PREDICTION_COUNTDOWN = 'Prediction open · %x';
+    STR_VOTES_POLL_COUNTDOWN = 'Poll open · %x';
+    STR_VOTES_PREDICTION_RESULT_COUNTDOWN = 'Prediction result · %x';
+    STR_VOTES_POLL_RESULT_COUNTDOWN = 'Poll result · %x';
     STR_VOTES_TIME_LEFT = 'Time left: %x';
     STR_VOTES_CLOSED = 'Closed. Waiting for the result.';
     STR_VOTES_CANCELED = 'Canceled. Points were refunded.';
@@ -855,15 +857,19 @@ function en_USLang() {
     STR_VOTES_MY_VOTE = 'Your vote';
     STR_VOTES_MY_BET = 'Your bet: %x';
     STR_VOTES_HELP = '{up}{down} Choices    {back} Return';
-    STR_VOTES_NO_NOTICE = 'Yes, without a notice';
+    STR_VOTES_NO_COUNTDOWN = 'Yes, without the countdown';
     STR_VOTES_PREDICTIONS_SETTING = 'Channel point predictions';
     STR_VOTES_PREDICTIONS_SETTING_SUMMARY =
-        'Show a notice when the streamer starts a prediction, and a Prediction button in the player menu while it is on.';
+        'Show a Prediction button in the player menu while one is on. A countdown in the corner of the picture shows the time left to bet, then the time left to see how your bet ended.';
     STR_VOTES_POLLS_SETTING = 'Polls';
-    STR_VOTES_POLLS_SETTING_SUMMARY = 'Show a notice when the streamer starts a poll, and a Poll button in the player menu while it is on.';
+    STR_VOTES_POLLS_SETTING_SUMMARY =
+        'Show a Poll button in the player menu while one is on. A countdown in the corner of the picture shows the time left to vote, then the time left to see the result of a poll you voted in.';
     STR_VOTES_KEEP_SETTING = 'Keep poll and prediction results for';
     STR_VOTES_KEEP_SETTING_SUMMARY = 'How long the result of the last poll and the last prediction can be viewed in the player menu.';
     STR_VOTES_LAST_RESULT = 'Last result: %x';
+    STR_VOTES_WON = 'You won %x points';
+    STR_VOTES_LOST = 'You lost your bet';
+    STR_VOTES_REFUNDED = 'Your points were refunded';
     STR_ALWAYS_STAY = 'Always stay with the player opened after a live ends';
     STR_PING_WARNING = "Show 'Ping to Twitch fail' warning";
     STR_PING_WARNING_SUMMARY =

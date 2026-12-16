@@ -1,5 +1,5 @@
 /* Polls and channel point predictions (PlayVotes): event socket lifecycle, state from both sources, clock and spoiler
- * handling, the notice, and the player bar buttons and drawers through the real PlayerUI. Add --built for the bundle. */
+ * handling, the countdown in the corner, and the player bar buttons and drawers through the real PlayerUI. Add --built for the bundle. */
 const fs = require('fs'),
     assert = require('assert'),
     fixture = require('./player-votes-fixture');
@@ -105,41 +105,148 @@ function equal(value, expected, label) {
     equal(w.s.PlayVotes_ChannelId, '222', 'a main stream swapped without a load is followed');
 })();
 
-/* Notice */
+/* Countdown in the corner: the time left to take part */
 (function () {
-    const w = makeWorld().start();
+    const w = makeWorld().start(),
+        s = w.s;
+    equal(w.countdown('prediction') + w.countdown('poll'), '', 'nothing on, nothing in the corner');
     w.push(prediction(w));
-    equal(w.toasts.length, 1, 'a new prediction shows a notice');
-    equal(w.toasts[0].text, 'Prediction: Will it $& work? (02:00 left)', 'the notice has the question as written and the time left');
-    equal(w.toasts[0].key, 'player_predictions', 'the notice follows its own setting');
-    w.push(prediction(w));
-    w.s.PlayVotes_Close();
-    w.start(
-        emptyUser({
-            activePredictionEvents: [
-                {id: 'p1', title: 't', status: 'ACTIVE', createdAt: w.stamp(), predictionWindowSeconds: 60, outcomes: [], self: null}
-            ]
-        })
-    );
-    equal(w.toasts.length, 1, 'the same prediction is announced once, also after coming back');
+    equal(w.countdown('prediction'), 'Prediction open · 02:00', 'a new prediction counts down in the corner');
+    w.advance(1000);
+    equal(w.countdown('prediction'), 'Prediction open · 01:59', 'every second');
     w.push(poll());
-    equal(w.toasts[1].text, 'Poll: Next game? (01:00 left)', 'a new poll shows a notice');
+    equal(w.countdown('poll'), 'Poll open · 01:00', 'a poll has its own line');
+    equal(w.countdown('prediction'), 'Prediction open · 01:59', 'next to the one of the prediction');
+    s.Play_MultiEnable = true;
+    w.advance(1000);
+    equal(w.countdown('prediction') + w.countdown('poll'), '', 'none in multistream');
+    s.Play_MultiEnable = false;
+    w.advance(1000);
+    equal(w.countdown('poll'), 'Poll open · 00:58', 'back after it');
+    w.keepAlive(60000);
+    equal(w.countdown('poll'), '', 'the poll line goes when its time is up');
+    w.push(prediction(w, {status: 'LOCKED'}));
+    equal(w.countdown('prediction'), '', 'a prediction closed early loses it at once');
+    s.PlayVotes_Close();
+    equal(w.timers.size, 0, 'no timer left after leaving the stream');
 })();
 
 (function () {
     let w = makeWorld({settings: {player_predictions: 2}}).start();
     w.push(prediction(w));
-    check(w.toasts.length === 0 && w.s.PlayVotes_Items.prediction, 'the option without a notice still follows the prediction');
-    w = makeWorld().start();
-    w.push(prediction(w, {prediction_window_seconds: 10}));
-    equal(w.toasts.length, 0, 'no notice with too little time left');
-    w = makeWorld().start();
-    w.s.Main_isStopped = true;
-    w.push(prediction(w));
-    equal(w.toasts.length, 0, 'no notice with the app in the background');
+    check(w.countdown('prediction') === '' && w.s.PlayVotes_Items.prediction, 'the option without the countdown still follows the prediction');
     w = makeWorld().start();
     w.push(prediction(w, {channel_id: '999'}));
     equal(w.s.PlayVotes_Items.prediction, null, 'another channel is ignored');
+    w.push(prediction(w));
+    w.s.PlayVotes_Items.prediction.mine = {choice: 'o1', points: 10};
+    w.s.PlayVotes_Changed();
+    equal(w.countdown('prediction'), '', 'no countdown once the viewer took part');
+    w.push(prediction(w));
+    equal(w.countdown('prediction'), '', 'nor after an update');
+})();
+
+//Looking at it is enough to clear it, each part on its own
+(function () {
+    const w = makeWorld().start(),
+        s = w.s,
+        created = w.stamp();
+    w.push(prediction(w));
+    s.PlayerUI_Show(1);
+    check(w.countdown('prediction'), 'the player menu alone does not clear it');
+    s.PlayerUI_ActivateBar(4);
+    equal(w.countdown('prediction'), '', 'opening the drawer does');
+    w.press('RETURN');
+    w.press('RETURN');
+    w.push(prediction(w, {created_at: created}));
+    w.advance(2000);
+    equal(w.countdown('prediction'), '', 'and it stays away after Back without a bet');
+    w.push(prediction(w, {id: 'p2'}));
+    equal(w.countdown('prediction'), 'Prediction open · 02:00', 'the next prediction has its own');
+})();
+
+/* Then the time left to see how it ended, for the viewer who took part */
+(function () {
+    const w = makeWorld().start(),
+        s = w.s,
+        bet = () => {
+            s.PlayVotes_Items.prediction.mine = {choice: 'o1', points: 10};
+        };
+    w.push(prediction(w));
+    s.PlayerUI_Show(1);
+    s.PlayerUI_ActivateBar(4);
+    bet();
+    s.PlayerUI_State.frames = [];
+    w.push(prediction(w, {status: 'RESOLVED', winning_outcome_id: 'o1'}));
+    w.advance(14000);
+    equal(w.countdown('prediction'), '', 'no hint of the result before the picture gets there');
+    w.advance(1000);
+    equal(w.countdown('prediction'), 'Prediction result · 02:00', 'then the time left to see it, also after looking at the choices');
+    w.keepAlive(60000);
+    equal(w.countdown('prediction'), 'Prediction result · 01:00', 'counting down');
+    w.push(prediction(w, {id: 'p2'}));
+    equal(w.countdown('prediction'), 'Prediction open · 02:00', 'a new prediction comes first');
+    s.PlayerUI_Show(1);
+    s.PlayerUI_ActivateBar(4);
+    equal(w.countdown('prediction'), '', 'the drawer shows both, so it clears both');
+    s.PlayerUI_State.frames = [];
+
+    w.push(prediction(w, {id: 'p3'}));
+    bet();
+    w.push(prediction(w, {id: 'p3', status: 'CANCELED'}));
+    equal(w.countdown('prediction'), 'Prediction result · 02:00', 'a canceled bet is worth a look too');
+    w.keepAlive(120000);
+    equal(w.countdown('prediction'), '', 'for as long as it is kept');
+
+    w.push(prediction(w, {id: 'p4'}));
+    w.push(prediction(w, {id: 'p4', status: 'RESOLVED', winning_outcome_id: 'o1'}));
+    w.advance(15000);
+    check(w.countdown('prediction') === '' && s.PlayVotes_Result('prediction').id === 'p4', 'no result countdown without a bet');
+
+    w.push(poll());
+    s.PlayVotes_Items.poll.mine = {choice: 'c1', points: 0};
+    w.push(poll({status: 'COMPLETED'}));
+    equal(w.countdown('poll'), 'Poll result · 02:00', 'a poll the viewer voted in has one');
+    s.PlayerUI_Show(1);
+    s.PlayerUI_ActivateBar(5);
+    equal(s.PlayerUI_Frame().group + w.countdown('poll'), 'poll', 'opening it clears it');
+})();
+
+//An open drawer already shows the result when it comes in
+(function () {
+    const w = makeWorld().start(),
+        s = w.s;
+    w.push(prediction(w));
+    s.PlayerUI_Show(1);
+    s.PlayerUI_ActivateBar(4);
+    s.PlayVotes_Items.prediction.mine = {choice: 'o1', points: 10};
+    w.push(prediction(w, {status: 'RESOLVED', winning_outcome_id: 'o1'}));
+    w.advance(15000);
+    check(w.text('player-ui-info-status') === 'Result: Yes' && w.countdown('prediction') === '', 'no countdown for a result already on screen');
+})();
+
+/* Where it is: the corner of the picture */
+(function () {
+    const place = (state, chat) => {
+            const w = makeWorld({chat: Boolean(chat)}).start();
+            Object.assign(w.s, state);
+            if (chat) w.s.Play_chat_container.style = chat;
+            w.push(prediction(w));
+            const style = w.dom.get('player-votes-countdown').style;
+            return [style.left, style.right, style.bottom].join();
+        },
+        side = (position, size) => ({Play_isFullScreen: false, Play_FullScreenPosition: position, Play_FullScreenSize: size}),
+        bottomLeft = {left: '0.2%', top: '51.8%', height: '48%'};
+    equal(place({}), '0%,auto,0%', 'bottom left in full screen');
+    equal(place({Play_AdHeld: {0: true}}), '0%,auto,6.5%', 'above the label of an ad break');
+    equal(place({Play_AdHeld: {0: true}, screen: {height: 360}}).slice(0, 11), '0%,auto,9.7', 'which takes more of a 720p screen');
+    equal(place({Play_AdHeld: {4: true}}), '0%,auto,0%', 'the break of a preview does not move it');
+    equal(place(side(1, 3)), '0%,auto,12.5%', 'chat on the right: the corner of the smaller picture');
+    equal(place(side(0, 6)), '40%,auto,20%', 'chat on the left: next to it');
+    equal(place({}, bottomLeft), 'auto,0,0%', 'a chat over that corner moves it to the right one');
+    equal(place({Play_AdHeld: {0: true}}, bottomLeft), 'auto,0,0%', 'where there is no ad label');
+    equal(place({}, {left: '0.2%', top: '0.2%', height: '48%'}), '0%,auto,0%', 'a chat in the top corner does not');
+    equal(place({}, {left: '75.1%', top: '51.8%', height: '48%'}), '0%,auto,0%', 'nor one on the right');
 })();
 
 /* Clock: the TV can be seconds or minutes off */
@@ -275,9 +382,8 @@ function equal(value, expected, label) {
     equal(w.dom.focused.id, 'player-ui-vote-1', 'on the same choice');
     equal(w.bar(), bar.replace('more', 'prediction,more'), 'and so does its button');
 
-    w.toasts.length = 0;
     w.push(prediction(w, {id: 'p2', title: 'Next one'}));
-    equal(w.toasts.length, 1, 'the next one has its notice');
+    equal(w.countdown('prediction'), 'Prediction open · 02:00', 'the next one has its countdown');
     check(w.text('player-ui-info-title') === 'Will it $& work?' && status() === 'Result: No', 'but does not take the place of the result being read');
     w.push(prediction(w, {id: 'p2', title: 'Next one', status: 'RESOLVED', winning_outcome_id: 'o1'}));
     w.advance(15000);
@@ -367,7 +473,7 @@ function equal(value, expected, label) {
                             {id: 'o1', title: 'Yes', totalUsers: 1, totalPoints: 10},
                             {id: 'o2', title: 'No', totalUsers: 1, totalPoints: 30}
                         ],
-                        self: {prediction: {points: 10, outcome: {id: 'o1'}}}
+                        self: {prediction: {points: 10, pointsWon: 1330, result: 'WIN', outcome: {id: 'o1'}}}
                     },
                     extra
                 )
@@ -382,8 +488,9 @@ function equal(value, expected, label) {
     let w = join(60000);
     const item = w.s.PlayVotes_Item('prediction');
     equal(w.s.PlayVotes_StatusText(item), 'Result: Yes', 'a recent result is there on arrival');
+    equal(w.s.PlayVotes_OutcomeText(item), 'You won 1,330 points · ', 'with what the bet paid');
     check(w.s.PlayVotes_DetailText(item, item.choices[0], 40).endsWith('Your bet: 10'), "with the viewer's bet");
-    equal(w.toasts.length, 0, 'without a notice');
+    equal(w.countdown('prediction'), 'Prediction result · 01:15', 'and the time left to see it');
     w.keepAlive(60000 + 15000);
     equal(w.s.PlayVotes_Item('prediction'), null, 'its time counts from its end, not from the arrival');
     equal(join(600000).s.PlayVotes_Item('prediction'), null, 'an older one than the setting is not shown');
@@ -518,7 +625,7 @@ function equal(value, expected, label) {
         })
     );
     const item = w.s.PlayVotes_Items.prediction;
-    equal(w.toasts.length, 0, 'a closed prediction is not announced');
+    equal(w.countdown('prediction'), '', 'a closed prediction has no countdown');
     equal(w.s.PlayVotes_BalanceText(), 'Your points: 0', 'an empty balance is shown, not hidden');
     equal(w.s.PlayVotes_DetailText(item, item.choices[0], 10), 'Points: 10 · People: 1 · Pays 1:1.00 · Your bet: 10', 'own bet is marked');
     equal(w.s.PlayVotes_DetailText(item, item.choices[1], 10), 'Points: 0 · People: 0', 'no return shown without any points on it');
@@ -549,13 +656,19 @@ check(
     'the time results stay is in the Settings panel, two minutes by default'
 );
 for (const key of ['player_predictions', 'player_polls']) {
-    check(new RegExp(key + ": \\{\\s*values: \\['no', 'yes', 'no notice'\\],\\s*defaultValue: 2").test(settings), key + ' is on by default');
+    check(new RegExp(key + ": \\{\\s*values: \\['no', 'yes', 'no countdown'\\],\\s*defaultValue: 2").test(settings), key + ' is on by default');
     check(
-        new RegExp("Settings_Content\\(\\s*'" + key + "',\\s*\\[STR_NO, STR_YES, STR_VOTES_NO_NOTICE\\]").test(settings),
+        new RegExp("Settings_Content\\(\\s*'" + key + "',\\s*\\[STR_NO, STR_YES, STR_VOTES_NO_COUNTDOWN\\]").test(settings),
         key + ' is in the Settings panel'
     );
 }
 check(index.includes('src="specific/PlayVotes.js"') && index.includes('id="player-ui-info"'), 'the page has the script and the question block');
+check(
+    index.indexOf('id="user_feed"') < index.indexOf('id="player-votes-countdown"') &&
+        index.indexOf('id="player-ui-paused"') < index.indexOf('id="player-votes-countdown"') &&
+        ['poll', 'prediction'].every(type => index.includes('id="player-votes-countdown-' + type + '"')),
+    'and the countdown after the feed and the paused badge, which its styles look back at'
+);
 for (const name of new Set((code + settings).match(/\bSTR_VOTES_\w+/g))) {
     check(new RegExp('\\b' + name + ',').test(declared), name + ' is declared');
     check(new RegExp('\\b' + name + ' =').test(english), name + ' has its English text');

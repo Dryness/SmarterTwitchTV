@@ -733,11 +733,11 @@ var Settings_value = {
         defaultValue: 1
     },
     player_predictions: {
-        values: ['no', 'yes', 'no notice'],
+        values: ['no', 'yes', 'no countdown'],
         defaultValue: 2
     },
     player_polls: {
-        values: ['no', 'yes', 'no notice'],
+        values: ['no', 'yes', 'no countdown'],
         defaultValue: 2
     },
     player_votes_keep: {
@@ -1124,11 +1124,11 @@ function Settings_SetSettings() {
     div += Settings_Content('points_opt', [STR_ENTER_TO_OPEN], STR_POINTS_OPT, null);
     div += Settings_Content(
         'player_predictions',
-        [STR_NO, STR_YES, STR_VOTES_NO_NOTICE],
+        [STR_NO, STR_YES, STR_VOTES_NO_COUNTDOWN],
         STR_VOTES_PREDICTIONS_SETTING,
         STR_VOTES_PREDICTIONS_SETTING_SUMMARY
     );
-    div += Settings_Content('player_polls', [STR_NO, STR_YES, STR_VOTES_NO_NOTICE], STR_VOTES_POLLS_SETTING, STR_VOTES_POLLS_SETTING_SUMMARY);
+    div += Settings_Content('player_polls', [STR_NO, STR_YES, STR_VOTES_NO_COUNTDOWN], STR_VOTES_POLLS_SETTING, STR_VOTES_POLLS_SETTING_SUMMARY);
     div += Settings_Content(
         'player_votes_keep',
         PlayVotes_KeepMinutes.map(function (minutes) {
