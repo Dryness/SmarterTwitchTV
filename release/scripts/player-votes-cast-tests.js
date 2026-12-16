@@ -157,6 +157,28 @@ function open(type, options, user) {
     w.press('ENTER');
     equal(w.group(), 'prediction', 'a closed prediction takes no bet');
     equal(mutations(w).length, 0, 'nothing sent');
+    w.advance(6000);
+    w.press('ENTER');
+    equal(w.status(), 'Closed. Waiting for the result.', 'OK on a closed prediction adds no message to what is already shown');
+
+    w = open('poll');
+    w.push(poll({status: 'COMPLETED', remaining_duration_milliseconds: 0}));
+    w.press('ENTER');
+    check(w.group() === 'poll' && w.status() === 'The poll has ended.', 'nor does OK on a finished poll');
+
+    w = open('poll');
+    w.press('ENTER');
+    w.push(poll({status: 'COMPLETED', remaining_duration_milliseconds: 0}));
+    check(w.group() === 'poll' && w.status() === 'Too late, it has closed.', 'a poll that ends during the confirmation says so');
+
+    w = open('prediction', {settings: {player_votes_keep: 4}});
+    w.push(prediction(w, {status: 'RESOLVED', winning_outcome_id: 'o1'}));
+    w.advance(20000);
+    w.push(prediction(w, {id: 'p2'}));
+    w.press('DOWN');
+    w.press('DOWN');
+    w.press('ENTER');
+    equal(w.group(), 'prediction', 'OK on the last result does nothing');
 
     w = open('prediction');
     w.press('ENTER');

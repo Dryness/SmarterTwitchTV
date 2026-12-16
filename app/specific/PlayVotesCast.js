@@ -106,10 +106,10 @@ function PlayVotesCast_Limit(item) {
 }
 
 function PlayVotesCast_Choose(item, choice) {
-    if (PlayVotesCast_Sending || !choice) return;
+    //Once closed there is nothing to choose, and the drawer already says so
+    if (PlayVotesCast_Sending || !choice || PlayVotes_Phase(item) !== 'open') return;
 
-    if (PlayVotes_Phase(item) !== 'open') PlayVotesCast_Say(STR_VOTES_TOO_LATE);
-    else if (!AddUser_UserHasToken()) PlayVotesCast_Say(STR_VOTES_SIGN_IN_FIRST);
+    if (!AddUser_UserHasToken()) PlayVotesCast_Say(STR_VOTES_SIGN_IN_FIRST);
     else if (item.type === 'poll') {
         if (item.mine) PlayVotesCast_Say(STR_VOTES_ALREADY_VOTED);
         else PlayVotesCast_Step('voteConfirm', item, choice.id, 0);
@@ -151,7 +151,7 @@ function PlayVotesCast_Expire() {
     if (!PlayVotesCast_IsStep(frame.group) || (item && item.id === frame.id && PlayVotes_Phase(item) === 'open')) return false;
 
     PlayVotesCast_Leave();
-    if (item) PlayVotesCast_Say(STR_VOTES_TOO_LATE);
+    if (PlayVotes_Item(frame.type)) PlayVotesCast_Say(STR_VOTES_TOO_LATE);
 
     return true;
 }
