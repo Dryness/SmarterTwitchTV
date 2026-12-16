@@ -857,13 +857,13 @@ function en_USLang() {
     STR_VOTES_MY_VOTE = 'Your vote';
     STR_VOTES_MY_BET = 'Your bet: %x';
     STR_VOTES_HELP = '{up}{down} Choices    {back} Return';
-    STR_VOTES_NO_COUNTDOWN = 'Yes, without the countdown';
+    STR_VOTES_NO_COUNTDOWN = 'Yes, without timers';
     STR_VOTES_PREDICTIONS_SETTING = 'Channel point predictions';
     STR_VOTES_PREDICTIONS_SETTING_SUMMARY =
-        'Show a Prediction button in the player menu while one is on. A countdown in the corner of the picture shows the time left to bet, then the time left to see how your bet ended.';
+        'Adds a Prediction button to the player menu when the streamer starts one, with the choices and the odds. A timer in the corner shows how long you have to bet. Once a prediction you bet on ends, it shows how long you can still see the result.';
     STR_VOTES_POLLS_SETTING = 'Polls';
     STR_VOTES_POLLS_SETTING_SUMMARY =
-        'Show a Poll button in the player menu while one is on. A countdown in the corner of the picture shows the time left to vote, then the time left to see the result of a poll you voted in.';
+        'Adds a Poll button to the player menu when the streamer starts one, with the choices and the votes. A timer in the corner shows how long you have to vote. Once a poll you voted in ends, it shows how long you can still see the result.';
     STR_VOTES_KEEP_SETTING = 'Keep poll and prediction results for';
     STR_VOTES_KEEP_SETTING_SUMMARY = 'How long the result of the last poll and the last prediction can be viewed in the player menu.';
     STR_VOTES_LAST_RESULT = 'Last result: %x';
