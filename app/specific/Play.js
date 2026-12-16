@@ -1584,8 +1584,6 @@ function Play_shutdownStream() {
         if (Play_data.data && Play_data.data.length && !Play_data.isHost) Main_saved_UpdateLive(Play_data.data);
 
         Play_PreshutdownStream(true);
-        PlayRaid_Close();
-        PlayVotes_Close();
         Main_values.Play_WasPlaying = 0;
         PlayVod_previews_clear();
         Play_exitMain();
@@ -1679,7 +1677,12 @@ function Play_ClearPlay(clearChat) {
 
     Play_Playing = false;
     Main_removeEventListener('keydown', Play_handleKeyDown);
-    if (clearChat) ChatLive_Clear(0);
+    if (clearChat) {
+        ChatLive_Clear(0);
+        //Not only in Play_shutdownStream: opening a VOD, a rewind or the search leaves the stream without it
+        PlayRaid_Close();
+        PlayVotes_Close();
+    }
 
     Play_IsWarning = false;
 

@@ -34,6 +34,7 @@ var PlayVotes_ChannelId = null;
 var PlayVotes_Topics = '';
 var PlayVotes_RetryId = null;
 var PlayVotes_Retries = 0;
+var PlayVotes_MaxRetryMs = 60000;
 var PlayVotes_WatchdogId = null;
 //The server announces a keepalive every 15 seconds, no message for three of them means a dead connection
 var PlayVotes_SilenceMs = 45000;
@@ -103,7 +104,11 @@ function PlayVotes_SetChannel(channelId) {
     }
 
     //A reload of the current stream must not drop a working connection
-    if (topics.length && PlayVotes_Active && PlayVotes_Topics === topics.join()) return;
+    if (topics.length && PlayVotes_Active && PlayVotes_Topics === topics.join()) {
+        //The stream just loaded, so the network is back: don't sit out the wait for the next try
+        if (!PlayVotes_Socket) PlayVotes_Connect();
+        return;
+    }
 
     PlayVotes_Close();
 
@@ -157,6 +162,7 @@ function PlayVotes_DropSocket() {
 function PlayVotes_Connect() {
     if (!PlayVotes_Active) return;
 
+    Main_clearTimeout(PlayVotes_RetryId);
     PlayVotes_DropSocket();
     PlayVotes_Socket = new WebSocket('wss://hermes.twitch.tv/v1?clientId=' + AddCode_backup_client_id);
     PlayVotes_Socket.onmessage = PlayVotes_OnMessage;
@@ -177,13 +183,11 @@ function PlayVotes_OnClose() {
 
     PlayVotes_Retries++;
 
-    if (PlayVotes_Retries > 5) {
-        //The next stream start tries again
-        PlayVotes_Close();
-        return;
-    }
+    //Without updates a prediction would wait for its result forever. The next connection asks for what is on
+    if (PlayVotes_Retries > 5 && PlayVotes_Items.prediction && !PlayVotes_Items.prediction.ended) PlayVotes_Clear('prediction');
 
-    PlayVotes_RetryId = Main_setTimeout(PlayVotes_Connect, PlayVotes_Retries * 3000, PlayVotes_RetryId);
+    //Slower each time, but never given up while the stream is on: the network can be gone for minutes
+    PlayVotes_RetryId = Main_setTimeout(PlayVotes_Connect, Math.min(PlayVotes_Retries * 3000, PlayVotes_MaxRetryMs), PlayVotes_RetryId);
 }
 
 function PlayVotes_Now() {
@@ -219,7 +223,6 @@ function PlayVotes_OnMessage(event) {
     PlayVotes_SyncClock(message.timestamp);
 
     if (message.type === 'welcome') {
-        PlayVotes_Retries = 0;
         PlayVotes_LoadOnSubscribe = true;
         PlayVotes_Subscribe();
     } else if (message.type === 'subscribeResponse') {
@@ -231,6 +234,8 @@ function PlayVotes_OnMessage(event) {
     } else if (message.type === 'reconnect') {
         PlayVotes_OnClose();
     } else if (message.type === 'keepalive') {
+        //Not before: one closed right after its welcome or subscription must not be opened again at full speed
+        PlayVotes_Retries = 0;
         PlayVotes_CheckChannel();
     } else if (data && data.event && Main_A_equals_B(data.event.channel_id + '', PlayVotes_ChannelId)) {
         PlayVotes_Apply(PlayVotes_ParsePrediction(data.event));

@@ -2,6 +2,7 @@
  * handling, the countdown in the corner, and the player bar buttons and drawers through the real PlayerUI. Add --built for the bundle. */
 const fs = require('fs'),
     assert = require('assert'),
+    UglifyJS = require('uglify-js'),
     fixture = require('./player-votes-fixture');
 
 const {makeWorld, emptyUser, prediction, poll, code} = fixture;
@@ -86,17 +87,70 @@ function equal(value, expected, label) {
     equal(w.sockets.length, 2, 'the new connection gets its time');
     w.advance(1000 + 6000);
     equal(w.sockets.length, 3, 'a silent connection is replaced');
-    for (let i = 0; i < 6; i++) {
-        w.socket().close();
-        w.advance(20000);
-    }
-    check(!w.s.PlayVotes_Active, 'it stops after five failures in a row');
-    const count = w.sockets.length;
-    w.advance(600000);
-    equal(w.sockets.length, count, 'and stays stopped');
-    w.s.PlayVotes_SetChannel('111');
-    equal(w.sockets.length, count + 1, 'the next stream start tries again');
 })();
+
+//Without a network for a while
+(function () {
+    const w = makeWorld().start(),
+        s = w.s,
+        fail = seconds => {
+            const count = w.sockets.length;
+            w.socket().close();
+            w.advance(seconds * 1000 - 1);
+            equal(w.sockets.length, count, 'no new try before ' + seconds + ' seconds');
+            w.advance(1);
+            equal(w.sockets.length, count + 1, 'but then');
+        };
+    w.push(prediction(w, {prediction_window_seconds: 600}));
+    for (let i = 1; i <= 5; i++) fail(i * 3);
+    check(s.PlayVotes_Items.prediction, 'a short outage leaves the prediction alone');
+    fail(18);
+    equal(s.PlayVotes_Items.prediction, null, 'after five failures in a row it goes, its result could never come');
+    for (let i = 7; i <= 20; i++) fail(i * 3);
+    fail(60);
+    fail(60);
+
+    w.socket().message({type: 'welcome'});
+    w.socket().message({type: 'subscribeResponse'});
+    w.answer(
+        emptyUser({
+            activePredictionEvents: [
+                {id: 'p1', title: 't', status: 'ACTIVE', createdAt: w.stamp(), predictionWindowSeconds: 60, outcomes: [], self: null}
+            ]
+        })
+    );
+    equal(s.PlayVotes_Items.prediction.id, 'p1', 'once the network is back so is what is on');
+    w.keepAlive(15000);
+    fail(3);
+
+    w.socket().close();
+    const count = w.sockets.length;
+    s.PlayVotes_SetChannel('111');
+    equal(w.sockets.length, count + 1, 'a reload of the stream does not wait for the next try');
+    w.advance(40000);
+    equal(w.sockets.length, count + 1, 'which then does not replace the new connection');
+    s.PlayVotes_SetChannel('111');
+    equal(w.sockets.length, count + 1, 'and a reload while it connects leaves it alone');
+
+    w.socket().close();
+    s.PlayVotes_Close();
+    w.advance(600000);
+    equal(w.sockets.length, count + 1, 'no more tries after leaving the stream');
+})();
+
+//A server that takes the connection and drops it again
+for (const messages of [['welcome'], ['welcome', 'subscribeResponse']]) {
+    const w = makeWorld();
+    w.s.PlayVotes_SetChannel('111');
+    for (let time = 0; time < 1800; time++) {
+        if (!w.socket().closed) {
+            messages.forEach(type => w.socket().message({type}));
+            w.socket().close();
+        }
+        w.advance(1000);
+    }
+    check(w.sockets.length < 45, 'closed right after ' + messages.join(' and ') + ', it is not tried at full speed for half an hour');
+}
 
 (function () {
     const w = makeWorld().start();
@@ -693,7 +747,35 @@ check(
     /PlayRaid_SetChannel\(Play_data\.data\[14\]\);\s*PlayVotes_SetChannel\(Play_data\.data\[14\]\);/.test(play),
     'a stream start follows its channel'
 );
-check(/PlayRaid_Close\(\);\s*PlayVotes_Close\(\);/.test(play), 'leaving the stream stops it');
+
+//Every place that ends live playback: leaving it, a VOD, a rewind, the search, an intent
+(function () {
+    const closes = /PlayRaid_Close\(\);\s*PlayVotes_Close\(\);/;
+    let places = 0;
+
+    check(
+        /function Play_ClearPlay\(clearChat\) \{[^}]*if \(clearChat\) \{[^}]*PlayRaid_Close\(\);\s*PlayVotes_Close\(\);/.test(play),
+        'closing the player stops it'
+    );
+
+    for (const file of fs.readdirSync('app/specific').filter(name => name.endsWith('.js'))) {
+        const source = fs.readFileSync('app/specific/' + file, 'utf8'),
+            walker = new UglifyJS.TreeWalker(node => {
+                if (!(node instanceof UglifyJS.AST_Assign) || node.left.name !== 'Play_isOn' || !(node.right instanceof UglifyJS.AST_False)) return;
+
+                const around = walker.find_parent(UglifyJS.AST_Lambda),
+                    body = source.slice(around.start.pos, around.end.endpos);
+                check(
+                    closes.test(body) || /Play_ClearPlay\((true|closePlayer)\)/.test(body),
+                    file + ':' + node.start.line + ' leaves live playback and stops it'
+                );
+                places++;
+            });
+        UglifyJS.parse(source).walk(walker);
+    }
+
+    equal(places, 5, 'all the places were looked at');
+})();
 check(
     /player_votes_keep: \{[^}]*values: \['2', '5', '10', '30', '60'\],\s*defaultValue: 1/.test(settings) &&
         /Settings_Content\(\s*'player_votes_keep',/.test(settings),
