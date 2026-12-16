@@ -511,6 +511,8 @@ function PlayVotes_Forget(item) {
 
     if (!shown || shown.id !== item.id) return;
 
+    //Also takes it out of an open drawer
+    shown.gone = true;
     PlayVotes_Results[PlayVotes_ChannelId][item.type] = null;
     PlayVotes_Changed();
 }
@@ -586,12 +588,24 @@ function PlayVotes_IsDrawer(group) {
     return PlayVotes_SettingKeys.hasOwnProperty(group);
 }
 
-//The buttons to add to the player bar
+//A result stays in an open drawer until the viewer closes it: past its time, and when the next one opens
+function PlayVotes_FrameItem(frame) {
+    var item = frame.result;
+
+    //A canceled one has nothing to read, the next one may take its place
+    if (item && !item.gone && PlayVotes_ChannelId && (PlayVotes_Phase(item) === 'result' || !PlayVotes_Items[frame.group])) return item;
+
+    return PlayVotes_Item(frame.group);
+}
+
+//The buttons to add to the player bar. An open drawer keeps its own
 function PlayVotes_BarGroups() {
     if (!PlayVotes_ChannelId || !PlayVotes_CanShow() || !Main_A_equals_B(Play_data.data[14] + '', PlayVotes_ChannelId)) return [];
 
     return PlayVotes_Types.filter(function (type) {
-        return PlayVotes_Item(type) !== null;
+        var drawer = PlayerUI_State.frames[1];
+
+        return PlayVotes_Item(type) !== null || Boolean(drawer && drawer.group === type);
     });
 }
 
@@ -603,30 +617,30 @@ function PlayVotes_Changed() {
 
     if (!PlayVotes_IsDrawer(frame.group)) {
         if (PlayerUI_State.barSignature !== PlayerUI_BarSignature()) PlayerUI_Render();
-    } else if (!PlayVotes_Item(frame.group)) {
+    } else if (!PlayVotes_FrameItem(frame)) {
         PlayerUI_State.frames.length = 1;
         PlayerUI_Render();
         PlayerUI_ScheduleHide();
-    } else if (frame.signature !== PlayVotes_Signature(PlayVotes_Item(frame.group))) {
+    } else if (frame.signature !== PlayVotes_Signature(frame, PlayVotes_FrameItem(frame))) {
         PlayerUI_Render();
     } else PlayVotes_Update(frame);
 }
 
-//The result of the one before, shown below the choices of the one on now
-function PlayVotes_LastResult(item) {
-    var last = PlayVotes_Result(item.type);
+//The result of the one before, shown below the choices of the one on now. It stays with an open drawer too
+function PlayVotes_LastResult(frame, item) {
+    var last = PlayVotes_Result(item.type) || frame.last;
 
-    return last && last.id !== item.id ? last : null;
+    return last && !last.gone && last.id !== item.id && PlayVotes_Phase(item) !== 'result' ? last : null;
 }
 
-function PlayVotes_Signature(item) {
-    var last = PlayVotes_LastResult(item);
+function PlayVotes_Signature(frame, item) {
+    var last = PlayVotes_LastResult(frame, item);
 
     return [item.id, last ? last.id : '', PlayVotes_Phase(item), item.mine ? item.mine.choice : '', PlayerUI_BarSignature()].join();
 }
 
 function PlayVotes_Render(frame, menu) {
-    var item = PlayVotes_Item(frame.group),
+    var item = PlayVotes_FrameItem(frame),
         i = 0,
         row;
 
@@ -634,7 +648,9 @@ function PlayVotes_Render(frame, menu) {
 
     if (!item) return;
 
-    frame.signature = PlayVotes_Signature(item);
+    frame.result = PlayVotes_Phase(item) === 'result' || PlayVotes_Phase(item) === 'canceled' ? item : null;
+    frame.last = PlayVotes_LastResult(frame, item);
+    frame.signature = PlayVotes_Signature(frame, item);
     Main_AddClass('player-ui-drawer', 'player-ui-has-info');
 
     for (i; i < item.choices.length; i++) {
@@ -646,7 +662,7 @@ function PlayVotes_Render(frame, menu) {
         frame.entries.push('vote:' + item.choices[i].id);
     }
 
-    if (PlayVotes_LastResult(item)) {
+    if (frame.last) {
         row = PlayVotes_AddRow(frame, menu, i);
         PlayVotes_AddSpan(row, 'player-ui-vote-title');
         PlayVotes_AddSpan(row, 'player-ui-vote-detail');
@@ -684,7 +700,7 @@ function PlayVotes_Tick() {
 }
 
 function PlayVotes_Update(frame) {
-    var item = PlayVotes_Item(frame.group),
+    var item = PlayVotes_FrameItem(frame),
         total = PlayVotes_Total(item),
         i = 0,
         row,
@@ -714,7 +730,7 @@ function PlayVotes_Update(frame) {
         row.setAttribute('aria-label', [title, share, detail].join(', '));
     }
 
-    last = PlayVotes_LastResult(item);
+    last = frame.last;
     row = last && Main_getElementById('player-ui-vote-' + i);
 
     if (row) {

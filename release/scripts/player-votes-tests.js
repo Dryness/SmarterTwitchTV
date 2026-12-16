@@ -247,9 +247,79 @@ function equal(value, expected, label) {
     equal(w.dom.focused.id, 'player-ui-vote-2', 'and can be reached');
     w.push(prediction(w, {id: 'p2', title: 'Next one', status: 'CANCELED'}));
     w.keepAlive(120000);
-    equal(w.text('player-ui-info-title'), 'Will it $& work?', 'after a canceled one the last result is back');
+    equal(w.text('player-ui-info-status'), 'Canceled. Points were refunded.', 'a canceled one stays while it is open');
+    equal(s.PlayerUI_Frame().entries.length, 3, 'with the last result still below');
+    w.press('RETURN');
+    s.PlayerUI_ActivateBar(4);
+    equal(w.text('player-ui-info-title'), 'Will it $& work?', 'opened again, the last result is back');
     equal(w.text('player-ui-info-status'), 'Result: No', 'as a result');
     equal(s.PlayerUI_Frame().entries.length, 2, 'without itself below');
+})();
+
+/* An open drawer keeps what is being read */
+(function () {
+    const w = makeWorld().start(),
+        s = w.s,
+        bar = 'pause,chat,quality,layout,more,channels',
+        status = () => w.text('player-ui-info-status');
+    w.push(prediction(w));
+    w.push(prediction(w, {status: 'RESOLVED', winning_outcome_id: 'o2'}));
+    w.advance(15000);
+    w.keepAlive(115000);
+    s.PlayerUI_Show(1);
+    s.PlayerUI_ActivateBar(4);
+    equal(status(), 'Result: No', 'opened five seconds before its time is up');
+    w.press('DOWN');
+    w.keepAlive(600000);
+    equal(status(), 'Result: No', 'the result stays for as long as the drawer is open');
+    equal(w.dom.focused.id, 'player-ui-vote-1', 'on the same choice');
+    equal(w.bar(), bar.replace('more', 'prediction,more'), 'and so does its button');
+
+    w.toasts.length = 0;
+    w.push(prediction(w, {id: 'p2', title: 'Next one'}));
+    equal(w.toasts.length, 1, 'the next one has its notice');
+    check(w.text('player-ui-info-title') === 'Will it $& work?' && status() === 'Result: No', 'but does not take the place of the result being read');
+    w.push(prediction(w, {id: 'p2', title: 'Next one', status: 'RESOLVED', winning_outcome_id: 'o1'}));
+    w.advance(15000);
+    check(status() === 'Result: No' && s.PlayerUI_Frame().entries.length === 2, 'nor does its result');
+    w.press('RETURN');
+    s.PlayerUI_ActivateBar(4);
+    equal(w.text('player-ui-info-title'), 'Next one', 'opened again, it shows the newest');
+    w.keepAlive(300000);
+    w.press('RETURN');
+    equal(w.bar(), bar, 'closed past its time, the button goes');
+    equal(s.PlayVotes_Item('prediction'), null, 'and the result with it');
+})();
+
+(function () {
+    const w = makeWorld().start(),
+        s = w.s;
+    w.push(poll());
+    w.push(poll({status: 'COMPLETED'}));
+    w.push(poll({poll_id: 'v2', remaining_duration_milliseconds: 1800000}));
+    s.PlayerUI_Show(1);
+    s.PlayerUI_ActivateBar(4);
+    equal(s.PlayerUI_Frame().entries.length, 4, 'a poll with the last result below');
+    w.keepAlive(300000);
+    equal(w.row(3), ' | Last result: Deadlock | Next game?', 'the last result stays with the open drawer');
+    w.press('RETURN');
+    s.PlayerUI_ActivateBar(4);
+    equal(s.PlayerUI_Frame().entries.length, 3, 'and is gone when it is opened again');
+
+    w.push(poll({poll_id: 'v2', status: 'COMPLETED'}));
+    w.push(poll({poll_id: 'v2', status: 'MODERATED'}));
+    equal(s.PlayerUI_State.frames.length, 1, 'a poll a moderator deleted closes the drawer');
+
+    w.push(prediction(w));
+    s.PlayerUI_ActivateBar(4);
+    w.push(prediction(w, {status: 'CANCELED'}));
+    w.push(prediction(w, {id: 'p2', title: 'Corrected'}));
+    equal(w.text('player-ui-info-title'), 'Corrected', 'a canceled one makes room for the next');
+    w.push(prediction(w, {id: 'p2', title: 'Corrected', status: 'RESOLVED', winning_outcome_id: 'o1'}));
+    w.advance(15000);
+    equal(w.text('player-ui-info-status'), 'Result: Yes', 'whose result shows like any other');
+    s.PlayVotes_Close();
+    equal(s.PlayerUI_State.frames.length, 1, 'leaving the channel closes the drawer');
 })();
 
 (function () {
@@ -400,7 +470,9 @@ function equal(value, expected, label) {
     w.push(prediction(w, {status: 'CANCELED'}));
     equal(w.text('player-ui-info-status'), 'Canceled. Points were refunded.', 'the open drawer follows the end');
     s.PlayVotes_Clear('prediction');
-    equal(s.PlayerUI_State.frames.length, 1, 'the drawer closes when it is gone');
+    equal(s.PlayerUI_State.frames.length, 2, 'which stays until the drawer is closed');
+    w.press('RETURN');
+    equal(s.PlayerUI_State.frames.length, 1, 'Back closes it');
     equal(w.bar(), 'pause,chat,quality,layout,more,channels', 'and its button goes with it');
     w.advance(1000);
     check(![...w.timers.values()].some(timer => timer.every), 'the countdown stops with the drawer');
