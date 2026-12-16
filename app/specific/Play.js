@@ -1086,6 +1086,7 @@ function Play_loadDataSuccessEnd(playlist, startChat, SkipSaveHistory) {
     }
     Play_UpdateMainStream(startChat, true);
     PlayRaid_SetChannel(Play_data.data[14]);
+    PlayVotes_SetChannel(Play_data.data[14]);
 
     Play_data.playlist = playlist;
     if (Play_isOn) Play_onPlayer();
@@ -1584,6 +1585,7 @@ function Play_shutdownStream() {
 
         Play_PreshutdownStream(true);
         PlayRaid_Close();
+        PlayVotes_Close();
         Main_values.Play_WasPlaying = 0;
         PlayVod_previews_clear();
         Play_exitMain();

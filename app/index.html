@@ -3866,6 +3866,74 @@
                 width: 100%;
                 margin-bottom: 0.3em;
             }
+            /* Poll and prediction drawers (PlayVotes.js): the question, the time left and the viewer's
+             * points stay in view above the choices. Bars take the text color, so every theme fits. */
+            #player-ui-info {
+                display: none;
+                position: absolute;
+                top: 5.6em;
+                left: 1.3em;
+                right: 1.3em;
+                height: 5.4em;
+                line-height: 1.3;
+                overflow: hidden;
+            }
+            .player-ui-has-info #player-ui-info {
+                display: block;
+            }
+            #player-ui-info-title {
+                font-family: 'Roboto-Bold';
+                max-height: 2.6em;
+                overflow: hidden;
+            }
+            #player-ui-info-status,
+            #player-ui-info-points {
+                font-size: 90%;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .player-ui-has-info #player-ui-scroll {
+                top: 11.2em;
+            }
+            .player-ui-vote-share {
+                float: right;
+                margin-left: 0.6em;
+            }
+            .player-ui-vote-title,
+            .player-ui-vote-bar,
+            .player-ui-vote-fill,
+            .player-ui-vote-detail {
+                display: block;
+            }
+            .player-ui-vote-title {
+                overflow: hidden;
+                white-space: nowrap;
+                text-overflow: ellipsis;
+            }
+            .player-ui-vote-bar {
+                position: relative;
+                height: 0.22em;
+                margin: 0.3em 0 0.25em;
+            }
+            .player-ui-vote-bar::before {
+                content: '';
+                position: absolute;
+                width: 100%;
+                height: 100%;
+                background: currentColor;
+                opacity: 0.2;
+            }
+            .player-ui-vote-fill {
+                position: relative;
+                width: 0;
+                height: 100%;
+                background: currentColor;
+            }
+            .player-ui-vote-detail {
+                font-size: 76%;
+                opacity: 0.85;
+            }
             /* Same specificity as the SettingsColor.js rule but later in source order, so it wins the
              * tie; non-default themes re-emit it with a higher-specificity selector to stay readable. */
             #player-ui-menu .player-ui-current {
@@ -4067,6 +4135,9 @@
             .player-ui-drawer.player-ui-more-above::before {
                 top: 6em;
                 background: linear-gradient(to bottom, #1e1b25, rgba(30, 27, 37, 0));
+            }
+            .player-ui-has-info.player-ui-drawer.player-ui-more-above::before {
+                top: 11.2em;
             }
             /* Seek-only hints (jump target, step size) belong to the focused timeline, which closes the
              * bar; inside the bar they would spill into the caption row. */
@@ -4971,6 +5042,11 @@
                     <aside id="player-ui-drawer" class="player-ui-drawer">
                         <h2 id="player-ui-title"></h2>
                         <p id="player-ui-help"></p>
+                        <div id="player-ui-info">
+                            <div id="player-ui-info-title"></div>
+                            <div id="player-ui-info-status"></div>
+                            <div id="player-ui-info-points"></div>
+                        </div>
                         <div id="player-ui-scroll">
                             <div id="player-ui-menu"></div>
                             <div id="player-ui-actions"></div>
@@ -5966,6 +6042,7 @@
         <script src="specific/PlayAutoClaim.js" defer></script>
         <script src="specific/PlayMulti.js" defer></script>
         <script src="specific/PlayRaid.js" defer></script>
+        <script src="specific/PlayVotes.js" defer></script>
         <script src="specific/PlayEtc.js" defer></script>
         <script src="specific/PlayExtra.js" defer></script>
         <script src="specific/PlayClip.js" defer></script>

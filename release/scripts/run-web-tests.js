@@ -37,6 +37,7 @@ var TESTS = [
     'phonechat-collector',
     'player-feed',
     'player-ui',
+    'player-votes',
     'prewarm',
     'raid',
     'recommended-live',

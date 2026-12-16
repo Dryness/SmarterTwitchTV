@@ -122,6 +122,9 @@ const s = {
     Play_ResetSpeed: () => effects.push('speed:reset'),
     Play_ChatPosition: () => effects.push('chatpos'),
     PhoneChat_Show: () => effects.push('phone:show'),
+    //No poll or prediction on: player-votes-tests covers those with the real module
+    PlayVotes_BarGroups: () => [],
+    PlayVotes_IsDrawer: () => false,
     Play_ResetLowlatency() {},
     PlayVod_ChaptersArray: [],
     Play_HasLive: false,

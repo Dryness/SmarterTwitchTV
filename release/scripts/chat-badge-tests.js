@@ -211,6 +211,7 @@ function environment(target) {
         Play_UpdateMainStreamDiv: noop,
         Play_updateStreamInfoStart: noop,
         PlayRaid_SetChannel: noop,
+        PlayVotes_SetChannel: noop,
         UserLiveFeed_SetFeedPicText: noop,
         Main_Set_history: noop,
         OSInterface_StartAuto: (...args) => effects.push({native: args}),

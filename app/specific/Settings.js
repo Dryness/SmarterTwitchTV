@@ -732,6 +732,14 @@ var Settings_value = {
         values: ['no', 'yes'],
         defaultValue: 1
     },
+    player_predictions: {
+        values: ['no', 'yes', 'no notice'],
+        defaultValue: 2
+    },
+    player_polls: {
+        values: ['no', 'yes', 'no notice'],
+        defaultValue: 2
+    },
     show_chatters: {
         //Migrated to dialog
         values: ['no', 'chatters', 'viewers'],
@@ -1109,6 +1117,13 @@ function Settings_SetSettings() {
     div += Settings_Content('vod_seek', [STR_ENTER_TO_OPEN], STR_VOD_SEEK, null);
     div += Settings_Content('playerend_opt', [STR_ENTER_TO_OPEN], STR_END_DIALOG_OPT, null);
     div += Settings_Content('points_opt', [STR_ENTER_TO_OPEN], STR_POINTS_OPT, null);
+    div += Settings_Content(
+        'player_predictions',
+        [STR_NO, STR_YES, STR_VOTES_NO_NOTICE],
+        STR_VOTES_PREDICTIONS_SETTING,
+        STR_VOTES_PREDICTIONS_SETTING_SUMMARY
+    );
+    div += Settings_Content('player_polls', [STR_NO, STR_YES, STR_VOTES_NO_NOTICE], STR_VOTES_POLLS_SETTING, STR_VOTES_POLLS_SETTING_SUMMARY);
 
     div += Settings_DivTitle('interface', STR_SETTINGS_INTERFACE);
 

@@ -834,6 +834,33 @@ function en_USLang() {
     STR_POINTS_BONUS_CLAIMED = 'Bonus channel points claimed: +%x';
     STR_POINTS_BONUS_CLAIMED_NO_COUNT = 'Bonus channel points claimed';
     STR_POINTS_DROP_CLAIMED = 'Drop claimed: %x';
+    STR_VOTES_PREDICTION = 'Prediction';
+    STR_VOTES_POLL = 'Poll';
+    //{title} is the streamer's question, {time} the time left, e.g. 02:00
+    STR_VOTES_PREDICTION_OPEN = 'Prediction: {title} ({time} left)';
+    STR_VOTES_POLL_OPEN = 'Poll: {title} ({time} left)';
+    STR_VOTES_TIME_LEFT = 'Time left: %x';
+    STR_VOTES_CLOSED = 'Closed. Waiting for the result.';
+    STR_VOTES_CANCELED = 'Canceled. Points were refunded.';
+    STR_VOTES_RESULT = 'Result: %x';
+    STR_VOTES_POLL_ENDED = 'The poll has ended.';
+    STR_VOTES_BALANCE = 'Your points: %x';
+    STR_VOTES_NO_POINTS = 'You have no points on this channel';
+    STR_VOTES_SIGN_IN = 'Sign in to see your points';
+    STR_VOTES_VOTES = 'Votes: %x';
+    STR_VOTES_POINTS = 'Points: %x';
+    STR_VOTES_PEOPLE = 'People: %x';
+    //What each point returns on a win, e.g. 1:1.94
+    STR_VOTES_PAYS = 'Pays 1:%x';
+    STR_VOTES_MY_VOTE = 'Your vote';
+    STR_VOTES_MY_BET = 'Your bet: %x';
+    STR_VOTES_HELP = '{up}{down} Choices    {back} Return';
+    STR_VOTES_NO_NOTICE = 'Yes, without a notice';
+    STR_VOTES_PREDICTIONS_SETTING = 'Channel point predictions';
+    STR_VOTES_PREDICTIONS_SETTING_SUMMARY =
+        'Show a notice when the streamer starts a prediction, and a Prediction button in the player menu while it is on.';
+    STR_VOTES_POLLS_SETTING = 'Polls';
+    STR_VOTES_POLLS_SETTING_SUMMARY = 'Show a notice when the streamer starts a poll, and a Poll button in the player menu while it is on.';
     STR_ALWAYS_STAY = 'Always stay with the player opened after a live ends';
     STR_PING_WARNING = "Show 'Ping to Twitch fail' warning";
     STR_PING_WARNING_SUMMARY =
