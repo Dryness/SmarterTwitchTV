@@ -552,7 +552,10 @@ function PlayerUI_Focus() {
         target.focus();
         if (frame.group !== 'bar' && target.offsetTop > 0) {
             var list = Main_getElementById('player-ui-scroll');
-            if (target.offsetTop < list.scrollTop) list.scrollTop = target.offsetTop;
+            //All the way at both ends, or the margin left over keeps the fade on top of the row
+            if (!frame.index) list.scrollTop = 0;
+            else if (frame.index === frame.entries.length - 1) list.scrollTop = list.scrollHeight;
+            else if (target.offsetTop < list.scrollTop) list.scrollTop = target.offsetTop;
             else if (target.offsetTop + target.offsetHeight > list.scrollTop + list.clientHeight)
                 list.scrollTop = target.offsetTop + target.offsetHeight - list.clientHeight;
         }

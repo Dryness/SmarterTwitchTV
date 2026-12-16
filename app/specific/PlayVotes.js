@@ -48,14 +48,21 @@ var PlayVotes_ClockOffset = 0;
 //The poll and the prediction on now, Twitch allows one of each per channel
 var PlayVotes_Items = {prediction: null, poll: null};
 var PlayVotes_ClearIds = {prediction: null, poll: null};
+//The last finished ones by channel id, {prediction, poll}. They outlive the visit: Twitch gives viewers no finished polls
+var PlayVotes_Results = {};
 var PlayVotes_ResultId = null;
+var PlayVotes_ExpireId = null;
 var PlayVotes_Announced = {};
 //undefined = not known yet, null = this channel has no points or nobody is signed in
 var PlayVotes_Balance;
 var PlayVotes_TickId = null;
 
-//A finished one stays this long so its result can be read
-var PlayVotes_KeepMs = 120000;
+//How long a result can be viewed, the options of the player_votes_keep setting
+var PlayVotes_KeepMinutes = [2, 5, 10, 30, 60];
+//A canceled one has no result, it only stays long enough to be noticed
+var PlayVotes_CanceledMs = 120000;
+//The wait for the message that a poll is over, once its time is up
+var PlayVotes_PollEndMs = 30000;
 //No notice when there is no time left to open the menu and read the choices
 var PlayVotes_NoticeMinMs = 15000;
 //How far the picture is behind the streamer when the player can't tell
@@ -63,7 +70,7 @@ var PlayVotes_DefaultHoldMs = 15000;
 var PlayVotes_MaxHoldMs = 120000;
 
 var PlayVotes_PredictionFields =
-    '{ id title status createdAt predictionWindowSeconds winningOutcome { id } outcomes { id title totalUsers totalPoints } ' +
+    '{ id title status createdAt endedAt predictionWindowSeconds winningOutcome { id } outcomes { id title totalUsers totalPoints } ' +
     'self { prediction { points outcome { id } } } }';
 var PlayVotes_PollFields =
     '{ id title status remainingDurationMilliseconds choices { id title votes { total } } self { voter { choices { pollChoice { id } } } } }';
@@ -108,6 +115,7 @@ function PlayVotes_SetChannel(channelId) {
     PlayVotes_Topics = topics.join();
     PlayVotes_Active = true;
     PlayVotes_Retries = 0;
+    PlayVotes_WatchExpiry();
     PlayVotes_Connect();
 }
 
@@ -120,6 +128,7 @@ function PlayVotes_Close() {
     Main_clearTimeout(PlayVotes_RetryId);
     Main_clearTimeout(PlayVotes_WatchdogId);
     Main_clearTimeout(PlayVotes_ResultId);
+    Main_clearTimeout(PlayVotes_ExpireId);
 
     PlayVotes_DropSocket();
 
@@ -277,13 +286,15 @@ function PlayVotes_Load() {
                 PlayVotes_PredictionFields +
                 ' lockedPredictionEvents ' +
                 PlayVotes_PredictionFields +
-                ' } } }'
+                ' resolvedPredictionEvents(first: 1) { edges { node ' +
+                PlayVotes_PredictionFields +
+                ' } } } } }'
         })
     );
 }
 
 function PlayVotes_LoadSuccess(obj, key, id) {
-    var user, channel, points;
+    var user, channel, points, resolved;
 
     if (id !== PlayVotes_Generation || !PlayVotes_Active || obj.status !== 200) return;
 
@@ -291,12 +302,15 @@ function PlayVotes_LoadSuccess(obj, key, id) {
         user = JSON.parse(obj.responseText).data.user;
         channel = user.channel;
         points = channel.self && channel.self.communityPoints;
+        resolved = channel.resolvedPredictionEvents && channel.resolvedPredictionEvents.edges[0];
     } catch (e) {
         return;
     }
 
     PlayVotes_Balance = points ? points.balance : null;
 
+    //Before what is on now: the one on screen may be the one that has ended
+    if (resolved && PlayVotes_Setting('prediction')) PlayVotes_ApplyResolved(PlayVotes_ParsePrediction(resolved.node));
     PlayVotes_ApplyLoaded('prediction', (channel.activePredictionEvents || [])[0] || (channel.lockedPredictionEvents || [])[0]);
     PlayVotes_ApplyLoaded('poll', user.viewablePoll);
     PlayVotes_Changed();
@@ -309,7 +323,33 @@ function PlayVotes_ApplyLoaded(type, data) {
 
     if (data) PlayVotes_Apply(type === 'poll' ? PlayVotes_ParsePoll(data) : PlayVotes_ParsePrediction(data));
     //Gone while the connection was down. One that opened after the question was asked is just newer than the answer
-    else if (item && !item.ended && item.since < PlayVotes_LoadStartedAt) PlayVotes_Clear(type);
+    else if (item && !item.ended && item.since < PlayVotes_LoadStartedAt) {
+        if (type === 'poll') PlayVotes_PollOver(item);
+        else PlayVotes_Clear(type);
+    }
+}
+
+//The channel's last finished prediction. Settled while the viewer was away, or on screen and its end was missed
+function PlayVotes_ApplyResolved(item) {
+    var old = PlayVotes_Items.prediction,
+        shown = PlayVotes_Result('prediction'),
+        wait;
+
+    if (PlayVotes_Phase(item) !== 'result') return;
+
+    if (old && old.id === item.id) {
+        PlayVotes_Apply(item);
+        return;
+    }
+
+    //When the picture got to the result, which can still be ahead
+    item.shownAt = item.endedAt - PlayVotes_ClockOffset + PlayVotes_HoldMs();
+    wait = item.shownAt - new Date().getTime();
+
+    if ((shown && (shown.id === item.id || shown.shownAt > item.shownAt)) || wait + PlayVotes_KeepMs() <= 0) return;
+
+    if (wait > 0) PlayVotes_ResultId = Main_setTimeout(PlayVotes_Settle.bind(null, item), wait, PlayVotes_ResultId);
+    else PlayVotes_Settle(item);
 }
 
 //The socket and GraphQL name the same fields differently
@@ -321,6 +361,7 @@ function PlayVotes_ParsePrediction(event) {
         id: event.id,
         title: event.title,
         status: event.status,
+        endedAt: PlayVotes_Time(event.ended_at || event.endedAt),
         endsAt: PlayVotes_Time(event.created_at || event.createdAt) + (event.prediction_window_seconds || event.predictionWindowSeconds) * 1000,
         winner: event.winning_outcome_id || (event.winningOutcome ? event.winningOutcome.id : null),
         choices: event.outcomes.map(function (outcome) {
@@ -365,6 +406,8 @@ function PlayVotes_Phase(item) {
         case 'RESOLVED':
         case 'COMPLETED':
         case 'TERMINATED':
+        //Off the channel page, the result is still one
+        case 'ARCHIVED':
             return 'result';
         case 'CANCELED':
         case 'CANCEL_PENDING':
@@ -383,70 +426,134 @@ function PlayVotes_Apply(item) {
 
     if (same) {
         //An answer asked before the end can arrive after it
-        if (old.ended && !item.ended) return;
+        if (old.ended) return;
 
         item.since = old.since;
         item.mine = item.mine || old.mine;
     } else {
+        //Deleted by a moderator after its end
+        if (phase === 'gone') PlayVotes_Forget(item);
+
         //The end of one that was never on screen, or a late update of the one before
         if (item.ended || (old && !old.ended && phase !== 'open')) return;
 
         item.since = new Date().getTime();
-        Main_clearTimeout(PlayVotes_ResultId);
     }
 
-    if (phase === 'gone') {
-        PlayVotes_Clear(item.type);
-        return;
-    }
-
-    if (phase === 'result' && item.type === 'prediction') {
+    if (phase === 'gone') PlayVotes_Clear(item.type);
+    else if (phase === 'result' && item.type === 'prediction') {
         //The picture is seconds behind the streamer: hold the result until it gets there, so it spoils nothing
-        if (!old.ended) {
-            old.status = 'LOCKED';
-            old.ended = true;
-            PlayVotes_ResultId = Main_setTimeout(
-                function () {
-                    PlayVotes_Show(item);
-                },
-                PlayVotes_HoldMs(),
-                PlayVotes_ResultId
-            );
-            PlayVotes_Changed();
-        }
+        old.status = 'LOCKED';
+        old.ended = true;
+        PlayVotes_ResultId = Main_setTimeout(PlayVotes_Settle.bind(null, item), PlayVotes_HoldMs(), PlayVotes_ResultId);
+        PlayVotes_Changed();
+    } else if (phase === 'result') PlayVotes_Settle(item);
+    else {
+        PlayVotes_Show(item);
 
-        return;
+        if (!same) PlayVotes_Announce(item);
+
+        //Have the delay ready for the result. The answer comes to ChatLive_SetLatency
+        if (item.type === 'prediction' && (!same || old.status !== item.status)) OSInterface_getLatency(0);
     }
-
-    PlayVotes_Show(item);
-
-    if (!same) PlayVotes_Announce(item);
-
-    //Have the delay ready for the result. The answer comes to ChatLive_SetLatency
-    if (item.type === 'prediction' && (!same || old.status !== item.status)) OSInterface_getLatency(0);
 }
 
 function PlayVotes_Show(item) {
     PlayVotes_Items[item.type] = item;
     Main_clearTimeout(PlayVotes_ClearIds[item.type]);
 
-    //A poll ends on time even if the message saying so is lost
-    if (item.ended || item.type === 'poll') {
-        PlayVotes_ClearIds[item.type] = Main_setTimeout(
-            PlayVotes_Clear.bind(null, item.type),
-            PlayVotes_KeepMs + (item.ended ? 0 : Math.max(0, item.endsAt - PlayVotes_Now())),
-            PlayVotes_ClearIds[item.type]
+    if (item.ended) {
+        PlayVotes_ClearIds[item.type] = Main_setTimeout(PlayVotes_Clear.bind(null, item.type), PlayVotes_CanceledMs, PlayVotes_ClearIds[item.type]);
+    } else if (item.type === 'poll') {
+        PlayVotes_ClearIds.poll = Main_setTimeout(
+            PlayVotes_PollOver.bind(null, item),
+            Math.max(0, item.endsAt - PlayVotes_Now()) + PlayVotes_PollEndMs,
+            PlayVotes_ClearIds.poll
         );
     }
 
     PlayVotes_Changed();
 }
 
+//A poll ends on time even if the message saying so is lost, with the totals seen last
+function PlayVotes_PollOver(item) {
+    item.status = 'COMPLETED';
+    PlayVotes_Settle(item);
+}
+
+//The result is in: keep it for as long as the viewer chose. The next one may be on already
+function PlayVotes_Settle(item) {
+    var old = PlayVotes_Items[item.type];
+
+    item.ended = true;
+    item.shownAt = item.shownAt || new Date().getTime();
+
+    if (!PlayVotes_Results[PlayVotes_ChannelId]) PlayVotes_Results[PlayVotes_ChannelId] = {};
+    PlayVotes_Results[PlayVotes_ChannelId][item.type] = item;
+
+    if (old && old.id === item.id) {
+        Main_clearTimeout(PlayVotes_ClearIds[item.type]);
+        PlayVotes_Items[item.type] = null;
+    }
+
+    PlayVotes_WatchExpiry();
+    PlayVotes_Changed();
+}
+
 function PlayVotes_Clear(type) {
     Main_clearTimeout(PlayVotes_ClearIds[type]);
-    if (type === 'prediction') Main_clearTimeout(PlayVotes_ResultId);
     PlayVotes_Items[type] = null;
     PlayVotes_Changed();
+}
+
+function PlayVotes_Forget(item) {
+    var shown = PlayVotes_Result(item.type);
+
+    if (!shown || shown.id !== item.id) return;
+
+    PlayVotes_Results[PlayVotes_ChannelId][item.type] = null;
+    PlayVotes_Changed();
+}
+
+function PlayVotes_KeepMs() {
+    return PlayVotes_KeepMinutes[Settings_Obj_default('player_votes_keep')] * 60000;
+}
+
+//The last result of this channel that can still be viewed
+function PlayVotes_Result(type) {
+    var item = PlayVotes_Results[PlayVotes_ChannelId] && PlayVotes_Results[PlayVotes_ChannelId][type];
+
+    return item && PlayVotes_Setting(type) && item.shownAt + PlayVotes_KeepMs() > new Date().getTime() ? item : null;
+}
+
+//What the button and the drawer are about: the one on now, or else the last result
+function PlayVotes_Item(type) {
+    return PlayVotes_Items[type] || PlayVotes_Result(type);
+}
+
+//Takes a result off the screen when its time is up
+function PlayVotes_WatchExpiry() {
+    var next = 0,
+        i = 0,
+        item;
+
+    for (i; i < PlayVotes_Types.length; i++) {
+        item = PlayVotes_Result(PlayVotes_Types[i]);
+        if (item && (!next || item.shownAt < next)) next = item.shownAt;
+    }
+
+    Main_clearTimeout(PlayVotes_ExpireId);
+
+    if (next) {
+        PlayVotes_ExpireId = Main_setTimeout(
+            function () {
+                PlayVotes_Changed();
+                PlayVotes_WatchExpiry();
+            },
+            next + PlayVotes_KeepMs() - new Date().getTime(),
+            PlayVotes_ExpireId
+        );
+    }
 }
 
 function PlayVotes_HoldMs() {
@@ -484,7 +591,7 @@ function PlayVotes_BarGroups() {
     if (!PlayVotes_ChannelId || !PlayVotes_CanShow() || !Main_A_equals_B(Play_data.data[14] + '', PlayVotes_ChannelId)) return [];
 
     return PlayVotes_Types.filter(function (type) {
-        return PlayVotes_Items[type] !== null;
+        return PlayVotes_Item(type) !== null;
     });
 }
 
@@ -496,21 +603,30 @@ function PlayVotes_Changed() {
 
     if (!PlayVotes_IsDrawer(frame.group)) {
         if (PlayerUI_State.barSignature !== PlayerUI_BarSignature()) PlayerUI_Render();
-    } else if (!PlayVotes_Items[frame.group]) {
+    } else if (!PlayVotes_Item(frame.group)) {
         PlayerUI_State.frames.length = 1;
         PlayerUI_Render();
         PlayerUI_ScheduleHide();
-    } else if (frame.signature !== PlayVotes_Signature(PlayVotes_Items[frame.group])) {
+    } else if (frame.signature !== PlayVotes_Signature(PlayVotes_Item(frame.group))) {
         PlayerUI_Render();
     } else PlayVotes_Update(frame);
 }
 
+//The result of the one before, shown below the choices of the one on now
+function PlayVotes_LastResult(item) {
+    var last = PlayVotes_Result(item.type);
+
+    return last && last.id !== item.id ? last : null;
+}
+
 function PlayVotes_Signature(item) {
-    return [item.id, PlayVotes_Phase(item), item.mine ? item.mine.choice : '', PlayerUI_BarSignature()].join();
+    var last = PlayVotes_LastResult(item);
+
+    return [item.id, last ? last.id : '', PlayVotes_Phase(item), item.mine ? item.mine.choice : '', PlayerUI_BarSignature()].join();
 }
 
 function PlayVotes_Render(frame, menu) {
-    var item = PlayVotes_Items[frame.group],
+    var item = PlayVotes_Item(frame.group),
         i = 0,
         row;
 
@@ -522,9 +638,7 @@ function PlayVotes_Render(frame, menu) {
     Main_AddClass('player-ui-drawer', 'player-ui-has-info');
 
     for (i; i < item.choices.length; i++) {
-        row = Navigation_Button(menu, 'player-ui-vote-' + i, '', noop_fun);
-        row.className += ' player-ui-vote';
-        row.onfocus = PlayerUI_SetIndex.bind(null, i, frame.group);
+        row = PlayVotes_AddRow(frame, menu, i);
         PlayVotes_AddSpan(row, 'player-ui-vote-share');
         PlayVotes_AddSpan(row, 'player-ui-vote-title');
         PlayVotes_AddSpan(PlayVotes_AddSpan(row, 'player-ui-vote-bar'), 'player-ui-vote-fill');
@@ -532,8 +646,24 @@ function PlayVotes_Render(frame, menu) {
         frame.entries.push('vote:' + item.choices[i].id);
     }
 
+    if (PlayVotes_LastResult(item)) {
+        row = PlayVotes_AddRow(frame, menu, i);
+        PlayVotes_AddSpan(row, 'player-ui-vote-title');
+        PlayVotes_AddSpan(row, 'player-ui-vote-detail');
+        frame.entries.push('last');
+    }
+
     PlayVotes_Update(frame);
     PlayVotes_TickId = Main_setInterval(PlayVotes_Tick, 1000, PlayVotes_TickId);
+}
+
+function PlayVotes_AddRow(frame, menu, index) {
+    var row = Navigation_Button(menu, 'player-ui-vote-' + index, '', noop_fun);
+
+    row.className += ' player-ui-vote';
+    row.onfocus = PlayerUI_SetIndex.bind(null, index, frame.group);
+
+    return row;
 }
 
 function PlayVotes_AddSpan(parent, className) {
@@ -554,13 +684,14 @@ function PlayVotes_Tick() {
 }
 
 function PlayVotes_Update(frame) {
-    var item = PlayVotes_Items[frame.group],
+    var item = PlayVotes_Item(frame.group),
         total = PlayVotes_Total(item),
         i = 0,
         row,
         title,
         detail,
-        share;
+        share,
+        last;
 
     Main_textContent('player-ui-info-title', item.title);
     Main_textContent('player-ui-info-status', PlayVotes_StatusText(item));
@@ -582,6 +713,44 @@ function PlayVotes_Update(frame) {
         row.querySelector('.player-ui-vote-fill').style.width = share;
         row.setAttribute('aria-label', [title, share, detail].join(', '));
     }
+
+    last = PlayVotes_LastResult(item);
+    row = last && Main_getElementById('player-ui-vote-' + i);
+
+    if (row) {
+        title = STR_VOTES_LAST_RESULT.replace('%x', function () {
+            return PlayVotes_Winner(last);
+        });
+        detail = last.title + (last.mine && last.mine.points ? STR_UI.separator + PlayVotes_MyBetText(last) : '');
+        Main_textContentWithEle(row.querySelector('.player-ui-vote-title'), title);
+        Main_textContentWithEle(row.querySelector('.player-ui-vote-detail'), detail);
+        row.setAttribute('aria-label', title + ', ' + detail);
+    }
+}
+
+//The choice that won, or the ones with the most votes
+function PlayVotes_Winner(item) {
+    var most = Math.max.apply(
+        null,
+        item.choices.map(function (choice) {
+            return choice.amount;
+        })
+    );
+
+    if (item.winner) return PlayVotes_ChoiceTitle(item, item.winner);
+
+    return item.choices
+        .filter(function (choice) {
+            return choice.amount === most;
+        })
+        .map(function (choice) {
+            return choice.title;
+        })
+        .join(' / ');
+}
+
+function PlayVotes_MyBetText(item) {
+    return STR_VOTES_MY_BET.replace('%x', Main_formatNumber(item.mine.points)) + ' (' + PlayVotes_ChoiceTitle(item, item.mine.choice) + ')';
 }
 
 function PlayVotes_Total(item) {

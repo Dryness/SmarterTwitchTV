@@ -861,6 +861,9 @@ function en_USLang() {
         'Show a notice when the streamer starts a prediction, and a Prediction button in the player menu while it is on.';
     STR_VOTES_POLLS_SETTING = 'Polls';
     STR_VOTES_POLLS_SETTING_SUMMARY = 'Show a notice when the streamer starts a poll, and a Poll button in the player menu while it is on.';
+    STR_VOTES_KEEP_SETTING = 'Keep poll and prediction results for';
+    STR_VOTES_KEEP_SETTING_SUMMARY = 'How long the result of the last poll and the last prediction can be viewed in the player menu.';
+    STR_VOTES_LAST_RESULT = 'Last result: %x';
     STR_ALWAYS_STAY = 'Always stay with the player opened after a live ends';
     STR_PING_WARNING = "Show 'Ping to Twitch fail' warning";
     STR_PING_WARNING_SUMMARY =

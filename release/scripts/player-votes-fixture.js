@@ -120,6 +120,7 @@ function makeWorld(options) {
         http = [],
         toasts = [],
         timers = new Map(),
+        listeners = [],
         world = {dom, sockets, http, toasts, timers, now: Date.parse('2026-12-16T01:00:00.000Z'), latencyAsked: 0};
     let serial = 0;
 
@@ -159,6 +160,7 @@ function makeWorld(options) {
         WebSocket: FakeSocket,
         Date: FakeDate,
         document: {createElement: () => dom.make('')},
+        window: {addEventListener: (type, fn) => listeners.push({type, fn})},
         noop_fun: () => {},
         Main_Log: () => {},
         Settings_Obj_default: key => Object.assign({player_predictions: 1, player_polls: 1}, options.settings)[key] || 0,
@@ -251,6 +253,11 @@ function makeWorld(options) {
         KEY_DOWN: 40,
         KEY_RETURN: 27,
         KEY_KEYBOARD_BACKSPACE: 8,
+        KEY_0: 48,
+        KEY_9: 57,
+        KEY_NUMPAD_0: 96,
+        KEY_NUMPAD_9: 105,
+        STR_NUMBER_SEPARATOR: ',',
         STR_UI: {
             separator: ' · ',
             decimalSeparator: '.',
@@ -292,6 +299,31 @@ function makeWorld(options) {
             next.timer.fn();
         }
         world.now = end;
+    };
+    //Time passing with the connection alive
+    world.keepAlive = ms => {
+        for (let left = ms; left > 0; left -= 15000) {
+            world.advance(Math.min(left, 15000));
+            world.socket().message({type: 'keepalive'});
+        }
+    };
+    //A key as the TV sends it: the repeats of a held key are more key downs, not marked as repeats
+    world.keyDown = name => {
+        const event = {type: 'keydown', keyCode: s['KEY_' + name], repeat: false};
+        listeners.filter(item => item.type === 'keydown').forEach(item => item.fn(event));
+        s.PlayerUI_Handle(event, false);
+    };
+    world.keyUp = name => listeners.filter(item => item.type === 'keyup').forEach(item => item.fn({type: 'keyup', keyCode: s['KEY_' + name]}));
+    world.press = name => {
+        world.keyDown(name);
+        world.keyUp(name);
+    };
+    world.hold = (name, ms) => {
+        for (let held = 0; held <= ms; held += held ? 50 : 400) {
+            world.keyDown(name);
+            world.advance(held ? 50 : 400);
+        }
+        world.keyUp(name);
     };
     world.socket = () => sockets[sockets.length - 1];
     //The server's time format, with its nanoseconds

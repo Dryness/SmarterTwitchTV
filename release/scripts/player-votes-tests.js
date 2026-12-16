@@ -158,13 +158,7 @@ function equal(value, expected, label) {
 /* End of a prediction: the result waits for the picture */
 (function () {
     const w = makeWorld().start();
-    const status = () => w.s.PlayVotes_StatusText(w.s.PlayVotes_Items.prediction);
-    w.keepAlive = ms => {
-        for (let left = ms; left > 0; left -= 15000) {
-            w.advance(Math.min(left, 15000));
-            w.socket().message({type: 'keepalive'});
-        }
-    };
+    const status = () => w.s.PlayVotes_StatusText(w.s.PlayVotes_Item('prediction'));
     w.push(prediction(w));
     check(w.latencyAsked > 0, 'the stream delay is asked for ahead of the result');
     w.keepAlive(120000);
@@ -178,10 +172,12 @@ function equal(value, expected, label) {
     w.push(prediction(w, {status: 'LOCKED'}));
     w.advance(1000);
     equal(status(), 'Result: No', 'the result shows once the picture got there');
-    w.keepAlive(120000);
-    equal(w.s.PlayVotes_Items.prediction, null, 'a finished prediction goes away');
+    w.keepAlive(119000);
+    equal(status(), 'Result: No', 'the result stays for two minutes by default');
+    w.keepAlive(1000);
+    equal(w.s.PlayVotes_Item('prediction'), null, 'then it goes away');
     w.push(prediction(w, {status: 'RESOLVED', winning_outcome_id: 'o2'}));
-    equal(w.s.PlayVotes_Items.prediction, null, 'the end of one that is not on screen shows nothing');
+    equal(w.s.PlayVotes_Item('prediction'), null, 'the end of one that is not on screen shows nothing');
 })();
 
 (function () {
@@ -202,15 +198,143 @@ function equal(value, expected, label) {
     const w = makeWorld().start();
     w.push(poll());
     w.push(poll({status: 'COMPLETED', remaining_duration_milliseconds: 0}));
-    equal(w.s.PlayVotes_StatusText(w.s.PlayVotes_Items.poll), 'The poll has ended.', 'a finished poll shows its result at once');
+    equal(w.s.PlayVotes_StatusText(w.s.PlayVotes_Item('poll')), 'The poll has ended.', 'a finished poll shows its result at once');
     w.push(poll({status: 'ARCHIVED'}));
-    equal(w.s.PlayVotes_Items.poll, null, 'an archived poll goes away');
+    check(w.s.PlayVotes_Item('poll'), 'a finished poll stays after Twitch archives it');
+    w.push(poll({status: 'MODERATED'}));
+    equal(w.s.PlayVotes_Item('poll'), null, 'a poll a moderator deleted does not');
     w.push(poll({poll_id: 'v2'}));
-    for (let i = 0; i < 13; i++) {
-        w.socket().message({type: 'keepalive'});
-        w.advance(15000);
-    }
-    equal(w.s.PlayVotes_Items.poll, null, 'a poll whose end was never received goes away too');
+    w.push(poll({poll_id: 'v2', status: 'ARCHIVED'}));
+    equal(w.s.PlayVotes_StatusText(w.s.PlayVotes_Item('poll')), 'The poll has ended.', 'one ended and archived in one go keeps its result');
+    w.push(poll({poll_id: 'v3'}));
+    w.keepAlive(60000 + 29000);
+    equal(w.s.PlayVotes_Items.poll.id, 'v3', 'the end of a poll is waited for');
+    w.keepAlive(1000);
+    check(!w.s.PlayVotes_Items.poll && w.s.PlayVotes_Result('poll').id === 'v3', 'a poll whose end was never received ends by itself');
+    w.keepAlive(120000);
+    equal(w.s.PlayVotes_Item('poll'), null, 'and goes away like the others');
+})();
+
+/* How long a result stays: the setting, the next one, another channel */
+(function () {
+    [2, 5, 10, 30, 60].forEach((minutes, option) => {
+        const w = makeWorld({settings: {player_votes_keep: option}}).start();
+        w.push(poll());
+        w.push(poll({status: 'COMPLETED'}));
+        w.keepAlive(minutes * 60000 - 1000);
+        check(w.s.PlayVotes_Item('poll'), minutes + ' minutes: still there just before');
+        w.keepAlive(1000);
+        equal(w.s.PlayVotes_Item('poll'), null, minutes + ' minutes: gone after');
+    });
+})();
+
+(function () {
+    const w = makeWorld({settings: {player_votes_keep: 3}}).start(),
+        s = w.s;
+    w.push(prediction(w));
+    s.PlayVotes_Items.prediction.mine = {choice: 'o1', points: 1500};
+    w.push(prediction(w, {status: 'RESOLVED', winning_outcome_id: 'o2'}));
+    w.advance(5000);
+    w.push(prediction(w, {id: 'p2', title: 'Next one'}));
+    s.PlayerUI_Show(1);
+    s.PlayerUI_ActivateBar(4);
+    equal(s.PlayerUI_Frame().entries.length, 2, 'no last result while the picture is still behind');
+    w.advance(10000);
+    equal(w.text('player-ui-info-title'), 'Next one', 'the next prediction keeps the drawer');
+    equal(w.row(2), ' | Last result: No | Will it $& work? · Your bet: 1,500 (Yes)', 'the last result joins below its choices');
+    w.press('DOWN');
+    w.press('DOWN');
+    equal(w.dom.focused.id, 'player-ui-vote-2', 'and can be reached');
+    w.push(prediction(w, {id: 'p2', title: 'Next one', status: 'CANCELED'}));
+    w.keepAlive(120000);
+    equal(w.text('player-ui-info-title'), 'Will it $& work?', 'after a canceled one the last result is back');
+    equal(w.text('player-ui-info-status'), 'Result: No', 'as a result');
+    equal(s.PlayerUI_Frame().entries.length, 2, 'without itself below');
+})();
+
+(function () {
+    const w = makeWorld({settings: {player_votes_keep: 1}}).start();
+    w.push(poll());
+    w.push(
+        poll({
+            status: 'COMPLETED',
+            choices: [
+                {choice_id: 'a', title: 'A', votes: {total: 5}},
+                {choice_id: 'b', title: 'B', votes: {total: 5}}
+            ]
+        })
+    );
+    w.push(poll({poll_id: 'v2'}));
+    w.s.PlayerUI_Show(1);
+    w.s.PlayerUI_ActivateBar(4);
+    equal(w.row(3), ' | Last result: A / B | Next game?', 'a tied poll names every winner');
+    w.push(poll({poll_id: 'v2', status: 'COMPLETED'}));
+    w.s.PlayVotes_SetChannel('222');
+    equal(w.s.PlayVotes_Item('poll'), null, 'another channel has its own results');
+    w.s.PlayVotes_SetChannel('111');
+    equal(w.s.PlayVotes_Item('poll').id, 'v2', 'back on the channel the result is still there');
+    w.s.PlayVotes_Close();
+    w.advance(300000);
+    w.s.PlayVotes_SetChannel('111');
+    equal(w.s.PlayVotes_Item('poll'), null, 'but not past its time');
+})();
+
+/* A prediction settled while the viewer was not there comes from the channel's history */
+(function () {
+    const history = (w, endedAgo, extra) => ({
+        edges: [
+            {
+                node: Object.assign(
+                    {
+                        id: 'h1',
+                        title: 'Old one',
+                        status: 'RESOLVED',
+                        createdAt: w.stamp(-endedAgo - 600000),
+                        endedAt: w.stamp(-endedAgo),
+                        predictionWindowSeconds: 60,
+                        winningOutcome: {id: 'o1'},
+                        outcomes: [
+                            {id: 'o1', title: 'Yes', totalUsers: 1, totalPoints: 10},
+                            {id: 'o2', title: 'No', totalUsers: 1, totalPoints: 30}
+                        ],
+                        self: {prediction: {points: 10, outcome: {id: 'o1'}}}
+                    },
+                    extra
+                )
+            }
+        ]
+    });
+    const join = (endedAgo, options, extra) => {
+        const w = makeWorld(options);
+        return w.start(emptyUser({resolvedPredictionEvents: history(w, endedAgo, extra)}));
+    };
+
+    let w = join(60000);
+    const item = w.s.PlayVotes_Item('prediction');
+    equal(w.s.PlayVotes_StatusText(item), 'Result: Yes', 'a recent result is there on arrival');
+    check(w.s.PlayVotes_DetailText(item, item.choices[0], 40).endsWith('Your bet: 10'), "with the viewer's bet");
+    equal(w.toasts.length, 0, 'without a notice');
+    w.keepAlive(60000 + 15000);
+    equal(w.s.PlayVotes_Item('prediction'), null, 'its time counts from its end, not from the arrival');
+    equal(join(600000).s.PlayVotes_Item('prediction'), null, 'an older one than the setting is not shown');
+    check(join(600000, {settings: {player_votes_keep: 4}}).s.PlayVotes_Item('prediction'), 'unless the setting says so');
+    equal(join(60000, {settings: {player_predictions: 0}}).s.PlayVotes_Item('prediction'), null, 'nor with predictions off');
+    equal(join(60000, null, {status: 'RESOLVE_PENDING'}).s.PlayVotes_Item('prediction'), null, 'nor before it is final');
+
+    w = join(5000);
+    equal(w.s.PlayVotes_Item('prediction'), null, 'one settled seconds ago waits for the picture too');
+    w.advance(10000);
+    equal(w.s.PlayVotes_Item('prediction').id, 'h1', 'then it shows');
+
+    //Its end was missed while disconnected
+    w = makeWorld().start();
+    w.push(prediction(w));
+    w.advance(1000);
+    w.s.PlayVotes_Load();
+    w.answer(emptyUser({resolvedPredictionEvents: history(w, 0, {id: 'p1', title: 'Will it $& work?'})}));
+    check(w.s.PlayVotes_Items.prediction, 'the missed end of the one on screen is held like any other');
+    w.advance(15000);
+    equal(w.s.PlayVotes_StatusText(w.s.PlayVotes_Item('prediction')), 'Result: Yes', 'then its result shows');
 })();
 
 /* What was missed while the connection was down */
@@ -347,6 +471,11 @@ check(
     'a stream start follows its channel'
 );
 check(/PlayRaid_Close\(\);\s*PlayVotes_Close\(\);/.test(play), 'leaving the stream stops it');
+check(
+    /player_votes_keep: \{[^}]*values: \['2', '5', '10', '30', '60'\],\s*defaultValue: 1/.test(settings) &&
+        /Settings_Content\(\s*'player_votes_keep',/.test(settings),
+    'the time results stay is in the Settings panel, two minutes by default'
+);
 for (const key of ['player_predictions', 'player_polls']) {
     check(new RegExp(key + ": \\{\\s*values: \\['no', 'yes', 'no notice'\\],\\s*defaultValue: 2").test(settings), key + ' is on by default');
     check(
