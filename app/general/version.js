@@ -23,9 +23,16 @@ var version = {
     VersionBase: '3.0',
     publishVersionCode: 411, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
     ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/411/SmarterPurpleTV_3_0_411.apk',
-    WebVersion: 'December 16 2026',
-    WebTag: 828, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    WebVersion: 'December 17 2026',
+    WebTag: 829, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'December 17 2026 (Web 829 / APK 411)',
+            changes: [
+                'Fixed: hiding the position counter now also hides its dark background (#71, thanks snoopy112)',
+                'Updated Ukrainian translations for polls, predictions and automatic chat switching (#70, thanks btncua)'
+            ]
+        },
         {
             title: 'December 16 2026 (Web 828 / APK 411)',
             changes: [

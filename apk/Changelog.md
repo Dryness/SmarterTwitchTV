@@ -9,6 +9,12 @@ The App is divided in two part, **Apk** and **Web** you can check it version in 
 
 The app has a building update check function, so whenever there is a update a red text will show up bellow the main pages clock, also a short warning will pop on the screen let you know if is a **Apk** or **Web** update.
 
+December 17 2026 (3.0.411)
+==============
+
+* Fixed: hiding the position counter now also hides its dark background (#71, thanks snoopy112)
+* Updated Ukrainian translations for polls, predictions and automatic chat switching (#70, thanks btncua)
+
 December 16 2026 (3.0.411)
 ==============
 

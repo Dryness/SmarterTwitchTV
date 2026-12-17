@@ -2200,7 +2200,7 @@ function Settings_HideEtcHelp() {
 function Settings_ShowCounter() {
     var hide = Settings_Obj_default('hide_screen_counter') === 1;
 
-    Settings_HideElem('dialog_counter_text', hide);
+    Settings_HideElem('dialog_counter', hide);
     Settings_HideElem('feed_counter', hide);
     Settings_HideElem('sidepannel_counter', hide);
 }

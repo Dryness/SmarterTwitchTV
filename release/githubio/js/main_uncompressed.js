@@ -8597,9 +8597,9 @@
             welcomeTitle: 'Ваші канали разом',
             welcomeCopy: 'Додайте обліковий запис, щоб бачити, на кого ви підписані, або переглядайте канали в ефірі без нього.',
             browseHelp:
-                '{up}{down} Прокрутка    {left}{right} Навігація    {ok} Дивитися    Утримуйте {up} Оновити    Утримуйте {ok} Опції    {back} Назад',
-            channelHelp: '{ok} Дивитися    {up} Вкладки    Утримуйте {up} Оновити    {left} Навігація    {back} Назад',
-            browseHelpDirect: '{up}{down} Прокрутка    {left}{right} Навігація    {ok} Дивитися    Утримуйте {ok} Опції    {back} Назад',
+                '{up}{down} Прокрутка    {left}{right} Навігація    {ok} Дивитися    Тримати {up} Оновити    Тримати {ok} Опції    {back} Назад',
+            channelHelp: '{ok} Дивитися    {up} Вкладки    Тримати {up} Оновити    {left} Навігація    {back} Назад',
+            browseHelpDirect: '{up}{down} Прокрутка    {left}{right} Навігація    {ok} Дивитися    Тримати {ok} Опції    {back} Назад',
             railHelp: '{up}{down} Навігація    {ok} Обрати    {back} Назад',
             tabsHelp: '{left}{right} Вкладки    {ok} Обрати    {back} Назад',
             recoveryHelp: '{left}{right} Вибір    {ok} Обрати    {back} Навігація',
@@ -8698,7 +8698,7 @@
             'Помилка підключення або немає контенту цією мовою. Змініть мову контенту (утримуйте вліво) або натисніть ОК для оновлення';
         STR_NO = 'Ні';
         STR_FOR_THIS = 'для цього';
-        STR_PLAYER_PROBLEM = 'Помилка підключення, неможливо завантажити контент, вихід ...';
+        STR_PLAYER_PROBLEM = 'Помилка підключення, неможливо завантажити контент, вихід.';
         STR_VODS = 'VOD-записи';
         STR_HIGHLIGHTS = 'Хайлайти';
         STR_CLIPS = 'Кліпи';
@@ -8891,17 +8891,17 @@
         STR_SETTINGS_BUFFER_VOD = 'Початковий буфер для відео (архіви та записи)';
         STR_SETTINGS_BUFFER_CLIP = 'Початковий буфер для кліпів';
         STR_SETTINGS_LANG = 'Мова';
-        STR_LOADING_CHAT = 'Чат: з’єднання з';
+        STR_LOADING_CHAT = 'Чат: З’єднання з';
         STR_LOADING_FAIL = 'Час очікування з’єднання вичерпано, не вдалося увійти ...';
-        STR_CHAT_CONNECTED = 'Чат: з’єднано';
+        STR_CHAT_CONNECTED = 'Чат: З’єднано';
         STR_CHAT_SEND_DELAY = 'Повідомлення надіслано. Через затримку чату воно з’явиться згодом.';
-        STR_CHAT_DELAY = 'Чат: затримка';
+        STR_CHAT_DELAY = 'Чат: Затримка';
         STR_VOD_HISTORY_BASE = 'Почати з початку або продовжити з місця зупинки.';
         STR_VOD_HISTORY = STR_VOD_HISTORY_BASE + ' VOD?';
         STR_VOD_HISTORY_FORM_LIVE = STR_VOD_HISTORY_BASE + ' В ефірі?';
         STR_FROM = 'З:' + STR_BR;
         STR_FROM_START = STR_FROM + 'Початок';
-        STR_CHAT_END = 'Чат: завершено!';
+        STR_CHAT_END = 'Чат: Завершено!';
         STR_RECENT = ', Найновіші';
         STR_VIWES = ', Найбільше переглядів';
         STR_NOKEY_VIDEO_WARN = 'Додайте користувача для доступу до улюблених відео.';
@@ -9394,6 +9394,66 @@
         STR_POINTS_BONUS_CLAIMED = 'Отримано бонусні бали каналу: +%x';
         STR_POINTS_BONUS_CLAIMED_NO_COUNT = 'Отримано бонусні бали каналу';
         STR_POINTS_DROP_CLAIMED = 'Отримано дроп: %x';
+        STR_VOTES_PREDICTION = 'Предікт';
+        STR_VOTES_POLL = 'Голосування';
+        STR_VOTES_PREDICTION_COUNTDOWN = 'Предікт відкрито · %x';
+        STR_VOTES_POLL_COUNTDOWN = 'Голосування відкрито · %x';
+        STR_VOTES_PREDICTION_RESULT_COUNTDOWN = 'Результат предікту · %x';
+        STR_VOTES_POLL_RESULT_COUNTDOWN = 'Результат голосування · %x';
+        STR_VOTES_TIME_LEFT = 'Залишилося часу: %x';
+        STR_VOTES_CLOSED = 'Завершено. Очікуй на результат.';
+        STR_VOTES_CANCELED = 'Скасовано. Повернуто бали каналу.';
+        STR_VOTES_RESULT = 'Результат: %x';
+        STR_VOTES_POLL_ENDED = 'Голосування завершено.';
+        STR_VOTES_BALANCE = 'Бали каналу: %x';
+        STR_VOTES_NO_POINTS = 'Немає балів каналу';
+        STR_VOTES_SIGN_IN = 'Увійдіть, щоб побачити бали каналу';
+        STR_VOTES_VOTES = 'Голосів: %x';
+        STR_VOTES_POINTS = 'Балів: %x';
+        STR_VOTES_PEOPLE = 'Людей: %x';
+        STR_VOTES_PAYS = 'Коефіцієнт 1:%x';
+        STR_VOTES_MY_VOTE = 'Ваш голос';
+        STR_VOTES_MY_BET = 'Ваша ставка: %x';
+        STR_VOTES_HELP = '{up}{down} Обрати    {back} Назад';
+        STR_VOTES_NO_COUNTDOWN = 'Так, без таймера';
+        STR_VOTES_PREDICTIONS_SETTING = 'Предікт за бали каналу';
+        STR_VOTES_PREDICTIONS_SETTING_SUMMARY =
+            'Додає кнопку Предікт у меню плеєра, коли стрімер запускає таку активність, та можливість робити ставки за бали каналу. Таймер у кутку показує, скільки часу залишилося для ставки. Після завершення предікту, на який ви поставили, відображається час, протягом якого ще можна переглянути результат.';
+        STR_VOTES_POLLS_SETTING = 'Голосування';
+        STR_VOTES_POLLS_SETTING_SUMMARY =
+            'Додає кнопку Голосування у меню плеєра, коли стрімер запускає таку активність, та можливість голосувати. Таймер у кутку показує, скільки часу залишилося для голосування. Після завершення голосування, у якому ви брали участь, відображається час, протягом якого ще можна переглянути результат.';
+        STR_VOTES_KEEP_SETTING = 'Зберігати результати голосування та предікту для';
+        STR_VOTES_KEEP_SETTING_SUMMARY = 'Як довго результат останнього голосування та предікту можна переглядати в меню плеєра.';
+        STR_VOTES_LAST_RESULT = 'Останній результат: %x';
+        STR_VOTES_AMOUNT = 'Скільки балів каналу?';
+        STR_VOTES_CONFIRM = 'Ви впевнені?';
+        STR_VOTES_AMOUNT_TOTAL = '{points} балів каналу';
+        STR_VOTES_AMOUNT_RANGE = 'Від {min} до {max} балів каналу';
+        STR_VOTES_AMOUNT_MIN = 'Мінімальна ставка {points} балів каналу.';
+        STR_VOTES_AMOUNT_HELP = '{left}{right} Число    {up}{down} Змінити    {ok} Далі    {back} Назад';
+        STR_VOTES_AMOUNT_DETAIL = 'Отримаєш {won} у разі виграшу · Залишилось {left}';
+        STR_VOTES_BET_ON = 'Зробити ставку на "{choice}"';
+        STR_VOTES_BET_POINTS_ON = 'Ставка {points} балів каналу на "{choice}"';
+        STR_VOTES_VOTE_FOR = 'Голосувати за "{choice}"';
+        STR_VOTES_BALANCE_AFTER = 'Ваших балів каналу: {points} ({left} є після цієї ставки)';
+        STR_VOTES_SEND_BET = 'Зроби ставку';
+        STR_VOTES_SEND_VOTE = 'Голосуй';
+        STR_VOTES_NO_UNDO = 'Ставку не можна скасувати';
+        STR_VOTES_SENDING = 'Надсилання…';
+        STR_VOTES_BET_SENT = 'Вашу ставку зроблено.';
+        STR_VOTES_VOTE_SENT = 'Ваш голос отримано.';
+        STR_VOTES_NO_ANSWER_BET = 'Немає відповіді від Twitch. Перед повторною спробою перегляньте розділ "Ваша ставка" нижче.';
+        STR_VOTES_NO_ANSWER_VOTE = 'Немає відповіді від Twitch. Перед повторною спробою перегляньте розділ "Ваш голос" нижче.';
+        STR_VOTES_REFUSED = 'Twitch це відхилив: {reason}';
+        STR_VOTES_TOO_LATE = 'Вже пізно, це завершено.';
+        STR_VOTES_SIGN_IN_FIRST = 'Увійдіть, щоб узяти участь.';
+        STR_VOTES_ALREADY_VOTED = 'Ви вже голосували.';
+        STR_VOTES_OTHER_CHOICE = 'Ви вже робили ставку на "{choice}".';
+        STR_VOTES_POINTS_LOADING = 'Ваші бали каналу все ще завантажуються, спробуйте ще раз зараз.';
+        STR_VOTES_NOT_ENOUGH = 'У вас недостатньо балів каналу, щоб зробити ставку.';
+        STR_VOTES_WON = 'Ви виграли %x балів каналу';
+        STR_VOTES_LOST = 'Ваша ставка програла';
+        STR_VOTES_REFUNDED = 'Ваші бали каналу було повернуто';
         STR_ALWAYS_STAY = 'Завжди залишати плеєр відкритим після завершення стріму';
         STR_PING_WARNING = "Показувати попередження 'Пінг до Twitch не вдався'";
         STR_PING_WARNING_SUMMARY =
@@ -9481,7 +9541,10 @@
         STR_PREVIEW_SIZE_CONTROLS = 'Розмір попереднього перегляду';
         STR_OLED_BURN_IN = 'Захист від вигорання OLED';
         STR_OLED_BURN_IN_SUMMARY =
-            'Коли увімкнено, екран повністю стає чорним на 50 мс один раз на 20 хвилин. Потрібно тільки для пристроїв з OLED-дисплеями, які мають проблеми з вигоранням.';
+            'Коли увімкнено, екран повністю стає чорним на 50 мс один раз на 20 хвилин. Потрібно тільки для пристроїв з OLED дисплеями, які мають проблеми з вигоранням.';
+        STR_CHAT_AUTO_SWAP = 'Автоматично змінювати сторону чату';
+        STR_CHAT_AUTO_SWAP_SUMMARY =
+            'Допомагає запобігти вигоранню OLED дисплеїв: після зазначеного часу переміщує чат в іншу сторону екрана. У режимі "картинка в картинці" відео також рухається. Чат, розташований по центру, залишається на своєму місці.';
         STR_AS = 'як';
         STR_MILLISECONDS = 'мілісекунд';
         STR_HOUR = 'година';
@@ -10100,9 +10163,16 @@
         VersionBase: '3.0',
         publishVersionCode: 411, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
         ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/411/SmarterPurpleTV_3_0_411.apk',
-        WebVersion: 'December 16 2026',
-        WebTag: 828, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebVersion: 'December 17 2026',
+        WebTag: 829, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'December 17 2026 (Web 829 / APK 411)',
+                changes: [
+                    'Fixed: hiding the position counter now also hides its dark background (#71, thanks snoopy112)',
+                    'Updated Ukrainian translations for polls, predictions and automatic chat switching (#70, thanks btncua)'
+                ]
+            },
             {
                 title: 'December 16 2026 (Web 828 / APK 411)',
                 changes: [
@@ -56202,7 +56272,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     function Settings_ShowCounter() {
         var hide = Settings_Obj_default('hide_screen_counter') === 1;
 
-        Settings_HideElem('dialog_counter_text', hide);
+        Settings_HideElem('dialog_counter', hide);
         Settings_HideElem('feed_counter', hide);
         Settings_HideElem('sidepannel_counter', hide);
     }
