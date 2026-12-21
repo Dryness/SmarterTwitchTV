@@ -12,6 +12,12 @@ The app has a building update check function, so whenever there is a update a re
 December 21 2026 (3.0.411)
 ==============
 
+* Fixed: the clock shows again at the top right of the browsing pages, and Hide main screen clock works again (#73, thanks Dryness)
+* Fixed: a long page title ends with an ellipsis instead of wrapping over the account line
+
+December 21 2026 (3.0.411)
+==============
+
 * Fixed: the top bar no longer shows its dark background while the app is starting (#72, thanks snoopy112)
 
 December 17 2026 (3.0.411)
