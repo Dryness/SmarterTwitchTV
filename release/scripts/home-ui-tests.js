@@ -354,7 +354,22 @@ const shell = fs.readFileSync('app/index.html', 'utf8');
 check(/\.navigation-details\s*{[^}]*top:\s*80%/.test(shell), 'detail band starts at 80%');
 check(/\.navigation-live #screens_holder\s*{[^}]*height:\s*68%/.test(shell), 'live grid keeps the full browsing height');
 check(/\.navigation-live.navigation-detail #screens_holder\s*{\s*height:\s*56%/.test(shell), 'detail-visible grid sits at 56%');
-check(/\.navigation-enabled #clock_holder\s*{[^}]*display:\s*none/.test(shell), 'browsing shell hides the clock');
+/* The main screen clock sits at the header's top right, Hide main screen clock still removes it
+ * (the themed opacity outranks .opacity_zero) and the heading leaves it room on one line. */
+const cssBlock = selector => (shell.match(new RegExp('\\n\\s*' + selector.replace(/[.#]/g, '\\$&') + '\\s*{([^}]*)}')) || [])[1] || '';
+const cssValue = (block, prop) => (block.match(new RegExp('(?:^|[;\\s])' + prop + ':\\s*([^;]+);')) || [])[1];
+const header = cssBlock('.navigation-header'),
+    clock = cssBlock('.navigation-enabled #clock_holder');
+check(cssValue(clock, 'top') && cssValue(clock, 'top') === cssValue(header, 'top'), 'clock shares the header top');
+check(cssValue(clock, 'right') && cssValue(clock, 'right') === cssValue(header, 'right'), 'clock shares the header right edge');
+check(!/display:\s*none/.test(clock), 'browsing shell shows the clock');
+check(/display:\s*none/.test(cssBlock('.navigation-enabled #clock_holder.opacity_zero')), 'Hide main screen clock still hides it');
+check(/color:\s*inherit/.test(cssBlock('.navigation-enabled #label_clock')), 'clock text takes the themed color from its holder');
+const heading = cssBlock('.navigation-header h1');
+check(
+    /white-space:\s*nowrap/.test(heading) && /text-overflow:\s*ellipsis/.test(heading) && /padding-right:/.test(heading),
+    'heading stays on one line clear of the clock'
+);
 check(/\.navigation-rail.navigation-expanded\s*{[^}]*width:\s*22%/.test(shell), 'expanded rail narrowed to 22%');
 check(/\.navigation-enabled #dialog_counter\s*{[^}]*bottom:\s*9\.5%/.test(shell), 'counter realigned above the footer');
 check(/#navigation-refresh\s*{[^}]*border-left/.test(shell), 'refresh joins the toolbar group with a divider');

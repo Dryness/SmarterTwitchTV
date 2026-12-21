@@ -3378,10 +3378,16 @@
                 right: 5%;
                 top: 4.8%;
             }
+            /* One line, clear of the main screen clock on its right (#clock_holder): a long category
+             * name or search query ends with an ellipsis instead of wrapping over the account line. */
             .navigation-header h1 {
                 font-size: 200%;
                 margin: 0;
                 font-family: 'Roboto-Bold';
+                padding-right: 6.5em;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
             }
             .navigation-header p {
                 font-size: 83%; /* 24px at 1080p, the reading floor */
@@ -3607,10 +3613,22 @@
                 width: 100%;
                 height: 100%;
             }
-            /* The upper-right date/time has no value in the browsing composition; the player
-             * clock and the saved Hide main clock setting are untouched outside this mode. */
+            /* The main screen clock sits at the top right of the page header (same top and right
+             * edge), level with the page title. The theme rule in SettingsColor.js sets its color and
+             * an opacity that outranks .opacity_zero, so Hide main screen clock needs its own rule. */
             .navigation-enabled #clock_holder {
+                top: 4.8%;
+                right: 5%;
+            }
+            .navigation-enabled #clock_holder.opacity_zero {
                 display: none;
+            }
+            .navigation-enabled #label_clock {
+                height: auto;
+                color: inherit;
+                font-size: 105%;
+                font-family: 'Roboto';
+                padding-top: 0.3em;
             }
             .navigation-enabled #screens_holder {
                 top: 24%;
