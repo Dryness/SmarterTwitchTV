@@ -23,9 +23,13 @@ var version = {
     VersionBase: '3.0',
     publishVersionCode: 411, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
     ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/411/SmarterPurpleTV_3_0_411.apk',
-    WebVersion: 'December 17 2026',
-    WebTag: 829, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    WebVersion: 'December 21 2026',
+    WebTag: 830, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'December 21 2026 (Web 830 / APK 411)',
+            changes: ['Fixed: the top bar no longer shows its dark background while the app is starting (#72, thanks snoopy112)']
+        },
         {
             title: 'December 17 2026 (Web 829 / APK 411)',
             changes: [
