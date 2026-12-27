@@ -219,6 +219,25 @@ const saved = (id, date, updated) => ({id: id, date: date, updated: updated, vod
     check(!s.Main_values_History_data['1'].deleted.favorites['42'], 'without its deletion mark');
 }
 
+/* A third device can upload the backup without ever having seen the deleted items. */
+{
+    const s = sandbox([user('1', 'a')]);
+    const local = s.Main_values_History_data['1'];
+    let writes = 0;
+    s.Main_SaveHistoryItem = () => writes++;
+    const remove = date => s.GDriveSyncBackups({1: history({deleted: {favorites: {42: {date}}, saved: {s1: {date}}}})});
+    const add = date => s.GDriveSyncBackups({1: history({favorites: {42: {date}}, saved: [saved('s1', 1, date)]})});
+    remove(20);
+    check(writes === 1, 'deletions alone trigger a history save');
+    remove(10);
+    add(15);
+    check(!local.favorites[42] && !local.saved.length, 'an older backup cannot undo a deletion relayed by another device');
+    add(30);
+    remove(20);
+    check(local.favorites[42].date === 30 && local.saved[0].updated === 30, 'newer additions survive older deletions');
+    check(!local.deleted.favorites[42] && !local.deleted.saved.s1, 'stale deletion marks are gone');
+}
+
 /* 10. The date of a saved stream is its resume position: going back in it is still the newest change. */
 {
     const s = sandbox([user('1', 'a')]);
@@ -376,6 +395,25 @@ for (const status of [0, 401, 403, 500]) {
         s.timers.some(timer => timer.time === 300 * 1000),
         'and is tried again later'
     );
+}
+
+for (const body of [
+    '{',
+    'null',
+    '[]',
+    '{}',
+    {...remote(2000), GDriveConfig: '{'},
+    remote('invalid'),
+    {...remote(2000), Main_values_History_data: '{'},
+    {...remote(2000), AddUser_UsernameArrayNew: '{}'},
+    {...remote(2000), AddUser_UsernameArrayRemoved: '[]'}
+]) {
+    const s = drive({download: [[200, body], [200, remote(2000)]]});
+    s.GDriveBackupStart();
+    check(names(s) === 'download' && s.GDriveConfig.lastBackupDate === 1000, 'unreadable content prevents an upload even on HTTP 200');
+    check(s.timers.some(timer => timer.time === 300 * 1000), 'retry remains scheduled');
+    s.GDriveBackupStart();
+    check(names(s) === 'download,download,update', 'a readable response allows the next upload');
 }
 
 /* 15. A failed lookup is not "there is no backup". */

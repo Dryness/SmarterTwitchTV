@@ -325,6 +325,23 @@ function GDriveSyncBackups(backupsObj) {
     }
 }
 
+//Keep deletions even on a device that never had the item. Its next upload may be
+//the only record of the deletion available to another device.
+function GDriveMergeMissingDeletes(backupDeleted, localDeleted, localObj) {
+    var changed = false;
+    for (var key in backupDeleted) {
+        if (
+            Object.prototype.hasOwnProperty.call(backupDeleted, key) &&
+            !localObj[key] &&
+            (!localDeleted[key] || GDriveItemDate(backupDeleted[key]) > GDriveItemDate(localDeleted[key]))
+        ) {
+            localDeleted[key] = backupDeleted[key];
+            changed = true;
+        }
+    }
+    return changed;
+}
+
 function GDriveSyncBackupsByObj(backupObj, localObj, backupDeleted, localDeleted) {
     var saveAfter = false;
     var key;
@@ -356,7 +373,7 @@ function GDriveSyncBackupsByObj(backupObj, localObj, backupDeleted, localDeleted
         }
     }
 
-    return saveAfter;
+    return GDriveMergeMissingDeletes(backupDeleted, localDeleted, localObj) || saveAfter;
 }
 
 //When an item last changed. The date of a saved entry is its resume position, it can go back in time,
@@ -376,6 +393,7 @@ function GDriveSyncBackupsByArray(backupArray, localArray, backupDeleted, localD
         if (!localObj[backupItem.id]) {
             if (!localDeleted[backupItem.id] || GDriveItemDate(localDeleted[backupItem.id]) < GDriveItemDate(backupItem)) {
                 localArray.push(backupItem);
+                localObj[backupItem.id] = backupItem;
                 delete localDeleted[backupItem.id];
                 saveAfter = true;
             }
@@ -410,6 +428,7 @@ function GDriveSyncBackupsByArray(backupArray, localArray, backupDeleted, localD
         }
     }
 
+    if (!isUser) return GDriveMergeMissingDeletes(backupDeleted, localDeleted, localObj) || saveAfter;
     return saveAfter;
 }
 
