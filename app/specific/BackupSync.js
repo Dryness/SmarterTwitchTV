@@ -83,28 +83,39 @@ function GDriveSetHeader() {
     GDriveConfig.header = [['Authorization', 'Bearer ' + GDriveConfig.accessToken]];
 }
 
+//A refresh that got no answer (no network yet, a server error) is tried again: without a new token
+//every backup fails until the app restarts
+var GDriveRefreshRetryTime = 60 * 1000;
+
+function GDriveRefreshFail(obj) {
+    //Google answers 400 or 401 when it no longer accepts the refresh token, trying again is useless
+    if (obj.status === 400 || obj.status === 401) {
+        Main_PlayMainShowWarning(STR_BACKUP_ACCOUNT_REFRESH_ERROR, 7500, true);
+    } else {
+        GDriveSetExpiresId(GDriveRefreshRetryTime);
+    }
+}
+
 function GDriveDeviceRefresh(sync) {
     GDriveRefreshAccessToken(GDriveDeviceRefreshSuccess, noop_fun, sync, 0);
 }
 
 function GDriveDeviceRefreshSuccess(obj) {
-    if (obj.status === 200) {
-        var data = Main_SafeJsonParse(obj.responseText, null);
-        if (data && data.access_token) {
-            GDriveConfig.accessToken = data.access_token;
+    //The account was disconnected while the request was on its way
+    if (!GDriveConfig.refreshToken) return;
 
-            GDriveSetHeader();
-            GDriveSetExpires(data);
-            GDriveSaveConfig();
-        }
+    var data = obj.status === 200 ? Main_SafeJsonParse(obj.responseText, null) : null;
+
+    if (data && data.access_token) {
+        GDriveConfig.accessToken = data.access_token;
+
+        GDriveSetHeader();
+        GDriveSetExpires(data);
+        GDriveSaveConfig();
     } else {
-        GDriveGetBackupAPI_Fail();
+        GDriveRefreshFail(obj);
+        GDriveCheckMainStarted();
     }
-}
-
-function GDriveGetBackupAPI_Fail() {
-    Main_PlayMainShowWarning(STR_BACKUP_ACCOUNT_REFRESH_ERROR, 7500, true);
-    GDriveCheckMainStarted();
 }
 
 function GDriveClean() {
@@ -115,7 +126,8 @@ function GDriveClean() {
     localStorage.removeItem(GDriveDoBackupCallItemName);
 
     Main_clearTimeout(GDriveBackupTimeoutID);
-    Main_clearTimeout(GDriveSetExpiresId);
+    Main_clearTimeout(GDriveBackupAsyncID);
+    Main_clearTimeout(GDriveExpiresId);
 }
 
 function GDriveErase() {
@@ -124,19 +136,22 @@ function GDriveErase() {
     GDriveCheckMainStarted();
 }
 
-function GDriveUpFileSuccessSave(obj) {
+//date: when the uploaded content was made, see GDriveGetBackupFileContent
+function GDriveUpFileSuccessSave(obj, date) {
     var data = Main_SafeJsonParse(obj.responseText, null);
     if (!data || !data.id) return;
     GDriveConfig.fileID = data.id;
+    GDriveConfig.lastBackupDate = date;
 
     GDriveSaveConfig();
 }
 
-function GDriveGetBackupFileContent() {
-    GDriveConfig.lastBackupDate = new Date().getTime();
-    GDriveSaveConfig();
-
-    var backup = {},
+//date goes only into the uploaded content, GDriveUpFileSuccessSave keeps it here once the upload is done:
+//a sync skips a backup that is not newer than lastBackupDate, so the date of a failed upload would
+//hide what another device saved meanwhile, and the next upload would overwrite it
+function GDriveGetBackupFileContent(date) {
+    var config = JSON.parse(JSON.stringify(GDriveConfig)),
+        backup = {},
         i = 0,
         len = localStorage.length,
         key = '';
@@ -145,6 +160,9 @@ function GDriveGetBackupFileContent() {
         key = localStorage.key(i);
         backup[key] = localStorage.getItem(key);
     }
+
+    config.lastBackupDate = date;
+    backup[GDriveConfigItemName] = JSON.stringify(config);
 
     var backupString = JSON.stringify(backup);
     GDriveSetBackupSize(backupString);
@@ -209,26 +227,63 @@ function GDriveRefresh() {
 function _syncHistoryCategory(userBackupObj, localHistoryData, category, saveAfter) {
     return (
         GDriveSyncBackupsByArray(
-            userBackupObj[category],
+            userBackupObj[category] || [],
             localHistoryData[category],
-            userBackupObj.deleted ? userBackupObj.deleted[category] : {},
-            localHistoryData.deleted ? localHistoryData.deleted[category] : {}
+            (userBackupObj.deleted && userBackupObj.deleted[category]) || {},
+            localHistoryData.deleted[category]
+        ) || saveAfter
+    );
+}
+
+function _syncFavorites(userBackupObj, localHistoryData, saveAfter) {
+    return (
+        GDriveSyncBackupsByObj(
+            userBackupObj.favorites || {},
+            localHistoryData.favorites,
+            (userBackupObj.deleted && userBackupObj.deleted.favorites) || {},
+            localHistoryData.deleted.favorites
         ) || saveAfter
     );
 }
 
 function _syncBlockedCategory(userBackupObj, localHistoryData, category, saveAfter) {
     var backupBlocked = userBackupObj.blocked || {};
-    var localBlocked = localHistoryData.blocked || {};
+    var localBlocked = localHistoryData.blocked;
 
     return (
         GDriveSyncBackupsByObj(
             backupBlocked[category] || {},
-            localBlocked[category] || {},
-            backupBlocked.deleted ? backupBlocked.deleted[category] : {},
-            localBlocked.deleted ? localBlocked.deleted[category] : {}
+            localBlocked[category],
+            (backupBlocked.deleted && backupBlocked.deleted[category]) || {},
+            localBlocked.deleted[category]
         ) || saveAfter
     );
+}
+
+//The merge writes into these objects, the ones an user doesn't have yet (they are created on first
+//use, and only for the main user) must exist or what is merged is lost
+function GDriveSetHistoryDefaults(historyObj) {
+    var lists = ['live', 'vod', 'clip', 'saved'],
+        blocked = ['channel', 'game'],
+        i;
+
+    if (!historyObj.deleted) historyObj.deleted = {};
+
+    for (i = 0; i < lists.length; i++) {
+        if (!historyObj[lists[i]]) historyObj[lists[i]] = [];
+        if (!historyObj.deleted[lists[i]]) historyObj.deleted[lists[i]] = {};
+    }
+
+    if (!historyObj.favorites) historyObj.favorites = {};
+    if (!historyObj.deleted.favorites) historyObj.deleted.favorites = {};
+
+    if (!historyObj.blocked) historyObj.blocked = {};
+    if (!historyObj.blocked.deleted) historyObj.blocked.deleted = {};
+
+    for (i = 0; i < blocked.length; i++) {
+        if (!historyObj.blocked[blocked[i]]) historyObj.blocked[blocked[i]] = {};
+        if (!historyObj.blocked.deleted[blocked[i]]) historyObj.blocked.deleted[blocked[i]] = {};
+    }
 }
 
 function GDriveSyncBackups(backupsObj) {
@@ -245,13 +300,16 @@ function GDriveSyncBackups(backupsObj) {
 
         if (Main_values_History_data[user]) {
             var localHistoryData = Main_values_History_data[user];
+            GDriveSetHistoryDefaults(localHistoryData);
 
             saveAfter = _syncHistoryCategory(userBackupObj, localHistoryData, 'clip', saveAfter);
             saveAfter = _syncHistoryCategory(userBackupObj, localHistoryData, 'live', saveAfter);
             saveAfter = _syncHistoryCategory(userBackupObj, localHistoryData, 'vod', saveAfter);
+            saveAfter = _syncHistoryCategory(userBackupObj, localHistoryData, 'saved', saveAfter);
+            Main_saved_Trim(localHistoryData.saved, Main_savedLimit);
+            saveAfter = _syncFavorites(userBackupObj, localHistoryData, saveAfter);
 
             if (userBackupObj.blocked) {
-                Screens_BlockSetDefaultObj();
                 saveAfter = _syncBlockedCategory(userBackupObj, localHistoryData, 'channel', saveAfter);
                 saveAfter = _syncBlockedCategory(userBackupObj, localHistoryData, 'game', saveAfter);
             }
@@ -265,6 +323,23 @@ function GDriveSyncBackups(backupsObj) {
         Main_SaveHistoryItem();
         Main_history_SetVod_Watched();
     }
+}
+
+//Keep deletions even on a device that never had the item. Its next upload may be
+//the only record of the deletion available to another device.
+function GDriveMergeMissingDeletes(backupDeleted, localDeleted, localObj) {
+    var changed = false;
+    for (var key in backupDeleted) {
+        if (
+            Object.prototype.hasOwnProperty.call(backupDeleted, key) &&
+            !localObj[key] &&
+            (!localDeleted[key] || GDriveItemDate(backupDeleted[key]) > GDriveItemDate(localDeleted[key]))
+        ) {
+            localDeleted[key] = backupDeleted[key];
+            changed = true;
+        }
+    }
+    return changed;
 }
 
 function GDriveSyncBackupsByObj(backupObj, localObj, backupDeleted, localDeleted) {
@@ -298,7 +373,13 @@ function GDriveSyncBackupsByObj(backupObj, localObj, backupDeleted, localDeleted
         }
     }
 
-    return saveAfter;
+    return GDriveMergeMissingDeletes(backupDeleted, localDeleted, localObj) || saveAfter;
+}
+
+//When an item last changed. The date of a saved entry is its resume position, it can go back in time,
+//so those carry when they changed in updated
+function GDriveItemDate(item) {
+    return Math.max(item.date || 0, item.updated || 0);
 }
 
 function GDriveSyncBackupsByArray(backupArray, localArray, backupDeleted, localDeleted, isUser) {
@@ -310,12 +391,13 @@ function GDriveSyncBackupsByArray(backupArray, localArray, backupDeleted, localD
     for (i = 0; i < backupArray.length; i++) {
         var backupItem = backupArray[i];
         if (!localObj[backupItem.id]) {
-            if (!localDeleted[backupItem.id] || localDeleted[backupItem.id].date < backupItem.date) {
+            if (!localDeleted[backupItem.id] || GDriveItemDate(localDeleted[backupItem.id]) < GDriveItemDate(backupItem)) {
                 localArray.push(backupItem);
+                localObj[backupItem.id] = backupItem;
                 delete localDeleted[backupItem.id];
                 saveAfter = true;
             }
-        } else if (localObj[backupItem.id].date < backupItem.date) {
+        } else if (GDriveItemDate(localObj[backupItem.id]) < GDriveItemDate(backupItem)) {
             // Update existing item in localArray
             for (var j = 0; j < localArray.length; j++) {
                 if (localArray[j].id === backupItem.id) {
@@ -336,7 +418,7 @@ function GDriveSyncBackupsByArray(backupArray, localArray, backupDeleted, localD
             continue;
         }
 
-        if (localItem && backupDeleted[localItem.id] && backupDeleted[localItem.id].date > localItem.date) {
+        if (localItem && backupDeleted[localItem.id] && GDriveItemDate(backupDeleted[localItem.id]) > GDriveItemDate(localItem)) {
             if (localItem.timeout_id) {
                 Main_clearTimeout(localItem.timeout_id);
             }
@@ -346,6 +428,7 @@ function GDriveSyncBackupsByArray(backupArray, localArray, backupDeleted, localD
         }
     }
 
+    if (!isUser) return GDriveMergeMissingDeletes(backupDeleted, localDeleted, localObj) || saveAfter;
     return saveAfter;
 }
 

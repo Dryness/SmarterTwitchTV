@@ -4,3 +4,5 @@ out/
 music/stems/
 music/*.wav
 music/*.mid
+# the French master lives in the portfolio repo
+fr/*.mp4

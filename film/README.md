@@ -17,6 +17,21 @@ $S/pipeline/build.sh --film film render     # after an edit-only change
 Every cut hangs on harness events (`video/src/plans.ts`); sections round to
 bars (`video/src/sections.ts`); the score follows `music/sections.json`.
 
+## The French film
+
+`fr/film.json` (`"lang": "fr"`) records and edits the app in French; `fr/video` and
+`fr/music` are links to the shared folders, takes and output stay in `fr/`. Lines are in
+`video/src/copy.ts`. Each shot holds two bars, so the film lasts 35 s and every caption
+can be read:
+
+```bash
+$S/pipeline/build.sh --film film/fr readcheck   # captions only, about 20 s
+$S/pipeline/build.sh --film film/fr render
+```
+
+A build writes `video/src/data/` and `music/sections.json` for its own language: run
+`git restore` on them after a French build.
+
 ## Swapping the music
 
 Set `"musicStyle": "dropin"` in film.json and put the track at

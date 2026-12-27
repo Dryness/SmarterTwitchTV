@@ -34,6 +34,7 @@
     <string name="notification_text">Without this background notifications will not show</string>
 
     <!--Warnings-->
+    <string name="page_load_failed">The app could not be loaded, trying again…\n\nHold the return key to close the app.</string>
     <string name="no_network">No internet connection is available!\n\nConnect to a network so the app finishes load\n\nor\n\nAnd hold the return key to close the app.</string>
     <string name="no_internet">Ping to Twitch unsuccessful for the last 30 seconds!\n\nIf the app is not working properly revise your local internet connection\n\nHold return key to close the app in case it freezes or stops working.\n\nIf the connection returns, this will auto hide, otherwise it will hide in 30 seconds\n\nThis warning can be disabled in settings</string>
     <string name="external_player_fail">No external video player app available</string>

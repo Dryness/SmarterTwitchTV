@@ -15,6 +15,7 @@
     <!-- Sistem Uyarıları -->
     <string name="external_player_fail">Harici video oynatıcı uygulaması yok</string>
     <string name="webview_exception">Uygulama yüklenemedi çünkü sistem Webview mevcut değil (olası değil) YA DA güncelleniyor, birkaç saniye sonra tekrar deneyin</string>
+    <string name="page_load_failed">Uygulama yüklenemedi, yeniden deneniyor…\n\nUygulamayı kapatmak için geri tuşunu basılı tutun.</string>
     <string name="no_network">İnternet bağlantısı yok!\n\nUygulamanın yüklenmesi için bir ağa bağlanın\n\nveya\n\nUygulamayı kapatmak için geri tuşunu basılı tutun.</string>
     <string name="no_internet">Son 30 saniyede Twitch\'e ping başarısız!\n\nUygulama düzgün çalışmıyorsa yerel internet bağlantınızı kontrol edin\n\nUygulama donarsa veya çalışmazsa geri tuşunu basılı tutarak kapatın.\n\nBağlantı geri gelirse bu uyarı otomatik olarak gizlenecek, aksi halde 30 saniye sonra gizlenecek\n\nBu uyarı ayarlardan devre dışı bırakılabilir</string>
 

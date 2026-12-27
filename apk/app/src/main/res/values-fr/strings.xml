@@ -33,6 +33,7 @@
     <string name="notification_text">Sans ceci, les notifications en arrière-plan ne
         s\'afficheront pas</string>
     <!--Warnings-->
+    <string name="page_load_failed">L\'application n\'a pas pu être chargée, nouvel essai…\n\nMaintenez la touche retour pour fermer l\'application.</string>
     <string name="no_network">Aucune connexion Internet disponible !\n\nConnectez-vous à un réseau
         pour que l\'application termine son chargement\n\nou\n\nmaintenez la touche Retour pour
         fermer l\'application.</string>

@@ -16,6 +16,7 @@ var child = require('child_process');
 
 //Alphabetical, same style as the CI loop in release.yml
 var TESTS = [
+    'account-backup',
     'account-navigation',
     'ad-filter',
     'android-security',

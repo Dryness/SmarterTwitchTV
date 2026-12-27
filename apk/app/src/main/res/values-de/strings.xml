@@ -33,6 +33,7 @@
     <string name="notification_text">Ohne das werden keine Benachrichtigungen im Hintergrund angezeigt</string>
 
     <!--Warnings-->
+    <string name="page_load_failed">Die App konnte nicht geladen werden, neuer Versuch…\n\nHalte die Zurück-Taste, um die App zu schließen.</string>
     <string name="no_network">Keine Internetverbindung verfügbar!\n\nVerbinde dich mit einem Netzwerk, damit die App fertig laden kann,\n\noder\n\nhalte die Zurück-Taste, um die App zu schließen.</string>
     <string name="no_internet">Ping zu Twitch seit 30 Sekunden nicht erfolgreich!\n\nWenn die App nicht richtig funktioniert, prüfe deine lokale Internetverbindung\n\nHalte die Zurück-Taste, um die App zu schließen, falls sie hängt oder nicht mehr reagiert.\n\nKommt die Verbindung zurück, verschwindet dieser Hinweis automatisch, sonst nach 30 Sekunden\n\nDieser Hinweis kann in den Einstellungen deaktiviert werden</string>
     <string name="external_player_fail">Keine externe Videoplayer-App verfügbar</string>

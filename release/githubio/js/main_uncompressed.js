@@ -4690,8 +4690,8 @@
         STR_SEARCH_RESULT_EMPTY = 'Aucun résultat trouvé';
         STR_SWITCH = "Changer d'écran";
         STR_SWITCH_USER = "Changer d'écran utilisateur";
-        STR_SWITCH_VOD = 'Changer : VOD ou temps forts';
-        STR_SWITCH_CLIP = 'Changer : Période (24 h, 7 j, 30 j, tout)';
+        STR_SWITCH_VOD = 'VOD ou temps forts';
+        STR_SWITCH_CLIP = 'Changer la période';
         STR_GO_TO = "Aller à l'écran";
         STR_USER = 'Utilisateur';
         STR_GAMES = 'Jeux';
@@ -4713,8 +4713,7 @@
         STR_CHECK_HOST = ", vérification de l'hôte";
         STR_IS_SUB_ONLY = 'Cette vidéo est réservée aux abonnés';
         STR_IS_SUB_ONLY_ERROR = 'est un contenu réservé aux abonnés.';
-        STR_NOKEY_GENERAL_WARN =
-            ", allez dans le panneau latéral (option du haut) Ajouter un utilisateur ou Utilisateur : changer, ajouter, clé, appuyez sur OK sur l'utilisateur";
+        STR_NOKEY_GENERAL_WARN = ' Ouvrez Compte dans le menu.';
         STR_REFRESH_PROBLEM = "Échec de la connexion ou aucun contenu disponible. Essayez d'actualiser";
         STR_REFRESH_PROBLEM_ENTER = "Échec de la connexion ou aucun contenu disponible. Essayez d'actualiser.";
         STR_REFRESH_PROBLEM_ENTER_LANG =
@@ -4728,9 +4727,9 @@
         STR_STREAM_ON = 'En live le';
         STR_DURATION = 'Durée';
         STR_VIEW = 'Vue';
-        STR_VIEWS = 'Vues';
-        STR_VIEWER = 'Spectateur';
-        STR_VIEWERS = 'Spectateurs';
+        STR_VIEWS = 'vues';
+        STR_VIEWER = 'spectateur';
+        STR_VIEWERS = 'spectateurs';
         STR_EXIT_AGAIN = 'Appuyez à nouveau pour quitter';
         STR_EXIT_AGAIN_PICTURE = 'Appuyez à nouveau pour quitter le mode picture-in-picture';
         STR_EXIT_AGAIN_MULTI = 'Appuyez à nouveau pour quitter le mode multistream';
@@ -4744,7 +4743,7 @@
         STR_UPDATE_CHECKING = 'Recherche de mises à jour...';
         STR_UPDATE_CHECKING_FAIL = 'Échec de la vérification des mises à jour';
         STR_NO_UPDATES = "L'application est à jour";
-        STR_UPDATE_CHANGELOG = 'Mises à jour et journal des modifications';
+        STR_UPDATE_CHANGELOG = 'Mises à jour';
         STR_UPDATE_LATEST = 'Dernière modification :';
         STR_UPDATE_FAIL = 'Échec du processus de mise à jour, veuillez essayer manuellement !';
         STR_UPDATE_FAIL_DOWNLOAD = 'Échec du téléchargement de la mise à jour. Veuillez essayer manuellement';
@@ -4857,16 +4856,16 @@
         STR_IS_SUB_IS_SUB = 'Vous êtes abonné à cette chaîne, mais un problème inconnu empêche la lecture.';
         STR_OAUTH_FAIL = "Échec de la vérification d'autorisation avec la clé fournie, veuillez vérifier et réessayer";
         STR_OAUTH_FAIL_USER = "La clé ajoutée n'appartient pas à l'utilisateur";
-        STR_NOKEY = 'Aucun utilisateur';
+        STR_NOKEY = 'Se connecter';
         STR_NOKEY_WARN = 'Vous devez définir un utilisateur pour suivre ou ne plus suivre des chaînes.';
         STR_FOLLOW_ISSUE =
             "Les applications tierces ne peuvent plus suivre ou ne plus suivre des chaînes. Le bouton n'apparaîtra que si vous suivez déjà une chaîne.";
-        STR_NOKUSER_WARN = 'Vous devez définir un utilisateur pour voir les contenus suivis.';
+        STR_NOKUSER_WARN = 'Connectez-vous pour voir les chaînes que vous suivez.';
         STR_RESET = 'Redémarrer le';
         STR_CHANNEL_CONT = 'Contenu de la chaîne';
         STR_NET_DOWN = "Aucune connexion réseau. L'application nécessite une connexion Internet pour fonctionner.";
         STR_NET_UP = 'Connexion réseau rétablie';
-        STR_CANT_FOLLOW = ', impossible de suivre ou de ne plus suivre';
+        STR_CANT_FOLLOW = ' pour suivre ou ne plus suivre des chaînes';
         STR_GAME_CONT = 'Contenu du jeu';
         STR_YES = 'Oui';
         STR_REMOVE_USER = "Voulez-vous vraiment supprimer l'utilisateur";
@@ -4927,7 +4926,7 @@
         STR_RECENT = ', plus récent';
         STR_VIWES = ', plus de vues';
         STR_NOKEY_VIDEO_WARN = 'Ajoutez un utilisateur pour accéder aux vidéos suivies.';
-        STR_SWITCH_TYPE = 'Changer : plus récent ou vues';
+        STR_SWITCH_TYPE = 'Plus récents ou plus vus';
         STR_ENABLE = 'Activer';
         STR_ENABLED = 'Activé';
         STR_DISABLE = 'Désactiver';
@@ -4957,7 +4956,6 @@
         STR_CONTENT_LANG_SUMMARY = "Langue du contenu affiché à l'écran : lives, VOD, clips.";
         STR_APP_LANG = "Langue de l'application";
         STR_APP_LANG_SUMMARY = "Langue des textes de l'application.";
-        STR_ENTER_TO_OPEN = 'Appuyez sur OK pour accéder';
         STR_LANG_ALL = 'Toutes';
         STR_NO_GAME = 'Impossible de récupérer le jeu pour ceci';
         STR_EMPTY = 'Vide';
@@ -4972,7 +4970,7 @@
         STR_AUTO_PLAY_NEXT = 'Lecture automatique du clip suivant';
         STR_SIDE_PANEL_BACK_MAIN_MENU = 'Retour au menu principal';
         STR_UP = 'Appuyez sur Haut';
-        STR_HOLD_UP = 'Maintenez Haut';
+        STR_HOLD_UP = 'Maintenez {up}';
         STR_LIVE_FEED = 'Flux live';
         STR_VOD_DIALOG = 'Boîte de dialogue de démarrage VOD';
         STR_VOD_DIALOG_SUMMARY =
@@ -5134,7 +5132,7 @@
         STR_WARNINGS = 'Avertissements';
         STR_WELCOME = 'Bienvenue dans';
         STR_WELCOME_SUMMARY =
-            "Cette application possède énormément de fonctionnalités. Consultez les paramètres et les commandes pour comprendre comment l'utiliser. En cas de doute, regardez la vidéo de démonstration sur le Play Store, et si ce n'est pas suffisant, utilisez les informations de contact.";
+            'Commandes, en bas du menu, montre le rôle de chaque touche de la télécommande. Le reste se trouve dans Paramètres ; pour toute autre question, utilisez les informations de contact ci-dessous.';
         STR_WARNING_PHONE = 'Avertissement téléphones';
         STR_WARNING_PHONE_SUMMARY =
             "Cette application est principalement conçue pour les téléviseurs, le support des autres appareils est limité et pourrait ne jamais être amélioré. Si vous n'avez pas de clavier ou de manette avec pavé directionnel + OK et Retour (Échap fonctionne comme Retour sur un ordinateur), utilisez les touches virtuelles à l'écran pour naviguer (visibles uniquement sur téléphone/tablette). Dans les paramètres, vous pouvez changer la position et l'opacité du pavé directionnel virtuel ; cliquez n'importe où sur l'écran pour l'afficher. Lorsqu'il est caché, il ne fonctionne pas.";
@@ -5176,7 +5174,7 @@
         STR_DELETE_SURE = 'Voulez-vous vraiment tout supprimer de';
         STR_CREATED_NEWEST = 'Créé / Uptime le plus récent';
         STR_CREATED_OLDEST = 'Créé / Uptime le plus ancien';
-        STR_THUMB_OPTIONS = 'Options de vignette';
+        STR_THUMB_OPTIONS = 'Options';
         STR_HISTORY_LIVE_DIS = "Activer l'historique des lives";
         STR_HISTORY_VOD_DIS = "Activer l'historique des VOD";
         STR_HISTORY_CLIP_DIS = "Activer l'historique des clips";
@@ -5186,7 +5184,7 @@
         STR_DELETE_FROM_HISTORY = "Supprimer ceci de l'historique";
         STR_CHECK_FOLLOW = 'Vérification du statut de suivi...';
         STR_REFRESH_DELETE = "Actualisez l'écran après la suppression pour voir le changement.";
-        STR_THUMB_OPTIONS_TOP = 'Maintenez Gauche pour les options de vignette';
+        STR_THUMB_OPTIONS_TOP = 'Maintenez OK pour les options de vignette';
         STR_REPLACE_MULTI = 'Choisir quoi remplacer par ce qui est au-dessus ?';
         STR_REPLACE_MULTI_ENTER = 'Appuyez sur OK pour remplacer ou Retour pour quitter sans appliquer.';
         STR_ALREDY_PLAYING = 'Déjà en lecture';
@@ -5206,7 +5204,7 @@
         STR_CONTROLS_MULTI_5 = "Quitter le multistream : appuyez deux fois sur Retour ou utilisez l'option en bas du lecteur.";
         STR_CONTROLS_MULTI_6 = 'Pour fermer ceci, ouvrez 4 lives';
         STR_PICTURE_LIVE_FEED =
-            'Picture-in-picture : maintenez OK. Utilisez ensuite Gauche pour déplacer, Droite pour redimensionner ou Bas pour changer les vidéos';
+            'Picture-in-picture : maintenez {ok}. Utilisez ensuite {left} pour déplacer, {right} pour redimensionner ou {down} pour changer les vidéos';
         STR_MULTI_TITLE = '. Cliquez sur une vignette pour ouvrir ou remplacer un stream, utilisez Gauche/Droite pour changer la source audio';
         STR_FEED_END_DIALOG = '. Appuyez sur Retour pour revenir au menu principal';
         STR_BACK_USER_GAMES = 'Appuyez sur Retour pour revenir à';
@@ -5369,8 +5367,7 @@
             "Durée pendant laquelle il faut maintenir une touche avant qu'une action longue se déclenche. Exemples : actualiser l'écran, afficher les options de vignettes, etc.";
         STR_CURRENT_THUMB_STYLE = 'Style de focus actuel';
         STR_NEW_THUMB_STYLE = 'Nouveau style de focus';
-        STR_COLOR_STYLE_TEXT =
-            'Utilisez Haut/Bas pour sélectionner une option, Retour pour quitter, OK sur « Appliquer les changements » pour confirmer avant de quitter.';
+        STR_COLOR_STYLE_TEXT = 'Haut/Bas pour choisir une option, OK sur « Appliquer » pour confirmer, Retour pour quitter.';
         STR_SHADOWS = 'Ombres';
         STR_SHADOWS_NONE = 'Aucune';
         STR_SHADOWS_WHITE = 'Blanches';
@@ -5378,7 +5375,7 @@
         STR_SHADOWS_BLACK = 'Noires';
         STR_COLORS = 'Couleurs';
         STR_RESULT = 'Résultat';
-        STR_APPLY = 'Appliquer les changements';
+        STR_APPLY = 'Appliquer';
         STR_COLOR_TYPE = 'Type de couleur';
         STR_ENTER = 'Appuyez sur OK';
         STR_COLOR_ARRAY = 'Fond,Texte,Bordure,Barre de progression regardé';
@@ -5629,6 +5626,278 @@
         STR_BACKUP_SYNC_ENABLE = 'Synchroniser entre appareils';
         STR_BACKUP_SYNC_ENABLE_SUMMARY =
             "L'activation ajoute un léger délai au démarrage de l'app et est inutile si vous l'utilisez sur un seul appareil. L'app synchronise toutes les options activées ci-dessous entre cet appareil et les autres utilisant le même compte Google Drive. Pour changer d'appareil et reprendre la lecture, réduisez l'app sur l'appareil actuel avec la touche Home. Puis, assurez-vous qu'elle est totalement fermée sur l'autre appareil avant de l'ouvrir.";
+        STR_UI = {
+            following: 'Suivis',
+            browse: 'Parcourir',
+            library: 'Bibliothèque',
+            account: 'Compte',
+            switchAccount: 'Changer de compte',
+            liveNow: 'En direct',
+            recommended: 'Recommandés',
+            categories: 'Catégories',
+            noAccount: 'Aucun compte',
+            welcomeTitle: 'Vos chaînes, réunies',
+            welcomeCopy: 'Ajoutez un compte pour voir vos chaînes suivies, ou parcourez les lives sans compte.',
+            //Key hints: keep {ok} {up} {down} {left} {right} {back} as is, they are drawn as remote key glyphs
+            browseHelp:
+                '{up}{down} Défiler    {left}{right} Naviguer    {ok} Regarder    Maintenir {up} Actualiser    Maintenir {ok} Options    {back} Retour',
+            channelHelp: '{ok} Regarder    {up} Onglets    Maintenir {up} Actualiser    {left} Navigation    {back} Retour',
+            browseHelpDirect: '{up}{down} Défiler    {left}{right} Naviguer    {ok} Regarder    Maintenir {ok} Options    {back} Retour',
+            railHelp: '{up}{down} Naviguer    {ok} Choisir    {back} Retour',
+            tabsHelp: "{left}{right} Changer d'onglet    {ok} Choisir    {back} Retour",
+            recoveryHelp: '{left}{right} Naviguer    {ok} Choisir    {back} Navigation',
+            searchHelp: '{ok} Modifier la recherche / le type    {left}{right} Changer de type    {up}{down} Formulaire / résultats    {back} Retour',
+            settingsNavHelp: '{ok} Choisir    {left}{right} Régler    {up} Navigation    {back} Retour',
+            playerHelp: '{up}{down} Naviguer    {left}{right} Régler    {ok} Appliquer    {back} Retour',
+            playerHelpMenu: '{up}{down} Naviguer    {ok} Ouvrir    {back} Retour',
+            playerHelpList: '{up}{down} Naviguer    {ok} Choisir    {back} Retour',
+            playerHelpAction: '{up}{down} Naviguer    {ok} Appliquer    {back} Retour',
+            loadingQualities: 'Chargement des qualités…',
+            switchTo: 'OK pour passer à ',
+            liveFor: 'En direct depuis ',
+            separator: ' · ',
+            watching: 'Visionnage ',
+            paused: 'En pause',
+            chat: 'Chat',
+            layout: 'Disposition',
+            more: 'Plus',
+            playback: 'Lecture',
+            audio: 'Audio',
+            preview: 'Aperçu',
+            diagnostics: 'Diagnostic',
+            channelContent: 'Chaîne / contenu',
+            playPause: 'Lecture / Pause',
+            play: 'Lecture',
+            pause: 'Pause',
+            channels: 'Chaînes',
+            quality: 'Qualité',
+            //{quality} is the selected option (Auto), {playing} the quality it is currently playing, e.g. 1080p60 | source
+            qualityAutoPlaying: '{quality} ({playing})',
+            unavailable: 'Indisponible dans ce mode de lecture',
+            settingsHelp: 'À propos, commandes et mises à jour',
+            loading: 'Chargement de vos chaînes…',
+            retry: 'Réessayer',
+            nobodyLive: "Personne n'est en direct pour le moment. Actualisez ou parcourez les lives.",
+            authNeeded: 'Reconnectez votre compte pour charger les chaînes suivies.',
+            reconnect: 'Reconnecter le compte',
+            error: 'Impossible de charger les chaînes. Vérifiez votre connexion et réessayez.',
+            //Compact live-card units: Main_formatLiveDuration/Main_formatCompactViewers build the
+            //card metadata line from these, no Intl; decimalSeparator is the decimal point only
+            compactK: ' k',
+            compactM: ' M',
+            decimalSeparator: ',',
+            durationUnderMinute: '<1 min',
+            durationMinute: ' min',
+            durationHour: ' h'
+        };
+        STR_LIVE = 'Live';
+        STR_CLIPS = 'Clips';
+        STR_VIEW_ONE = 'vue';
+        STR_CLIP_DAY = '24 h';
+        STR_SOURCE = 'Source';
+        STR_CONTROLS_PLAY_15 = 'Ouvrir la dernière VOD de la chaîne : touche 7 (pendant un live ou en parcourant une chaîne)';
+        STR_CLIP = 'Clip';
+        STR_FOLLOWERS = 'Followers';
+        STR_FOLLOWER = 'Follower';
+        STR_LAST_VOD_NOT_FOUND = "Cette chaîne n'a aucune VOD";
+        STR_MINUTE = 'minute';
+        STR_MINUTES = 'minutes';
+        STR_NORMAL = 'Normal';
+        STR_AUTO = 'Auto';
+        STR_VOLUME = 'Volume -';
+        STR_AUDIO = 'Audio -';
+        STR_AD_FILTER = 'Bloquer les pubs';
+        STR_AD_FILTER_SUMMARY =
+            'Si activé, les pubs insérées dans le live sont retirées des listes de lecture. Pendant une pub bloquée, le live se met brièvement en pause et reprend là où la pub se termine. Fonctionne directement avec les serveurs de Twitch, sans proxy.';
+        STR_AD_SHIELD = 'Lire pendant les pubs';
+        STR_AD_SHIELD_SECONDS = 'Durée de la mémoire tampon anti-pub';
+        STR_AD_SHIELD_CUSTOM_SUMMARY =
+            "Quand Bloquer les pubs est activé, le lecteur garde de la vidéo d'avance pour continuer pendant les pubs courtes. Une plus grande avance ajoute du délai et le chat peut être en avance. Le lecteur ralentit légèrement pour reconstituer l'avance après une pub.";
+        STR_AD_SHIELD_SUMMARY =
+            "Quand Bloquer les pubs est activé, le live est regardé avec environ 20 secondes de retard : la vidéo en avance couvre les pubs. Une pub d'environ 20 secondes au plus est passée sans image figée ; une pub plus longue ne fige que pour le temps restant. Après une longue pub, la lecture ralentit légèrement le temps de reconstituer l'avance. Le chat est alors en avance sur la vidéo. Nécessite l'APK 408 ; les versions plus anciennes gardent l'ancien fonctionnement";
+        STR_AD_IN_PROGRESS = 'Pubs en cours';
+        STR_MENU_AUTO_HIDE = 'Masquage automatique du menu';
+        STR_MENU_AUTO_HIDE_SUMMARY =
+            "Temps d'attente d'une touche avant que le menu du lecteur se ferme. Choisissez Jamais pour le garder ouvert jusqu'à l'appui sur Retour, s'il se ferme pendant que vous naviguez sur une TV plus lente.";
+        STR_MENU_AUTO_HIDE_5S = '5 secondes';
+        STR_MENU_AUTO_HIDE_15S = '15 secondes';
+        STR_MENU_AUTO_HIDE_NEVER = 'Jamais';
+        STR_MENU_AUTO_HIDE_TOAST = 'Menu masqué automatiquement';
+        STR_MENU_KEY_CLOSE_TOAST = 'Menu fermé par la touche de code %x';
+        STR_DEBUG_LOG = 'Journaux de débogage';
+        STR_DEBUG_LOG_SUMMARY =
+            "Si activé, l'app enregistre ses propres journaux et les partage sur le réseau local (port http 8977), pour les lire depuis un ordinateur du même réseau et aider au diagnostic. Seuls les journaux de cette app sont exposés, et uniquement sur votre réseau.";
+        STR_DEBUG_LOG_TOKEN = "Jeton d'accès aux journaux";
+        STR_DEBUG_LOG_TOKEN_SUMMARY =
+            'Entrez ce jeton de session sur http://<TV-IP>:8977/ (ou envoyez Authorization: Bearer <token>) pour télécharger les journaux. Il change à chaque redémarrage.';
+        STR_HIDE_LIVE_SEEK_BAR = 'Masquer la barre de lecture des lives';
+        STR_HIDE_LIVE_SEEK_BAR_SUMMARY =
+            "Si activé, les lives n'affichent plus la barre de lecture quand le menu du lecteur est ouvert, et sa mise à jour chaque seconde s'arrête, ce qui peut éviter des pertes d'images sur les TV plus lentes. Les VOD et les clips gardent leur barre.";
+        STR_OPTIONS = 'Options';
+        STR_CHAT_AT_STREAM = '@streamer';
+        STR_CHAT_HIGHLIGHT_VERIFIED = 'Mettre en avant les messages des utilisateurs vérifiés (fond violet)';
+        STR_CHAT_ANIMATED_EMOTES = 'Emotes animées';
+        STR_CHAT_ANIMATED_EMOTES_SUMMARY =
+            "Tant qu'une emote animée est à l'écran, l'app redessine sans arrêt, ce qui sollicite beaucoup le processeur des TV plus lentes. Non les affiche en images fixes.";
+        STR_CHAT_CLEAR_MSG_GREY = 'Garder en grisé';
+        STR_RAID_FOLLOW = 'Suivre les raids';
+        STR_RAID_FOLLOW_SUMMARY =
+            "Quand le streamer regardé lance un raid vers une autre chaîne, le lecteur passe sur celle-ci. Fonctionne pour un seul live à l'écran et nécessite d'être connecté.";
+        STR_RAID_AUTO = 'Changer automatiquement';
+        STR_RECOMMENDED_LIVE = 'Lives recommandés';
+        STR_RECOMMENDED_LIVE_SUMMARY =
+            'Affiche les lives que Twitch recommande à votre compte et que vous ne suivez pas encore, dans un onglet Suivis et une rangée du lecteur. Nécessite un compte connecté';
+        STR_RAID_SWITCHING = ' lance un raid, passage à ';
+        STR_POINTS_OPT = 'Points de chaîne et drops';
+        STR_POINTS_WATCH = 'Gagner des points de chaîne en regardant';
+        STR_POINTS_WATCH_SUMMARY =
+            "Indique à Twitch que vous regardez pour gagner des points de chaîne. Le temps en pause ne compte pas. Nécessite d'être connecté.";
+        STR_POINTS_BONUS = 'Récupérer automatiquement les points bonus';
+        STR_POINTS_BONUS_SUMMARY =
+            "Récupère les points bonus pendant que vous regardez. Disponible quand les points de visionnage sont activés. Nécessite d'être connecté.";
+        STR_POINTS_DROPS = 'Récupérer automatiquement les drops';
+        STR_POINTS_DROPS_SUMMARY =
+            "Récupère automatiquement les drops que vous avez fini de gagner, avec une vérification toutes les quelques minutes. Nécessite d'être connecté.";
+        STR_POINTS_NOTIFY_BONUS = 'Avertir quand des points bonus sont récupérés';
+        STR_POINTS_NOTIFY_BONUS_SUMMARY =
+            'Affiche un message quand des points de chaîne bonus sont récupérés. Disponible quand leur récupération automatique est activée.';
+        STR_POINTS_NOTIFY_DROPS = 'Avertir quand un drop est récupéré';
+        STR_POINTS_NOTIFY_DROPS_SUMMARY =
+            'Affiche un message quand un drop est récupéré. Disponible quand leur récupération automatique est activée.';
+        STR_POINTS_BONUS_CLAIMED = 'Points de chaîne bonus récupérés : +%x';
+        STR_POINTS_BONUS_CLAIMED_NO_COUNT = 'Points de chaîne bonus récupérés';
+        STR_POINTS_DROP_CLAIMED = 'Drop récupéré : %x';
+        STR_VOTES_PREDICTION = 'Prédiction';
+        STR_VOTES_POLL = 'Sondage';
+        STR_VOTES_PREDICTION_COUNTDOWN = 'Prédiction ouverte · %x';
+        STR_VOTES_POLL_COUNTDOWN = 'Sondage ouvert · %x';
+        STR_VOTES_PREDICTION_RESULT_COUNTDOWN = 'Résultat de la prédiction · %x';
+        STR_VOTES_POLL_RESULT_COUNTDOWN = 'Résultat du sondage · %x';
+        STR_VOTES_TIME_LEFT = 'Temps restant : %x';
+        STR_VOTES_CLOSED = 'Fermé. En attente du résultat.';
+        STR_VOTES_CANCELED = 'Annulé. Les points ont été remboursés.';
+        STR_VOTES_RESULT = 'Résultat : %x';
+        STR_VOTES_POLL_ENDED = 'Le sondage est terminé.';
+        STR_VOTES_BALANCE = 'Vos points : %x';
+        STR_VOTES_NO_POINTS = "Vous n'avez aucun point sur cette chaîne";
+        STR_VOTES_SIGN_IN = 'Connectez-vous pour voir vos points';
+        STR_VOTES_VOTES = 'Votes : %x';
+        STR_VOTES_POINTS = 'Points : %x';
+        STR_VOTES_PEOPLE = 'Participants : %x';
+        STR_VOTES_PAYS = 'Rapporte 1:%x';
+        STR_VOTES_MY_VOTE = 'Votre vote';
+        STR_VOTES_MY_BET = 'Votre mise : %x';
+        STR_VOTES_HELP = '{up}{down} Choix    {back} Retour';
+        STR_VOTES_NO_COUNTDOWN = 'Oui, sans minuteur';
+        STR_VOTES_PREDICTIONS_SETTING = 'Prédictions en points de chaîne';
+        STR_VOTES_PREDICTIONS_SETTING_SUMMARY =
+            'Ajoute un bouton Prédiction au menu du lecteur quand le streamer en lance une, pour miser des points de chaîne. Un minuteur dans le coin indique le temps restant pour miser. Quand une prédiction sur laquelle vous avez misé se termine, il indique combien de temps le résultat reste visible.';
+        STR_VOTES_POLLS_SETTING = 'Sondages';
+        STR_VOTES_POLLS_SETTING_SUMMARY =
+            'Ajoute un bouton Sondage au menu du lecteur quand le streamer en lance un, pour voter. Un minuteur dans le coin indique le temps restant pour voter. Quand un sondage auquel vous avez voté se termine, il indique combien de temps le résultat reste visible.';
+        STR_VOTES_KEEP_SETTING = 'Garder les résultats des sondages et prédictions';
+        STR_VOTES_KEEP_SETTING_SUMMARY =
+            'Durée pendant laquelle le résultat du dernier sondage et de la dernière prédiction reste visible dans le menu du lecteur.';
+        STR_VOTES_LAST_RESULT = 'Dernier résultat : %x';
+        STR_VOTES_AMOUNT = 'Combien de points ?';
+        STR_VOTES_CONFIRM = 'Confirmer ?';
+        STR_VOTES_AMOUNT_TOTAL = '{points} points';
+        STR_VOTES_AMOUNT_RANGE = 'De {min} à {max} points';
+        STR_VOTES_AMOUNT_MIN = 'La mise minimale est de {points} points.';
+        STR_VOTES_AMOUNT_HELP = '{left}{right} Chiffre    {up}{down} Modifier    {ok} Suivant    {back} Retour';
+        STR_VOTES_AMOUNT_DETAIL = 'Rapporte environ {won} en cas de gain · Il vous restera {left}';
+        STR_VOTES_BET_ON = 'Miser sur « {choice} »';
+        STR_VOTES_BET_POINTS_ON = 'Miser {points} points sur « {choice} »';
+        STR_VOTES_VOTE_FOR = 'Voter pour « {choice} »';
+        STR_VOTES_BALANCE_AFTER = 'Vos points : {points} ({left} après cette mise)';
+        STR_VOTES_SEND_BET = 'Miser';
+        STR_VOTES_SEND_VOTE = 'Voter';
+        STR_VOTES_NO_UNDO = 'Une mise ne peut pas être annulée';
+        STR_VOTES_SENDING = 'Envoi…';
+        STR_VOTES_BET_SENT = 'Votre mise est enregistrée.';
+        STR_VOTES_VOTE_SENT = 'Votre vote est enregistré.';
+        STR_VOTES_NO_ANSWER_BET = 'Pas de réponse de Twitch. Cherchez « Votre mise » ci-dessous avant de réessayer.';
+        STR_VOTES_NO_ANSWER_VOTE = 'Pas de réponse de Twitch. Cherchez « Votre vote » ci-dessous avant de réessayer.';
+        STR_VOTES_REFUSED = 'Refusé par Twitch : {reason}';
+        STR_VOTES_TOO_LATE = "Trop tard, c'est fermé.";
+        STR_VOTES_SIGN_IN_FIRST = 'Connectez-vous pour participer.';
+        STR_VOTES_ALREADY_VOTED = 'Vous avez déjà voté.';
+        STR_VOTES_OTHER_CHOICE = 'Vous avez déjà misé sur « {choice} ».';
+        STR_VOTES_POINTS_LOADING = 'Vos points sont en cours de chargement, réessayez dans un instant.';
+        STR_VOTES_NOT_ENOUGH = "Vous n'avez pas assez de points pour miser.";
+        STR_VOTES_WON = 'Vous avez gagné %x points';
+        STR_VOTES_LOST = 'Vous avez perdu votre mise';
+        STR_VOTES_REFUNDED = 'Vos points ont été remboursés';
+        STR_STYLES = 'Styles';
+        STR_CHAT_AUTO_SWAP = 'Changer le chat de côté automatiquement';
+        STR_CHAT_AUTO_SWAP_SUMMARY =
+            "Aide à éviter le marquage des écrans OLED : déplace le chat de l'autre côté de l'écran après ce délai. En mode côte à côte, la vidéo se déplace aussi. Un chat centré ne bouge pas.";
+        STR_FAVORITE_CHANNEL = 'Ajouter la chaîne aux favoris';
+        STR_UNFAVORITE_CHANNEL = 'Retirer la chaîne des favoris';
+        STR_FAVORITE_NO_USER = 'Connectez-vous pour ajouter des favoris';
+        STR_FAVORITE = 'Favori';
+        STR_FAVORITED = 'En favori';
+        STR_SIGN_IN_TO_FAVORITE = 'Connexion pour les favoris';
+        STR_FAVORITE_ADDED = '%x est épinglé en haut de Suivis › En direct';
+        STR_FAVORITE_REMOVED = '%x est retiré des favoris';
+        STR_SAVE_POSITION_NO_USER = 'Connectez-vous pour enregistrer des positions';
+        STR_SAVED = 'Enregistrés';
+        STR_SAVE_POSITION = 'Enregistrer la position';
+        STR_SAVE_POSITION_SUMMARY = 'Reprenez ce live plus tard depuis Bibliothèque › Enregistrés';
+        STR_SAVED_POSITION_CONFIRM = 'Position enregistrée. Reprenez depuis Bibliothèque › Enregistrés';
+        STR_SAVED_VOD_NOT_YET = "La VOD de ce live n'est pas encore disponible, réessayez plus tard";
+        STR_HISTORY_SAVED_DIS = 'Activer la liste des lives enregistrés';
+        STR_PHONE_CHAT_OPEN = 'Chat sur téléphone';
+        STR_PHONE_CHAT_NO_CHANNEL = 'Aucune chaîne valide pour ouvrir le chat sur un téléphone';
+        STR_PHONE_CHAT_INSTRUCTION = 'Connectez votre téléphone au même Wi-Fi, puis scannez pour ouvrir le chat et vous connecter à Twitch.';
+        STR_PHONE_CHAT_RESCAN = 'Après un changement de live, scannez à nouveau.';
+        STR_PHONE_CHAT_CLOSE = 'Fermer';
+        STR_PHONE_CHAT_FAIL = 'Impossible de générer le QR code';
+        STR_PHONE_CHAT_LOCAL_FAIL =
+            "Le chat local sur téléphone nécessite l'APK 386 ou plus récent et une connexion Wi-Fi ou Ethernet. Mettez l'app TV à jour ou vérifiez sa connexion réseau.";
+        STR_PHONE_CHAT_FOLLOWS = 'Votre téléphone suit automatiquement les changements de live. Gardez SPTV ouvert sur la TV.';
+        STR_PHONE_CHAT_SHORTCUT = "QR code du chat : appuyez sur 6 pendant un live pour l'afficher ou le masquer.";
+        STR_EDIT_SEARCH = 'Modifier la recherche';
+        STR_REMOTE_CONTROLS = 'Navigation à la télécommande';
+        STR_REMOTE_CONTROLS_SUMMARY =
+            'Appuyez sur OK pour regarder ; maintenez OK pour ouvrir les options de la carte. Le mode classique ouvre aussi les options en maintenant Gauche. Le mode direct se déplace à chaque appui.';
+        STR_REMOTE_CONTROLS_LEGACY = 'Classique';
+        STR_REMOTE_CONTROLS_DIRECT = 'Direct (immédiat)';
+        STR_LIBRARY_WELCOME_TITLE = 'Reprenez là où vous en étiez';
+        STR_LIBRARY_WELCOME_COPY = 'Ajoutez un compte pour garder votre historique, ou parcourez les lives sans compte.';
+        STR_SIGN_IN_TO_FOLLOW = 'Se connecter pour suivre';
+        STR_SEARCH_TYPE_FIRST = "Saisissez d'abord une recherche";
+        STR_SEARCH_RESULTS_FOR = 'Résultats pour « %x »';
+        STR_ADD_USER_TITLE = 'Connectez-vous avec votre téléphone';
+        STR_ADD_USER_STEP_SCAN = 'Scannez le QR code, ou allez sur %site';
+        STR_ADD_USER_STEP_CODE = 'Entrez ce code';
+        STR_ADD_USER_WAITING = 'En attente de votre connexion…';
+        STR_ADD_USER_NEW_CODE = 'Ce code a expiré, en voici un nouveau. En attente de votre connexion…';
+        STR_ADD_USER_RETRY = 'Impossible de joindre Twitch pour le moment. Nouvel essai…';
+        STR_ABOUT_UPSTREAM = 'Soutenir fgl27, auteur de SmartTwitchTV, le projet original';
+        STR_ADD_USER_HELP = '{left} Navigation    {back} Retour';
+        STR_REMOTE_BASICS = 'Les bases de la télécommande';
+        STR_REMOTE_BROWSING = 'Navigation';
+        STR_REMOTE_WATCHING = 'Lecture';
+        STR_REMOTE_HOLD_OK = 'Maintenir {ok}';
+        STR_REMOTE_MOVE = 'Passer de carte en carte';
+        STR_REMOTE_OPEN = 'Regarder ou ouvrir';
+        STR_REMOTE_OPTIONS = 'Options de la carte';
+        STR_REMOTE_TABS = 'Onglets, depuis la première rangée';
+        STR_REMOTE_MENU = 'Menu, depuis la première carte';
+        STR_REMOTE_BACK = 'Revenir en arrière';
+        STR_REMOTE_PLAYER_BAR = 'Afficher la barre du lecteur';
+        STR_REMOTE_PLAYER_FEED = 'Rangée des lives';
+        STR_REMOTE_PLAYER_CHAT = 'Afficher ou masquer le chat';
+        STR_REMOTE_PLAYER_CLOSE = 'Fermer la vidéo (deux appuis)';
+        STR_SETTINGS_GENERAL = 'Général';
+        STR_SETTINGS_PLAYBACK = 'Lecture';
+        STR_SETTINGS_INTERFACE = 'Interface';
+        STR_SETTINGS_APP = 'Synchronisation et mises à jour';
+        STR_SETTINGS_ADVANCED = 'Avancé';
+        STR_SETTINGS_ADVANCED_SUMMARY = 'Codecs, limites de qualité et de débit, avertissements et diagnostic';
+        STR_SETTINGS_SHOW = 'Afficher';
+        STR_SETTINGS_HIDE = 'Masquer';
     }
     /*
      * Copyright (c) 2017–present Felipe de Leon <fglfgl27@gmail.com>
@@ -10161,11 +10430,28 @@
     //Spacing for release maker not trow errors from jshint
     var version = {
         VersionBase: '3.0',
-        publishVersionCode: 411, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
-        ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/411/SmarterPurpleTV_3_0_411.apk',
-        WebVersion: 'December 21 2026',
-        WebTag: 831, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        publishVersionCode: 412, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
+        ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/412/SmarterPurpleTV_3_0_412.apk',
+        WebVersion: 'December 27 2026',
+        WebTag: 832, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'December 27 2026 (Web 832 / APK 412)',
+                changes: [
+                    'Fixed: a network problem while checking an account no longer removes it, and an account whose login really expired keeps its history',
+                    'Fixed: after removing the main account, the app stops using it at once instead of at the next restart',
+                    'Fixed: Google Drive backup now also merges favorites and saved streams between devices, instead of leaving out what the other device had',
+                    'Fixed: a failed Google Drive backup is no longer recorded as done, which could overwrite newer data from another device, and one failed connection no longer stops the backups until a restart',
+                    'Fixed: leaving a live stream works even when the last channel on the page goes offline (#75, thanks Dryness)',
+                    'Updated: completed the French translation and shortened labels that were cut off',
+                    'Fixed: a VOD that cannot be opened shows an error instead of loading forever, also in picture in picture and multistream',
+                    'Fixed: with Block ads, a reload that fails in the background no longer ends the stream being watched',
+                    'Security: the VOD title of a clip and the names in the emote picker are always shown as plain text',
+                    'APK: when the app cannot be loaded at startup, it says so and keeps trying instead of opening another page',
+                    'APK: background notifications keep working on Android 14 and newer, where the system stopped them after about 3 minutes, and closing and reopening the app quickly no longer stops them',
+                    'Needs APK 412 for the last two, older APKs get the rest'
+                ]
+            },
             {
                 title: 'December 21 2026 (Web 831 / APK 411)',
                 changes: [
@@ -11135,29 +11421,52 @@
         Main_SaveValues();
     }
 
+    //The token being checked {id, token, sentAt}. Several requests can fail at once for the same expired
+    //token, one check answers for all of them
+    var AddCode_validating = null;
+
     function AddCode_validateToken(position) {
+        var user = AddUser_UsernameArray[position],
+            now = new Date().getTime();
+
+        if (!user || !user.access_token) return;
+        if (AddCode_validating && Math.abs(now - AddCode_validating.sentAt) < DefaultHttpGetTimeout * 2) return;
+
+        AddCode_validating = {id: user.id, token: user.access_token, sentAt: now};
+
         var header = [
             [clientIdHeader, AddCode_backup_client_id],
-            [Bearer_Header, Bearer + AddUser_UsernameArray[position].access_token]
+            [Bearer_Header, Bearer + user.access_token]
         ];
 
-        FullxmlHttpGet(AddCode_ValidateUrl, header, AddCode_validateTokenSuccess, noop_fun, position, 0, null, null);
+        FullxmlHttpGet(AddCode_ValidateUrl, header, AddCode_validateTokenSuccess, noop_fun, 0, now, null, null);
     }
 
-    function AddCode_validateTokenSuccess(resultObj, position) {
-        if (resultObj.status !== 200) {
-            AddUser_removeUser(position, true);
+    function AddCode_validateTokenSuccess(resultObj, key, checkResult) {
+        var checked = AddCode_validating;
 
-            if (!position) {
-                AddUser_SaveNewUserRefreshTokens(position);
-            }
+        if (!checked || checked.sentAt !== checkResult) return;
 
-            Main_SaveValues();
+        AddCode_validating = null;
 
-            Main_setTimeout(function () {
-                Main_showWarningDialog(STR_USER_TOKEN_ERROR, 5000);
-            }, 3500);
+        //Only a 401 says the token is no longer valid, a timeout or a server error says nothing about it
+        if (resultObj.status !== 401) return;
+
+        //The users may have changed since the check was sent
+        var position = AddUser_UserFindPos(checked.id);
+        if (position < 0 || AddUser_UsernameArray[position].access_token !== checked.token) return;
+
+        AddUser_removeUser(position, true, true);
+
+        if (!position) {
+            AddUser_SaveNewUserRefreshTokens(position);
         }
+
+        Main_SaveValues();
+
+        Main_setTimeout(function () {
+            Main_showWarningDialog(STR_USER_TOKEN_ERROR, 5000);
+        }, 3500);
     }
 
     // function AddCode_CheckTokenStart(position) {
@@ -11839,13 +12148,17 @@
         if (Settings_notification_check_any_enable()) OSInterface_RunNotificationService();
     }
 
-    function AddUser_removeUser(position, skipInitUser) {
+    //tokenExpired: the user did not ask for the removal, the history is kept for when the account is added again
+    function AddUser_removeUser(position, skipInitUser, tokenExpired) {
         // remove the user
         var index = AddUser_UsernameArray.indexOf(AddUser_UsernameArray[position]);
 
         if (index > -1) {
             AddUser_UsernameArrayRemoved[AddUser_UsernameArray[index].id] = JSON.parse(JSON.stringify(AddUser_UsernameArray[index]));
-            AddUser_UsernameArrayRemoved[AddUser_UsernameArray[index].id].date = new Date().getTime();
+            //An expired login keeps its own date: a sync then doesn't bring this login back, nor removes a newer one of
+            //another device
+            if (tokenExpired) AddUser_UsernameArrayRemoved[AddUser_UsernameArray[index].id].tokenExpired = true;
+            else AddUser_UsernameArrayRemoved[AddUser_UsernameArray[index].id].date = new Date().getTime();
 
             Main_clearTimeout(AddUser_UsernameArray[position].timeout_id);
             AddUser_UsernameArray.splice(index, 1);
@@ -11874,6 +12187,9 @@
 
             OSInterface_UpdateUserId(null);
         }
+
+        //The headers hold the token of the main user
+        if (!position) HttpGetSetUserHeader();
 
         Main_UpdateBlockedHomeScreen();
     }
@@ -11904,7 +12220,13 @@
     }
 
     function AddUser_CleanUserData() {
-        Main_removeMissingProps(Main_values_History_data, AddUser_UsernameArray);
+        var keep = AddUser_UsernameArray.slice();
+
+        for (var id in AddUser_UsernameArrayRemoved) {
+            if (AddUser_UsernameArrayRemoved[id].tokenExpired) keep.push({id: id});
+        }
+
+        Main_removeMissingProps(Main_values_History_data, keep);
         Main_SaveHistoryItem();
         GDriveBackup();
     }
@@ -12040,28 +12362,39 @@
         GDriveConfig.header = [['Authorization', 'Bearer ' + GDriveConfig.accessToken]];
     }
 
+    //A refresh that got no answer (no network yet, a server error) is tried again: without a new token
+    //every backup fails until the app restarts
+    var GDriveRefreshRetryTime = 60 * 1000;
+
+    function GDriveRefreshFail(obj) {
+        //Google answers 400 or 401 when it no longer accepts the refresh token, trying again is useless
+        if (obj.status === 400 || obj.status === 401) {
+            Main_PlayMainShowWarning(STR_BACKUP_ACCOUNT_REFRESH_ERROR, 7500, true);
+        } else {
+            GDriveSetExpiresId(GDriveRefreshRetryTime);
+        }
+    }
+
     function GDriveDeviceRefresh(sync) {
         GDriveRefreshAccessToken(GDriveDeviceRefreshSuccess, noop_fun, sync, 0);
     }
 
     function GDriveDeviceRefreshSuccess(obj) {
-        if (obj.status === 200) {
-            var data = Main_SafeJsonParse(obj.responseText, null);
-            if (data && data.access_token) {
-                GDriveConfig.accessToken = data.access_token;
+        //The account was disconnected while the request was on its way
+        if (!GDriveConfig.refreshToken) return;
 
-                GDriveSetHeader();
-                GDriveSetExpires(data);
-                GDriveSaveConfig();
-            }
+        var data = obj.status === 200 ? Main_SafeJsonParse(obj.responseText, null) : null;
+
+        if (data && data.access_token) {
+            GDriveConfig.accessToken = data.access_token;
+
+            GDriveSetHeader();
+            GDriveSetExpires(data);
+            GDriveSaveConfig();
         } else {
-            GDriveGetBackupAPI_Fail();
+            GDriveRefreshFail(obj);
+            GDriveCheckMainStarted();
         }
-    }
-
-    function GDriveGetBackupAPI_Fail() {
-        Main_PlayMainShowWarning(STR_BACKUP_ACCOUNT_REFRESH_ERROR, 7500, true);
-        GDriveCheckMainStarted();
     }
 
     function GDriveClean() {
@@ -12072,7 +12405,8 @@
         localStorage.removeItem(GDriveDoBackupCallItemName);
 
         Main_clearTimeout(GDriveBackupTimeoutID);
-        Main_clearTimeout(GDriveSetExpiresId);
+        Main_clearTimeout(GDriveBackupAsyncID);
+        Main_clearTimeout(GDriveExpiresId);
     }
 
     function GDriveErase() {
@@ -12081,19 +12415,22 @@
         GDriveCheckMainStarted();
     }
 
-    function GDriveUpFileSuccessSave(obj) {
+    //date: when the uploaded content was made, see GDriveGetBackupFileContent
+    function GDriveUpFileSuccessSave(obj, date) {
         var data = Main_SafeJsonParse(obj.responseText, null);
         if (!data || !data.id) return;
         GDriveConfig.fileID = data.id;
+        GDriveConfig.lastBackupDate = date;
 
         GDriveSaveConfig();
     }
 
-    function GDriveGetBackupFileContent() {
-        GDriveConfig.lastBackupDate = new Date().getTime();
-        GDriveSaveConfig();
-
-        var backup = {},
+    //date goes only into the uploaded content, GDriveUpFileSuccessSave keeps it here once the upload is done:
+    //a sync skips a backup that is not newer than lastBackupDate, so the date of a failed upload would
+    //hide what another device saved meanwhile, and the next upload would overwrite it
+    function GDriveGetBackupFileContent(date) {
+        var config = JSON.parse(JSON.stringify(GDriveConfig)),
+            backup = {},
             i = 0,
             len = localStorage.length,
             key = '';
@@ -12102,6 +12439,9 @@
             key = localStorage.key(i);
             backup[key] = localStorage.getItem(key);
         }
+
+        config.lastBackupDate = date;
+        backup[GDriveConfigItemName] = JSON.stringify(config);
 
         var backupString = JSON.stringify(backup);
         GDriveSetBackupSize(backupString);
@@ -12166,26 +12506,63 @@
     function _syncHistoryCategory(userBackupObj, localHistoryData, category, saveAfter) {
         return (
             GDriveSyncBackupsByArray(
-                userBackupObj[category],
+                userBackupObj[category] || [],
                 localHistoryData[category],
-                userBackupObj.deleted ? userBackupObj.deleted[category] : {},
-                localHistoryData.deleted ? localHistoryData.deleted[category] : {}
+                (userBackupObj.deleted && userBackupObj.deleted[category]) || {},
+                localHistoryData.deleted[category]
+            ) || saveAfter
+        );
+    }
+
+    function _syncFavorites(userBackupObj, localHistoryData, saveAfter) {
+        return (
+            GDriveSyncBackupsByObj(
+                userBackupObj.favorites || {},
+                localHistoryData.favorites,
+                (userBackupObj.deleted && userBackupObj.deleted.favorites) || {},
+                localHistoryData.deleted.favorites
             ) || saveAfter
         );
     }
 
     function _syncBlockedCategory(userBackupObj, localHistoryData, category, saveAfter) {
         var backupBlocked = userBackupObj.blocked || {};
-        var localBlocked = localHistoryData.blocked || {};
+        var localBlocked = localHistoryData.blocked;
 
         return (
             GDriveSyncBackupsByObj(
                 backupBlocked[category] || {},
-                localBlocked[category] || {},
-                backupBlocked.deleted ? backupBlocked.deleted[category] : {},
-                localBlocked.deleted ? localBlocked.deleted[category] : {}
+                localBlocked[category],
+                (backupBlocked.deleted && backupBlocked.deleted[category]) || {},
+                localBlocked.deleted[category]
             ) || saveAfter
         );
+    }
+
+    //The merge writes into these objects, the ones an user doesn't have yet (they are created on first
+    //use, and only for the main user) must exist or what is merged is lost
+    function GDriveSetHistoryDefaults(historyObj) {
+        var lists = ['live', 'vod', 'clip', 'saved'],
+            blocked = ['channel', 'game'],
+            i;
+
+        if (!historyObj.deleted) historyObj.deleted = {};
+
+        for (i = 0; i < lists.length; i++) {
+            if (!historyObj[lists[i]]) historyObj[lists[i]] = [];
+            if (!historyObj.deleted[lists[i]]) historyObj.deleted[lists[i]] = {};
+        }
+
+        if (!historyObj.favorites) historyObj.favorites = {};
+        if (!historyObj.deleted.favorites) historyObj.deleted.favorites = {};
+
+        if (!historyObj.blocked) historyObj.blocked = {};
+        if (!historyObj.blocked.deleted) historyObj.blocked.deleted = {};
+
+        for (i = 0; i < blocked.length; i++) {
+            if (!historyObj.blocked[blocked[i]]) historyObj.blocked[blocked[i]] = {};
+            if (!historyObj.blocked.deleted[blocked[i]]) historyObj.blocked.deleted[blocked[i]] = {};
+        }
     }
 
     function GDriveSyncBackups(backupsObj) {
@@ -12202,13 +12579,16 @@
 
             if (Main_values_History_data[user]) {
                 var localHistoryData = Main_values_History_data[user];
+                GDriveSetHistoryDefaults(localHistoryData);
 
                 saveAfter = _syncHistoryCategory(userBackupObj, localHistoryData, 'clip', saveAfter);
                 saveAfter = _syncHistoryCategory(userBackupObj, localHistoryData, 'live', saveAfter);
                 saveAfter = _syncHistoryCategory(userBackupObj, localHistoryData, 'vod', saveAfter);
+                saveAfter = _syncHistoryCategory(userBackupObj, localHistoryData, 'saved', saveAfter);
+                Main_saved_Trim(localHistoryData.saved, Main_savedLimit);
+                saveAfter = _syncFavorites(userBackupObj, localHistoryData, saveAfter);
 
                 if (userBackupObj.blocked) {
-                    Screens_BlockSetDefaultObj();
                     saveAfter = _syncBlockedCategory(userBackupObj, localHistoryData, 'channel', saveAfter);
                     saveAfter = _syncBlockedCategory(userBackupObj, localHistoryData, 'game', saveAfter);
                 }
@@ -12222,6 +12602,23 @@
             Main_SaveHistoryItem();
             Main_history_SetVod_Watched();
         }
+    }
+
+    //Keep deletions even on a device that never had the item. Its next upload may be
+    //the only record of the deletion available to another device.
+    function GDriveMergeMissingDeletes(backupDeleted, localDeleted, localObj) {
+        var changed = false;
+        for (var key in backupDeleted) {
+            if (
+                Object.prototype.hasOwnProperty.call(backupDeleted, key) &&
+                !localObj[key] &&
+                (!localDeleted[key] || GDriveItemDate(backupDeleted[key]) > GDriveItemDate(localDeleted[key]))
+            ) {
+                localDeleted[key] = backupDeleted[key];
+                changed = true;
+            }
+        }
+        return changed;
     }
 
     function GDriveSyncBackupsByObj(backupObj, localObj, backupDeleted, localDeleted) {
@@ -12255,7 +12652,13 @@
             }
         }
 
-        return saveAfter;
+        return GDriveMergeMissingDeletes(backupDeleted, localDeleted, localObj) || saveAfter;
+    }
+
+    //When an item last changed. The date of a saved entry is its resume position, it can go back in time,
+    //so those carry when they changed in updated
+    function GDriveItemDate(item) {
+        return Math.max(item.date || 0, item.updated || 0);
     }
 
     function GDriveSyncBackupsByArray(backupArray, localArray, backupDeleted, localDeleted, isUser) {
@@ -12267,12 +12670,13 @@
         for (i = 0; i < backupArray.length; i++) {
             var backupItem = backupArray[i];
             if (!localObj[backupItem.id]) {
-                if (!localDeleted[backupItem.id] || localDeleted[backupItem.id].date < backupItem.date) {
+                if (!localDeleted[backupItem.id] || GDriveItemDate(localDeleted[backupItem.id]) < GDriveItemDate(backupItem)) {
                     localArray.push(backupItem);
+                    localObj[backupItem.id] = backupItem;
                     delete localDeleted[backupItem.id];
                     saveAfter = true;
                 }
-            } else if (localObj[backupItem.id].date < backupItem.date) {
+            } else if (GDriveItemDate(localObj[backupItem.id]) < GDriveItemDate(backupItem)) {
                 // Update existing item in localArray
                 for (var j = 0; j < localArray.length; j++) {
                     if (localArray[j].id === backupItem.id) {
@@ -12293,7 +12697,7 @@
                 continue;
             }
 
-            if (localItem && backupDeleted[localItem.id] && backupDeleted[localItem.id].date > localItem.date) {
+            if (localItem && backupDeleted[localItem.id] && GDriveItemDate(backupDeleted[localItem.id]) > GDriveItemDate(localItem)) {
                 if (localItem.timeout_id) {
                     Main_clearTimeout(localItem.timeout_id);
                 }
@@ -12303,6 +12707,7 @@
             }
         }
 
+        if (!isUser) return GDriveMergeMissingDeletes(backupDeleted, localDeleted, localObj) || saveAfter;
         return saveAfter;
     }
 
@@ -12523,7 +12928,7 @@
     function GDriveDownloadBackupFileSuccess(obj) {
         //if has backup sync first
         if (obj.status === 200) {
-            GDriveDownloadBackupFileSuccessSync(obj);
+            if (!GDriveDownloadBackupFileSuccessSync(obj)) return;
         } else if (obj.status === 404) {
             var data = Main_SafeJsonParse(obj.responseText, null);
 
@@ -12538,19 +12943,23 @@
 
             return;
         } else {
-            console.log('GDriveDownloadBackupFileSuccess fail', obj);
+            //What is in the backup is unknown, uploading now could overwrite the changes of another device.
+            //GDriveBackupTimeout tries again later
+            console.log('GDriveDownloadBackupFileSuccess fail', obj.status);
+
+            return;
         }
 
         GDriveUpdateFile();
     }
 
     function GDriveUpdateFile() {
-        GDriveUpdateFileRequest(GDriveUpFileSuccess, noop_fun, 0, 0);
+        GDriveUpdateFileRequest(GDriveUpFileSuccess, noop_fun);
     }
 
-    function GDriveUpFileSuccess(obj) {
+    function GDriveUpFileSuccess(obj, date) {
         if (obj.status === 200) {
-            GDriveUpFileSuccessSave(obj);
+            GDriveUpFileSuccessSave(obj, date);
         } else if (obj.status === 404) {
             var data = Main_SafeJsonParse(obj.responseText, null);
 
@@ -12570,28 +12979,32 @@
     }
 
     function GDriveDownloadBackupFileSuccessSync(obj) {
-        var backupObj;
+        //An HTTP 200 can still contain an unreadable backup. Check the serialized storage
+        //items before merging, since the restore helpers fall back to empty collections.
+        var backupObj = Main_SafeJsonParse(obj.responseText, null),
+            config = backupObj && Main_SafeJsonParse(backupObj[GDriveConfigItemName], null),
+            date = config && config.lastBackupDate,
+            keys = [Main_values_History_data_ItemName, AddUser_UserArrayItemName, AddUser_UsernameArrayRemovedItemName],
+            item,
+            i;
 
-        try {
-            //The file can be empty or the user change it and/or bricked it
-            backupObj = JSON.parse(obj.responseText);
-        } catch (error) {
-            console.log('GDriveGetBackupFileSuccess try json', error);
-            return null;
+        if (typeof date !== 'number' || !isFinite(date) || date <= 0) return false;
+
+        for (i = 0; i < keys.length; i++) {
+            if (backupObj[keys[i]] === undefined) continue;
+            item = Main_SafeJsonParse(backupObj[keys[i]], null);
+            if (!item || typeof item !== 'object' || Array.isArray(item) !== (keys[i] === AddUser_UserArrayItemName)) return false;
         }
 
-        var date = JSON.parse(backupObj[GDriveConfigItemName] || '{}').lastBackupDate || new Date().getTime(),
-            syncEnabled = Settings_value.sync_enabled.defaultValue,
+        //A readable backup that was already merged is safe to update.
+        if (!GDriveNeedsSync(date)) return true;
+
+        var syncEnabled = Settings_value.sync_enabled.defaultValue,
             doUser = syncEnabled && Settings_value.sync_users.defaultValue,
             doHistory = syncEnabled && Settings_value.sync_history.defaultValue,
             //do not sync settings as it will overwrite the changes
             //we only sync setting on first app start at GDriveGetBackupFileSuccess()
             doSetting = false;
-
-        //skip sync if date is the same or smaller
-        if (!GDriveNeedsSync(date)) {
-            return;
-        }
 
         if (AddUser_UserIsSet()) {
             GDriveSyncFromBackup(backupObj, doUser, doHistory, doSetting);
@@ -12602,6 +13015,8 @@
             AddUser_RestoreUsers(true);
             Play_SetUserHeader();
         }
+
+        return true;
     }
 
     function GDriveBackupGetFileInfo() {
@@ -12609,22 +13024,23 @@
     }
 
     function GDriveBackupGetFileInfoSuccess(obj) {
-        if (obj.status === 200) {
-            GDriveSaveFileInfo(obj);
-        } else {
+        if (!GDriveSaveFileInfo(obj)) {
+            //GDriveBackupTimeout tries again later
             console.log('GDriveBackupGetFileInfoSuccess fail', obj.responseText);
+
+            return;
         }
 
         if (GDriveConfig.fileID) {
             GDriveBackup();
         } else {
-            GDriveUploadFile(GDriveBackupFileSuccess, noop_fun, 0, 0);
+            GDriveUploadFile(GDriveBackupFileSuccess, noop_fun);
         }
     }
 
-    function GDriveBackupFileSuccess(obj) {
+    function GDriveBackupFileSuccess(obj, date) {
         if (obj.status === 200) {
-            GDriveUpFileSuccessSave(obj);
+            GDriveUpFileSuccessSave(obj, date);
         } else {
             console.log('GDriveBackupFileSuccess fail', obj.responseText);
         }
@@ -12707,7 +13123,9 @@
         );
     }
 
-    function GDriveUploadFile(callbackSuccess, callbackError, key_1, key_2) {
+    //callbackSuccess gets the date of the uploaded content as second parameter
+    function GDriveUploadFile(callbackSuccess, callbackError) {
+        var date = new Date().getTime();
         var header = JSON.parse(JSON.stringify(GDriveConfig.header));
         header.push(['Content-Type', 'multipart/related; boundary=' + GDriveBoundary]);
 
@@ -12722,25 +13140,28 @@
             GDriveBoundary +
             '\r\n' +
             'Content-Type: application/json\r\n\r\n' +
-            GDriveGetBackupFileContent() +
+            GDriveGetBackupFileContent(date) +
             '\r\n' +
             '--' +
             GDriveBoundary +
             '--';
 
-        FullxmlHttpGet(GDriveUploadNewUrl, header, callbackSuccess, callbackError, key_1, key_2, 'POST', body);
+        FullxmlHttpGet(GDriveUploadNewUrl, header, callbackSuccess, callbackError, date, 0, 'POST', body);
     }
 
-    function GDriveUpdateFileRequest(callbackSuccess, callbackError, key_1, key_2) {
+    //callbackSuccess gets the date of the uploaded content as second parameter
+    function GDriveUpdateFileRequest(callbackSuccess, callbackError) {
+        var date = new Date().getTime();
+
         FullxmlHttpGet(
             GDriveUpdateUrl.replace('%x', encodeURIComponent(GDriveConfig.fileID)),
             GDriveConfig.header,
             callbackSuccess,
             callbackError,
-            key_1,
-            key_2,
+            date,
+            0,
             'PATCH',
-            GDriveGetBackupFileContent()
+            GDriveGetBackupFileContent(date)
         );
     }
 
@@ -12862,9 +13283,9 @@
     }
 
     function GDriveRefreshSuccess(obj) {
-        if (obj.status === 200) {
-            var data = Main_SafeJsonParse(obj.responseText, null);
-            if (!data || !data.access_token) return;
+        var data = obj.status === 200 ? Main_SafeJsonParse(obj.responseText, null) : null;
+
+        if (data && data.access_token) {
             GDriveConfig.accessToken = data.access_token;
 
             GDriveSetHeader();
@@ -12876,6 +13297,7 @@
             Main_PlayMainShowWarning(STR_BACKUP_ACCOUNT_REFRESH_ERROR, 7500, true);
             GDriveErase();
         } else {
+            GDriveRefreshFail(obj);
             GDriveCheckMainStarted();
         }
     }
@@ -12899,37 +13321,45 @@
         GDriveGetFileByName(GDriveGetFileInfoSuccess, noop_fun, 0, 0);
     }
 
+    //False when the lookup failed, which says nothing about there being a backup: uploading a new one then
+    //would leave the existing one behind. fileID stays empty when the answer is that there is none
     function GDriveSaveFileInfo(obj) {
-        var data = Main_SafeJsonParse(obj.responseText, null);
+        var data = obj.status === 200 ? Main_SafeJsonParse(obj.responseText, null) : null;
 
-        if (!data || !data.files || !data.files.length) {
-            return;
+        if (!data || !data.files) {
+            return false;
+        }
+
+        if (!data.files.length) {
+            return true;
         }
 
         GDriveConfig.backupSize = formatFileSize(data.files[0].size);
         GDriveConfig.fileID = data.files[0].id;
 
         GDriveSaveConfig();
+
+        return true;
     }
 
     function GDriveGetFileInfoSuccess(obj) {
-        if (obj.status === 200) {
-            GDriveSaveFileInfo(obj);
-        } else {
+        if (!GDriveSaveFileInfo(obj)) {
             console.log('GDriveGetFileInfoSuccess fail', obj.responseText);
             GDriveCheckMainStarted();
+
+            return;
         }
 
         if (GDriveConfig.fileID) {
             GDriveGetBackupFile();
         } else {
-            GDriveUploadFile(GDriveBackupFileFromRestore, noop_fun, 0, 0);
+            GDriveUploadFile(GDriveBackupFileFromRestore, noop_fun);
         }
     }
 
-    function GDriveBackupFileFromRestore(obj) {
+    function GDriveBackupFileFromRestore(obj, date) {
         if (obj.status === 200) {
-            GDriveUpFileSuccessSave(obj);
+            GDriveUpFileSuccessSave(obj, date);
         } else {
             console.log('GDriveUpFileSuccess fail', obj.responseText);
         }
@@ -12955,7 +13385,7 @@
 
             return;
         } else if (obj.status === 404) {
-            var data = JSON.parse(obj.responseText);
+            var data = Main_SafeJsonParse(obj.responseText, null);
 
             if (data && data.error && data.error.message && Main_A_includes_B(data.error.message, 'File not found')) {
                 GDriveConfig.fileID = null;
@@ -12964,9 +13394,9 @@
                 GDriveGetFileInfo();
 
                 console.log('GDriveGetBackupFileSuccess', data.error.message);
-            }
 
-            return;
+                return;
+            }
         }
 
         GDriveCheckMainStarted();
@@ -13185,16 +13615,21 @@
     }
 
     function GDriveBackupAndSyncGetFileInfoSuccess(obj) {
-        if (obj.status === 200) {
-            GDriveSaveFileInfo(obj);
-        } else {
+        if (!GDriveSaveFileInfo(obj)) {
             console.log('GDriveGetFileInfoSuccess fail', obj.responseText);
+
+            Main_textContent('backup_body', STR_BACKUP_RESTORE_FAIL);
+            Main_textContent('backup_body_checking', '');
+            Main_textContent('backup_end_info', STR_CLOSE_THIS);
+            GDrivePreventClose = false;
+
+            return;
         }
 
         if (GDriveConfig.fileID) {
             GDriveBackupAndSync();
         } else {
-            GDriveUploadFile(GDriveBackupFileSuccess, noop_fun, 0, 0);
+            GDriveUploadFile(GDriveBackupFileSuccess, noop_fun);
 
             var extraSummary = !Settings_Dialog_isVisible() ? STR_BR + STR_BR + STR_BACKUP_NO_BACKUP_FOUND_SUMMARY : '';
 
@@ -19274,6 +19709,12 @@
         div.setAttribute(Main_DataAttribute, code);
         div.classList.add('chat_emotes_img_holder');
 
+        //The name is chosen by who uploads the emote, and is part of the id
+        url = Screens_AriaEscape(url);
+        id = Screens_AriaEscape(id);
+        name = Screens_AriaEscape(name);
+        srcset = Screens_AriaEscape(srcset);
+
         div.innerHTML =
             '<div id="chat_emotes_img' +
             id +
@@ -19291,9 +19732,8 @@
             ' data-src="' +
             url +
             '"' +
-            ' onerror="this.onerror=null;this.src=\'' +
-            url +
-            '\';"></div></div><div class="chat_emotes_name_holder"><div id="chat_emotes_name' +
+            ' onerror="this.onerror=null;this.src=this.getAttribute(\'data-src\');"></div></div>' +
+            '<div class="chat_emotes_name_holder"><div id="chat_emotes_name' +
             id +
             '" class="chat_emotes_name opacity_zero">' +
             name +
@@ -23639,6 +24079,17 @@
         }
     }
 
+    //Limit size to 200, drop the oldest like Main_Set_history
+    var Main_savedLimit = 200;
+    function Main_saved_Trim(saved, limit) {
+        if (saved.length <= limit) return;
+
+        saved.sort(function (a, b) {
+            return a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
+        });
+        saved.splice(0, saved.length - limit);
+    }
+
     //Issue #48: save the current live position, entries keep the live history shape so
     //Main_OPenAsVod resumes the broadcast's VOD from date - created_at
     function Main_saved_Add(Data) {
@@ -23657,21 +24108,18 @@
         if (entry) {
             entry.data = Main_Slice(Data);
             entry.date = now;
+            entry.updated = now;
             entry.game = Data[3];
             entry.views = Data[13];
             if (!entry.vodid && Play_RewindId[Data[7]]) entry.vodid = Play_RewindId[Data[7]];
         } else {
-            //Limit size to 200, drop the oldest like Main_Set_history
-            if (saved.length > 199) {
-                saved.sort(function (a, b) {
-                    return a.date < b.date ? -1 : 1;
-                });
-                saved.shift();
-            }
+            //Room for the new one
+            Main_saved_Trim(saved, Main_savedLimit - 1);
 
             saved.push({
                 data: Main_Slice(Data),
                 date: now,
+                updated: now,
                 name: Data[6] ? Data[6].toLowerCase() : '',
                 game: Data[3],
                 id: Data[7],
@@ -23698,6 +24146,7 @@
 
         if (entry && createdAt && now > createdAt) {
             entry.date = now;
+            entry.updated = now;
             entry.data = Main_Slice(Data);
             Main_setHistoryItem();
         }
@@ -23712,6 +24161,7 @@
 
         if (entry && !entry.vodid) {
             entry.vodid = vodId;
+            entry.updated = new Date().getTime();
             Main_setHistoryItem();
         }
     }
@@ -23738,11 +24188,15 @@
 
             if (duration && time > 0 && duration - 300 < time) {
                 saved.splice(i, 1);
+                //Mark it as deleted, or the next sync brings it back from the backup
+                Screens_checkDeleteObj();
+                Screens_addToDelete(entry, 'saved');
                 i--;
                 len--;
                 changed = true;
             } else if (time > 0) {
                 entry.date = new Date(entry.data[12]).getTime() + time * 1000;
+                entry.updated = new Date().getTime();
                 changed = true;
             }
         }
@@ -31033,7 +31487,8 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         if (response && response.data && response.data.length) {
             response = response.data[0];
 
-            ChannelVod_title = Main_ReplaceLargeFont(response.title);
+            //twemoji.parse escapes the html of the title, it is set by the streamer
+            ChannelVod_title = Main_ReplaceLargeFont(twemoji.parse(response.title));
             Main_innerHTML('end_vod_title_text_2', ChannelVod_title);
             Play_controls[Play_controlsOpenVod].setLabel(ChannelVod_title, Main_values.Main_selectedChannelDisplayname);
             PlayClip_NextImg(Play_BottonIcons_End_Vod_Img, response.thumbnail_url.replace('%{width}x%{height}', Main_VideoSize) + Main_randomImg);
@@ -33455,12 +33910,13 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
                     ScreenObj[Main_values.Main_Go].ids[0]
                 )
             ) {
-                restorePreview = Main_A_equals_B(
-                    ScreenObj[Main_values.Main_Go].DataObj[
-                        ScreenObj[Main_values.Main_Go].posY + '_' + ScreenObj[Main_values.Main_Go].posX
-                    ][14].toString(),
-                    Play_data.data[14].toString()
-                );
+                var focusedData =
+                    ScreenObj[Main_values.Main_Go].DataObj[ScreenObj[Main_values.Main_Go].posY + '_' + ScreenObj[Main_values.Main_Go].posX];
+
+                //The placeholder of an empty screen and the banners have no channel id to compare
+                if (focusedData && focusedData[14]) {
+                    restorePreview = Main_A_equals_B(focusedData[14].toString(), Play_data.data[14].toString());
+                }
             }
         }
 
@@ -37823,9 +38279,15 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             return;
         }
 
+        if (isLive && PlayHLS_AdReloadFailed(checkResult)) return;
+
+        //Same answer as a playlist request that failed: with the id, or who asked can't tell that its load is
+        //over (and waits forever), nor that it is an older load that was already replaced
         // prettier-ignore
         eval(callBackSuccess)(// jshint ignore:line
-        null
+        JSON.stringify({status: 0, responseText: '', checkResult: checkResult}),
+        parseInt(CheckId_x),
+        parseInt(checkResult)
     );
     }
 
@@ -37956,6 +38418,13 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             if (isLive && PlayHLS_AdRetryFinishOriginal(checkResult, CheckId_x, CheckId_y, callBackSuccess)) {
                 return;
             }
+
+            if (isLive && PlayHLS_AdKeepsCurrent(checkResult) && response.status === 403 && PlayHLS_AnonByCheck[CheckId_y]) {
+                //Refused signed-out: the next rounds skip those sessions, as in PlayHLS_AnonRungRefused
+                PlayHLS_AnonRefuse(String(Channel_or_VOD_Id).toLowerCase(), new Date().getTime());
+            }
+
+            if (isLive && PlayHLS_AdReloadFailed(checkResult)) return;
 
             result = JSON.stringify({
                 status: Checked_Token === '1' ? 1 : response.status,
@@ -38616,6 +39085,16 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         }
 
         Play_AdReloadKept();
+    }
+
+    //A reload of the stream already playing failed before it had any playlist: the picture is still
+    //there, only the reload is dropped. A stream that really ended is reported by the player itself
+    function PlayHLS_AdReloadFailed(checkResult) {
+        if (!PlayHLS_AdKeepsCurrent(checkResult)) return false;
+
+        PlayHLS_AdKeepCurrent(checkResult, 'the reload failed, keeping the current playback');
+
+        return true;
     }
 
     function PlayHLS_AdLog(message) {
@@ -40540,8 +41019,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     function PlayVod_loadDataResultSub(response) {
         if (!PlayVod_isOn) return;
 
-        //A null response comes from a failed token request, which carries no checkResult to
-        //validate, so still try the fallback for the current VOD
+        //Without a checkResult to validate still try the fallback for the current VOD
         if (!response) {
             PlayVodNoSub_Try(PlayVod_NotSub);
             return;
@@ -48186,13 +48664,19 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
                 live: {},
                 vod: {},
                 clip: {},
-                saved: {}
+                saved: {},
+                favorites: {}
             };
         }
 
         //saved came later, existing stored history lacks the key
         if (!Main_values_History_data[AddUser_UsernameArray[0].id].deleted.saved) {
             Main_values_History_data[AddUser_UsernameArray[0].id].deleted.saved = {};
+        }
+
+        //Same for favorites
+        if (!Main_values_History_data[AddUser_UsernameArray[0].id].deleted.favorites) {
+            Main_values_History_data[AddUser_UsernameArray[0].id].deleted.favorites = {};
         }
     }
 
@@ -49040,15 +49524,20 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     //Shared by the card Options panel, the channel page and the player menu. Returns true when the
     //channel is a favorite after the call
     function Screens_FavoriteToggle(channelId, channelName) {
-        var favorites;
+        var favorites, deleted;
 
         Screens_FavoritesSetDefaultObj();
+        Screens_checkDeleteObj();
         channelId = channelId.toString();
         favorites = Main_values_History_data[AddUser_UsernameArray[0].id].favorites;
+        deleted = Main_values_History_data[AddUser_UsernameArray[0].id].deleted.favorites;
 
         if (favorites[channelId]) {
             delete favorites[channelId];
+            //So a sync removes it from the other devices, and doesn't bring it back from the backup
+            deleted[channelId] = {date: new Date().getTime()};
         } else {
+            delete deleted[channelId];
             favorites[channelId] = {};
             favorites[channelId].date = new Date().getTime();
             favorites[channelId].data = [];

@@ -148,29 +148,52 @@ function AddCode_AppTokenSuccess(responseText, position, callbackFunc, key) {
     Main_SaveValues();
 }
 
+//The token being checked {id, token, sentAt}. Several requests can fail at once for the same expired
+//token, one check answers for all of them
+var AddCode_validating = null;
+
 function AddCode_validateToken(position) {
+    var user = AddUser_UsernameArray[position],
+        now = new Date().getTime();
+
+    if (!user || !user.access_token) return;
+    if (AddCode_validating && Math.abs(now - AddCode_validating.sentAt) < DefaultHttpGetTimeout * 2) return;
+
+    AddCode_validating = {id: user.id, token: user.access_token, sentAt: now};
+
     var header = [
         [clientIdHeader, AddCode_backup_client_id],
-        [Bearer_Header, Bearer + AddUser_UsernameArray[position].access_token]
+        [Bearer_Header, Bearer + user.access_token]
     ];
 
-    FullxmlHttpGet(AddCode_ValidateUrl, header, AddCode_validateTokenSuccess, noop_fun, position, 0, null, null);
+    FullxmlHttpGet(AddCode_ValidateUrl, header, AddCode_validateTokenSuccess, noop_fun, 0, now, null, null);
 }
 
-function AddCode_validateTokenSuccess(resultObj, position) {
-    if (resultObj.status !== 200) {
-        AddUser_removeUser(position, true);
+function AddCode_validateTokenSuccess(resultObj, key, checkResult) {
+    var checked = AddCode_validating;
 
-        if (!position) {
-            AddUser_SaveNewUserRefreshTokens(position);
-        }
+    if (!checked || checked.sentAt !== checkResult) return;
 
-        Main_SaveValues();
+    AddCode_validating = null;
 
-        Main_setTimeout(function () {
-            Main_showWarningDialog(STR_USER_TOKEN_ERROR, 5000);
-        }, 3500);
+    //Only a 401 says the token is no longer valid, a timeout or a server error says nothing about it
+    if (resultObj.status !== 401) return;
+
+    //The users may have changed since the check was sent
+    var position = AddUser_UserFindPos(checked.id);
+    if (position < 0 || AddUser_UsernameArray[position].access_token !== checked.token) return;
+
+    AddUser_removeUser(position, true, true);
+
+    if (!position) {
+        AddUser_SaveNewUserRefreshTokens(position);
     }
+
+    Main_SaveValues();
+
+    Main_setTimeout(function () {
+        Main_showWarningDialog(STR_USER_TOKEN_ERROR, 5000);
+    }, 3500);
 }
 
 // function AddCode_CheckTokenStart(position) {

@@ -1,0 +1,17 @@
+{
+  "fps": 60,
+  "bpm": 96.0,
+  "size": [
+    1920,
+    1080
+  ],
+  "aspect": [
+    16,
+    9
+  ],
+  "wordmark": "smarter-purple-tv",
+  "lang": "en",
+  "hook": "",
+  "suffix": "",
+  "endLine": ""
+}

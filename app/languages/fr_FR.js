@@ -44,8 +44,8 @@ function fr_FRLang() {
     STR_SEARCH_RESULT_EMPTY = 'Aucun résultat trouvé';
     STR_SWITCH = "Changer d'écran";
     STR_SWITCH_USER = "Changer d'écran utilisateur";
-    STR_SWITCH_VOD = 'Changer : VOD ou temps forts';
-    STR_SWITCH_CLIP = 'Changer : Période (24 h, 7 j, 30 j, tout)';
+    STR_SWITCH_VOD = 'VOD ou temps forts';
+    STR_SWITCH_CLIP = 'Changer la période';
     STR_GO_TO = "Aller à l'écran";
     STR_USER = 'Utilisateur';
     STR_GAMES = 'Jeux';
@@ -67,8 +67,7 @@ function fr_FRLang() {
     STR_CHECK_HOST = ", vérification de l'hôte";
     STR_IS_SUB_ONLY = 'Cette vidéo est réservée aux abonnés';
     STR_IS_SUB_ONLY_ERROR = 'est un contenu réservé aux abonnés.';
-    STR_NOKEY_GENERAL_WARN =
-        ", allez dans le panneau latéral (option du haut) Ajouter un utilisateur ou Utilisateur : changer, ajouter, clé, appuyez sur OK sur l'utilisateur";
+    STR_NOKEY_GENERAL_WARN = ' Ouvrez Compte dans le menu.';
     STR_REFRESH_PROBLEM = "Échec de la connexion ou aucun contenu disponible. Essayez d'actualiser";
     STR_REFRESH_PROBLEM_ENTER = "Échec de la connexion ou aucun contenu disponible. Essayez d'actualiser.";
     STR_REFRESH_PROBLEM_ENTER_LANG =
@@ -82,9 +81,9 @@ function fr_FRLang() {
     STR_STREAM_ON = 'En live le';
     STR_DURATION = 'Durée';
     STR_VIEW = 'Vue';
-    STR_VIEWS = 'Vues';
-    STR_VIEWER = 'Spectateur';
-    STR_VIEWERS = 'Spectateurs';
+    STR_VIEWS = 'vues';
+    STR_VIEWER = 'spectateur';
+    STR_VIEWERS = 'spectateurs';
     STR_EXIT_AGAIN = 'Appuyez à nouveau pour quitter';
     STR_EXIT_AGAIN_PICTURE = 'Appuyez à nouveau pour quitter le mode picture-in-picture';
     STR_EXIT_AGAIN_MULTI = 'Appuyez à nouveau pour quitter le mode multistream';
@@ -98,7 +97,7 @@ function fr_FRLang() {
     STR_UPDATE_CHECKING = 'Recherche de mises à jour...';
     STR_UPDATE_CHECKING_FAIL = 'Échec de la vérification des mises à jour';
     STR_NO_UPDATES = "L'application est à jour";
-    STR_UPDATE_CHANGELOG = 'Mises à jour et journal des modifications';
+    STR_UPDATE_CHANGELOG = 'Mises à jour';
     STR_UPDATE_LATEST = 'Dernière modification :';
     STR_UPDATE_FAIL = 'Échec du processus de mise à jour, veuillez essayer manuellement !';
     STR_UPDATE_FAIL_DOWNLOAD = 'Échec du téléchargement de la mise à jour. Veuillez essayer manuellement';
@@ -211,16 +210,16 @@ function fr_FRLang() {
     STR_IS_SUB_IS_SUB = 'Vous êtes abonné à cette chaîne, mais un problème inconnu empêche la lecture.';
     STR_OAUTH_FAIL = "Échec de la vérification d'autorisation avec la clé fournie, veuillez vérifier et réessayer";
     STR_OAUTH_FAIL_USER = "La clé ajoutée n'appartient pas à l'utilisateur";
-    STR_NOKEY = 'Aucun utilisateur';
+    STR_NOKEY = 'Se connecter';
     STR_NOKEY_WARN = 'Vous devez définir un utilisateur pour suivre ou ne plus suivre des chaînes.';
     STR_FOLLOW_ISSUE =
         "Les applications tierces ne peuvent plus suivre ou ne plus suivre des chaînes. Le bouton n'apparaîtra que si vous suivez déjà une chaîne.";
-    STR_NOKUSER_WARN = 'Vous devez définir un utilisateur pour voir les contenus suivis.';
+    STR_NOKUSER_WARN = 'Connectez-vous pour voir les chaînes que vous suivez.';
     STR_RESET = 'Redémarrer le';
     STR_CHANNEL_CONT = 'Contenu de la chaîne';
     STR_NET_DOWN = "Aucune connexion réseau. L'application nécessite une connexion Internet pour fonctionner.";
     STR_NET_UP = 'Connexion réseau rétablie';
-    STR_CANT_FOLLOW = ', impossible de suivre ou de ne plus suivre';
+    STR_CANT_FOLLOW = ' pour suivre ou ne plus suivre des chaînes';
     STR_GAME_CONT = 'Contenu du jeu';
     STR_YES = 'Oui';
     STR_REMOVE_USER = "Voulez-vous vraiment supprimer l'utilisateur";
@@ -281,7 +280,7 @@ function fr_FRLang() {
     STR_RECENT = ', plus récent';
     STR_VIWES = ', plus de vues';
     STR_NOKEY_VIDEO_WARN = 'Ajoutez un utilisateur pour accéder aux vidéos suivies.';
-    STR_SWITCH_TYPE = 'Changer : plus récent ou vues';
+    STR_SWITCH_TYPE = 'Plus récents ou plus vus';
     STR_ENABLE = 'Activer';
     STR_ENABLED = 'Activé';
     STR_DISABLE = 'Désactiver';
@@ -311,7 +310,6 @@ function fr_FRLang() {
     STR_CONTENT_LANG_SUMMARY = "Langue du contenu affiché à l'écran : lives, VOD, clips.";
     STR_APP_LANG = "Langue de l'application";
     STR_APP_LANG_SUMMARY = "Langue des textes de l'application.";
-    STR_ENTER_TO_OPEN = 'Appuyez sur OK pour accéder';
     STR_LANG_ALL = 'Toutes';
     STR_NO_GAME = 'Impossible de récupérer le jeu pour ceci';
     STR_EMPTY = 'Vide';
@@ -326,7 +324,7 @@ function fr_FRLang() {
     STR_AUTO_PLAY_NEXT = 'Lecture automatique du clip suivant';
     STR_SIDE_PANEL_BACK_MAIN_MENU = 'Retour au menu principal';
     STR_UP = 'Appuyez sur Haut';
-    STR_HOLD_UP = 'Maintenez Haut';
+    STR_HOLD_UP = 'Maintenez {up}';
     STR_LIVE_FEED = 'Flux live';
     STR_VOD_DIALOG = 'Boîte de dialogue de démarrage VOD';
     STR_VOD_DIALOG_SUMMARY =
@@ -488,7 +486,7 @@ function fr_FRLang() {
     STR_WARNINGS = 'Avertissements';
     STR_WELCOME = 'Bienvenue dans';
     STR_WELCOME_SUMMARY =
-        "Cette application possède énormément de fonctionnalités. Consultez les paramètres et les commandes pour comprendre comment l'utiliser. En cas de doute, regardez la vidéo de démonstration sur le Play Store, et si ce n'est pas suffisant, utilisez les informations de contact.";
+        'Commandes, en bas du menu, montre le rôle de chaque touche de la télécommande. Le reste se trouve dans Paramètres ; pour toute autre question, utilisez les informations de contact ci-dessous.';
     STR_WARNING_PHONE = 'Avertissement téléphones';
     STR_WARNING_PHONE_SUMMARY =
         "Cette application est principalement conçue pour les téléviseurs, le support des autres appareils est limité et pourrait ne jamais être amélioré. Si vous n'avez pas de clavier ou de manette avec pavé directionnel + OK et Retour (Échap fonctionne comme Retour sur un ordinateur), utilisez les touches virtuelles à l'écran pour naviguer (visibles uniquement sur téléphone/tablette). Dans les paramètres, vous pouvez changer la position et l'opacité du pavé directionnel virtuel ; cliquez n'importe où sur l'écran pour l'afficher. Lorsqu'il est caché, il ne fonctionne pas.";
@@ -530,7 +528,7 @@ function fr_FRLang() {
     STR_DELETE_SURE = 'Voulez-vous vraiment tout supprimer de';
     STR_CREATED_NEWEST = 'Créé / Uptime le plus récent';
     STR_CREATED_OLDEST = 'Créé / Uptime le plus ancien';
-    STR_THUMB_OPTIONS = 'Options de vignette';
+    STR_THUMB_OPTIONS = 'Options';
     STR_HISTORY_LIVE_DIS = "Activer l'historique des lives";
     STR_HISTORY_VOD_DIS = "Activer l'historique des VOD";
     STR_HISTORY_CLIP_DIS = "Activer l'historique des clips";
@@ -540,7 +538,7 @@ function fr_FRLang() {
     STR_DELETE_FROM_HISTORY = "Supprimer ceci de l'historique";
     STR_CHECK_FOLLOW = 'Vérification du statut de suivi...';
     STR_REFRESH_DELETE = "Actualisez l'écran après la suppression pour voir le changement.";
-    STR_THUMB_OPTIONS_TOP = 'Maintenez Gauche pour les options de vignette';
+    STR_THUMB_OPTIONS_TOP = 'Maintenez OK pour les options de vignette';
     STR_REPLACE_MULTI = 'Choisir quoi remplacer par ce qui est au-dessus ?';
     STR_REPLACE_MULTI_ENTER = 'Appuyez sur OK pour remplacer ou Retour pour quitter sans appliquer.';
     STR_ALREDY_PLAYING = 'Déjà en lecture';
@@ -560,7 +558,7 @@ function fr_FRLang() {
     STR_CONTROLS_MULTI_5 = "Quitter le multistream : appuyez deux fois sur Retour ou utilisez l'option en bas du lecteur.";
     STR_CONTROLS_MULTI_6 = 'Pour fermer ceci, ouvrez 4 lives';
     STR_PICTURE_LIVE_FEED =
-        'Picture-in-picture : maintenez OK. Utilisez ensuite Gauche pour déplacer, Droite pour redimensionner ou Bas pour changer les vidéos';
+        'Picture-in-picture : maintenez {ok}. Utilisez ensuite {left} pour déplacer, {right} pour redimensionner ou {down} pour changer les vidéos';
     STR_MULTI_TITLE = '. Cliquez sur une vignette pour ouvrir ou remplacer un stream, utilisez Gauche/Droite pour changer la source audio';
     STR_FEED_END_DIALOG = '. Appuyez sur Retour pour revenir au menu principal';
     STR_BACK_USER_GAMES = 'Appuyez sur Retour pour revenir à';
@@ -721,8 +719,7 @@ function fr_FRLang() {
         "Durée pendant laquelle il faut maintenir une touche avant qu'une action longue se déclenche. Exemples : actualiser l'écran, afficher les options de vignettes, etc.";
     STR_CURRENT_THUMB_STYLE = 'Style de focus actuel';
     STR_NEW_THUMB_STYLE = 'Nouveau style de focus';
-    STR_COLOR_STYLE_TEXT =
-        'Utilisez Haut/Bas pour sélectionner une option, Retour pour quitter, OK sur « Appliquer les changements » pour confirmer avant de quitter.';
+    STR_COLOR_STYLE_TEXT = 'Haut/Bas pour choisir une option, OK sur « Appliquer » pour confirmer, Retour pour quitter.';
     STR_SHADOWS = 'Ombres';
     STR_SHADOWS_NONE = 'Aucune';
     STR_SHADOWS_WHITE = 'Blanches';
@@ -730,7 +727,7 @@ function fr_FRLang() {
     STR_SHADOWS_BLACK = 'Noires';
     STR_COLORS = 'Couleurs';
     STR_RESULT = 'Résultat';
-    STR_APPLY = 'Appliquer les changements';
+    STR_APPLY = 'Appliquer';
     STR_COLOR_TYPE = 'Type de couleur';
     STR_ENTER = 'Appuyez sur OK';
     STR_COLOR_ARRAY = 'Fond,Texte,Bordure,Barre de progression regardé';
@@ -970,4 +967,275 @@ function fr_FRLang() {
     STR_BACKUP_SYNC_ENABLE = 'Synchroniser entre appareils';
     STR_BACKUP_SYNC_ENABLE_SUMMARY =
         "L'activation ajoute un léger délai au démarrage de l'app et est inutile si vous l'utilisez sur un seul appareil. L'app synchronise toutes les options activées ci-dessous entre cet appareil et les autres utilisant le même compte Google Drive. Pour changer d'appareil et reprendre la lecture, réduisez l'app sur l'appareil actuel avec la touche Home. Puis, assurez-vous qu'elle est totalement fermée sur l'autre appareil avant de l'ouvrir.";
+    STR_UI = {
+        following: 'Suivis',
+        browse: 'Parcourir',
+        library: 'Bibliothèque',
+        account: 'Compte',
+        switchAccount: 'Changer de compte',
+        liveNow: 'En direct',
+        recommended: 'Recommandés',
+        categories: 'Catégories',
+        noAccount: 'Aucun compte',
+        welcomeTitle: 'Vos chaînes, réunies',
+        welcomeCopy: 'Ajoutez un compte pour voir vos chaînes suivies, ou parcourez les lives sans compte.',
+        //Key hints: keep {ok} {up} {down} {left} {right} {back} as is, they are drawn as remote key glyphs
+        browseHelp:
+            '{up}{down} Défiler    {left}{right} Naviguer    {ok} Regarder    Maintenir {up} Actualiser    Maintenir {ok} Options    {back} Retour',
+        channelHelp: '{ok} Regarder    {up} Onglets    Maintenir {up} Actualiser    {left} Navigation    {back} Retour',
+        browseHelpDirect: '{up}{down} Défiler    {left}{right} Naviguer    {ok} Regarder    Maintenir {ok} Options    {back} Retour',
+        railHelp: '{up}{down} Naviguer    {ok} Choisir    {back} Retour',
+        tabsHelp: "{left}{right} Changer d'onglet    {ok} Choisir    {back} Retour",
+        recoveryHelp: '{left}{right} Naviguer    {ok} Choisir    {back} Navigation',
+        searchHelp: '{ok} Modifier la recherche / le type    {left}{right} Changer de type    {up}{down} Formulaire / résultats    {back} Retour',
+        settingsNavHelp: '{ok} Choisir    {left}{right} Régler    {up} Navigation    {back} Retour',
+        playerHelp: '{up}{down} Naviguer    {left}{right} Régler    {ok} Appliquer    {back} Retour',
+        playerHelpMenu: '{up}{down} Naviguer    {ok} Ouvrir    {back} Retour',
+        playerHelpList: '{up}{down} Naviguer    {ok} Choisir    {back} Retour',
+        playerHelpAction: '{up}{down} Naviguer    {ok} Appliquer    {back} Retour',
+        loadingQualities: 'Chargement des qualités…',
+        switchTo: 'OK pour passer à ',
+        liveFor: 'En direct depuis ',
+        separator: ' · ',
+        watching: 'Visionnage ',
+        paused: 'En pause',
+        chat: 'Chat',
+        layout: 'Disposition',
+        more: 'Plus',
+        playback: 'Lecture',
+        audio: 'Audio',
+        preview: 'Aperçu',
+        diagnostics: 'Diagnostic',
+        channelContent: 'Chaîne / contenu',
+        playPause: 'Lecture / Pause',
+        play: 'Lecture',
+        pause: 'Pause',
+        channels: 'Chaînes',
+        quality: 'Qualité',
+        //{quality} is the selected option (Auto), {playing} the quality it is currently playing, e.g. 1080p60 | source
+        qualityAutoPlaying: '{quality} ({playing})',
+        unavailable: 'Indisponible dans ce mode de lecture',
+        settingsHelp: 'À propos, commandes et mises à jour',
+        loading: 'Chargement de vos chaînes…',
+        retry: 'Réessayer',
+        nobodyLive: "Personne n'est en direct pour le moment. Actualisez ou parcourez les lives.",
+        authNeeded: 'Reconnectez votre compte pour charger les chaînes suivies.',
+        reconnect: 'Reconnecter le compte',
+        error: 'Impossible de charger les chaînes. Vérifiez votre connexion et réessayez.',
+        //Compact live-card units: Main_formatLiveDuration/Main_formatCompactViewers build the
+        //card metadata line from these, no Intl; decimalSeparator is the decimal point only
+        compactK: ' k',
+        compactM: ' M',
+        decimalSeparator: ',',
+        durationUnderMinute: '<1 min',
+        durationMinute: ' min',
+        durationHour: ' h'
+    };
+    STR_LIVE = 'Live';
+    STR_CLIPS = 'Clips';
+    STR_VIEW_ONE = 'vue';
+    STR_CLIP_DAY = '24 h';
+    STR_SOURCE = 'Source';
+    STR_CONTROLS_PLAY_15 = 'Ouvrir la dernière VOD de la chaîne : touche 7 (pendant un live ou en parcourant une chaîne)';
+    STR_CLIP = 'Clip';
+    STR_FOLLOWERS = 'Followers';
+    STR_FOLLOWER = 'Follower';
+    STR_LAST_VOD_NOT_FOUND = "Cette chaîne n'a aucune VOD";
+    STR_MINUTE = 'minute';
+    STR_MINUTES = 'minutes';
+    STR_NORMAL = 'Normal';
+    STR_AUTO = 'Auto';
+    STR_VOLUME = 'Volume -';
+    STR_AUDIO = 'Audio -';
+    STR_AD_FILTER = 'Bloquer les pubs';
+    STR_AD_FILTER_SUMMARY =
+        'Si activé, les pubs insérées dans le live sont retirées des listes de lecture. Pendant une pub bloquée, le live se met brièvement en pause et reprend là où la pub se termine. Fonctionne directement avec les serveurs de Twitch, sans proxy.';
+    STR_AD_SHIELD = 'Lire pendant les pubs';
+    STR_AD_SHIELD_SECONDS = 'Durée de la mémoire tampon anti-pub';
+    STR_AD_SHIELD_CUSTOM_SUMMARY =
+        "Quand Bloquer les pubs est activé, le lecteur garde de la vidéo d'avance pour continuer pendant les pubs courtes. Une plus grande avance ajoute du délai et le chat peut être en avance. Le lecteur ralentit légèrement pour reconstituer l'avance après une pub.";
+    STR_AD_SHIELD_SUMMARY =
+        "Quand Bloquer les pubs est activé, le live est regardé avec environ 20 secondes de retard : la vidéo en avance couvre les pubs. Une pub d'environ 20 secondes au plus est passée sans image figée ; une pub plus longue ne fige que pour le temps restant. Après une longue pub, la lecture ralentit légèrement le temps de reconstituer l'avance. Le chat est alors en avance sur la vidéo. Nécessite l'APK 408 ; les versions plus anciennes gardent l'ancien fonctionnement";
+    STR_AD_IN_PROGRESS = 'Pubs en cours';
+    STR_MENU_AUTO_HIDE = 'Masquage automatique du menu';
+    STR_MENU_AUTO_HIDE_SUMMARY =
+        "Temps d'attente d'une touche avant que le menu du lecteur se ferme. Choisissez Jamais pour le garder ouvert jusqu'à l'appui sur Retour, s'il se ferme pendant que vous naviguez sur une TV plus lente.";
+    STR_MENU_AUTO_HIDE_5S = '5 secondes';
+    STR_MENU_AUTO_HIDE_15S = '15 secondes';
+    STR_MENU_AUTO_HIDE_NEVER = 'Jamais';
+    STR_MENU_AUTO_HIDE_TOAST = 'Menu masqué automatiquement';
+    STR_MENU_KEY_CLOSE_TOAST = 'Menu fermé par la touche de code %x';
+    STR_DEBUG_LOG = 'Journaux de débogage';
+    STR_DEBUG_LOG_SUMMARY =
+        "Si activé, l'app enregistre ses propres journaux et les partage sur le réseau local (port http 8977), pour les lire depuis un ordinateur du même réseau et aider au diagnostic. Seuls les journaux de cette app sont exposés, et uniquement sur votre réseau.";
+    STR_DEBUG_LOG_TOKEN = "Jeton d'accès aux journaux";
+    STR_DEBUG_LOG_TOKEN_SUMMARY =
+        'Entrez ce jeton de session sur http://<TV-IP>:8977/ (ou envoyez Authorization: Bearer <token>) pour télécharger les journaux. Il change à chaque redémarrage.';
+    STR_HIDE_LIVE_SEEK_BAR = 'Masquer la barre de lecture des lives';
+    STR_HIDE_LIVE_SEEK_BAR_SUMMARY =
+        "Si activé, les lives n'affichent plus la barre de lecture quand le menu du lecteur est ouvert, et sa mise à jour chaque seconde s'arrête, ce qui peut éviter des pertes d'images sur les TV plus lentes. Les VOD et les clips gardent leur barre.";
+    STR_OPTIONS = 'Options';
+    STR_CHAT_AT_STREAM = '@streamer';
+    STR_CHAT_HIGHLIGHT_VERIFIED = 'Mettre en avant les messages des utilisateurs vérifiés (fond violet)';
+    STR_CHAT_ANIMATED_EMOTES = 'Emotes animées';
+    STR_CHAT_ANIMATED_EMOTES_SUMMARY =
+        "Tant qu'une emote animée est à l'écran, l'app redessine sans arrêt, ce qui sollicite beaucoup le processeur des TV plus lentes. Non les affiche en images fixes.";
+    STR_CHAT_CLEAR_MSG_GREY = 'Garder en grisé';
+    STR_RAID_FOLLOW = 'Suivre les raids';
+    STR_RAID_FOLLOW_SUMMARY =
+        "Quand le streamer regardé lance un raid vers une autre chaîne, le lecteur passe sur celle-ci. Fonctionne pour un seul live à l'écran et nécessite d'être connecté.";
+    STR_RAID_AUTO = 'Changer automatiquement';
+    STR_RECOMMENDED_LIVE = 'Lives recommandés';
+    STR_RECOMMENDED_LIVE_SUMMARY =
+        'Affiche les lives que Twitch recommande à votre compte et que vous ne suivez pas encore, dans un onglet Suivis et une rangée du lecteur. Nécessite un compte connecté';
+    STR_RAID_SWITCHING = ' lance un raid, passage à ';
+    STR_POINTS_OPT = 'Points de chaîne et drops';
+    STR_POINTS_WATCH = 'Gagner des points de chaîne en regardant';
+    STR_POINTS_WATCH_SUMMARY =
+        "Indique à Twitch que vous regardez pour gagner des points de chaîne. Le temps en pause ne compte pas. Nécessite d'être connecté.";
+    STR_POINTS_BONUS = 'Récupérer automatiquement les points bonus';
+    STR_POINTS_BONUS_SUMMARY =
+        "Récupère les points bonus pendant que vous regardez. Disponible quand les points de visionnage sont activés. Nécessite d'être connecté.";
+    STR_POINTS_DROPS = 'Récupérer automatiquement les drops';
+    STR_POINTS_DROPS_SUMMARY =
+        "Récupère automatiquement les drops que vous avez fini de gagner, avec une vérification toutes les quelques minutes. Nécessite d'être connecté.";
+    STR_POINTS_NOTIFY_BONUS = 'Avertir quand des points bonus sont récupérés';
+    STR_POINTS_NOTIFY_BONUS_SUMMARY =
+        'Affiche un message quand des points de chaîne bonus sont récupérés. Disponible quand leur récupération automatique est activée.';
+    STR_POINTS_NOTIFY_DROPS = 'Avertir quand un drop est récupéré';
+    STR_POINTS_NOTIFY_DROPS_SUMMARY = 'Affiche un message quand un drop est récupéré. Disponible quand leur récupération automatique est activée.';
+    STR_POINTS_BONUS_CLAIMED = 'Points de chaîne bonus récupérés : +%x';
+    STR_POINTS_BONUS_CLAIMED_NO_COUNT = 'Points de chaîne bonus récupérés';
+    STR_POINTS_DROP_CLAIMED = 'Drop récupéré : %x';
+    STR_VOTES_PREDICTION = 'Prédiction';
+    STR_VOTES_POLL = 'Sondage';
+    STR_VOTES_PREDICTION_COUNTDOWN = 'Prédiction ouverte · %x';
+    STR_VOTES_POLL_COUNTDOWN = 'Sondage ouvert · %x';
+    STR_VOTES_PREDICTION_RESULT_COUNTDOWN = 'Résultat de la prédiction · %x';
+    STR_VOTES_POLL_RESULT_COUNTDOWN = 'Résultat du sondage · %x';
+    STR_VOTES_TIME_LEFT = 'Temps restant : %x';
+    STR_VOTES_CLOSED = 'Fermé. En attente du résultat.';
+    STR_VOTES_CANCELED = 'Annulé. Les points ont été remboursés.';
+    STR_VOTES_RESULT = 'Résultat : %x';
+    STR_VOTES_POLL_ENDED = 'Le sondage est terminé.';
+    STR_VOTES_BALANCE = 'Vos points : %x';
+    STR_VOTES_NO_POINTS = "Vous n'avez aucun point sur cette chaîne";
+    STR_VOTES_SIGN_IN = 'Connectez-vous pour voir vos points';
+    STR_VOTES_VOTES = 'Votes : %x';
+    STR_VOTES_POINTS = 'Points : %x';
+    STR_VOTES_PEOPLE = 'Participants : %x';
+    STR_VOTES_PAYS = 'Rapporte 1:%x';
+    STR_VOTES_MY_VOTE = 'Votre vote';
+    STR_VOTES_MY_BET = 'Votre mise : %x';
+    STR_VOTES_HELP = '{up}{down} Choix    {back} Retour';
+    STR_VOTES_NO_COUNTDOWN = 'Oui, sans minuteur';
+    STR_VOTES_PREDICTIONS_SETTING = 'Prédictions en points de chaîne';
+    STR_VOTES_PREDICTIONS_SETTING_SUMMARY =
+        'Ajoute un bouton Prédiction au menu du lecteur quand le streamer en lance une, pour miser des points de chaîne. Un minuteur dans le coin indique le temps restant pour miser. Quand une prédiction sur laquelle vous avez misé se termine, il indique combien de temps le résultat reste visible.';
+    STR_VOTES_POLLS_SETTING = 'Sondages';
+    STR_VOTES_POLLS_SETTING_SUMMARY =
+        'Ajoute un bouton Sondage au menu du lecteur quand le streamer en lance un, pour voter. Un minuteur dans le coin indique le temps restant pour voter. Quand un sondage auquel vous avez voté se termine, il indique combien de temps le résultat reste visible.';
+    STR_VOTES_KEEP_SETTING = 'Garder les résultats des sondages et prédictions';
+    STR_VOTES_KEEP_SETTING_SUMMARY =
+        'Durée pendant laquelle le résultat du dernier sondage et de la dernière prédiction reste visible dans le menu du lecteur.';
+    STR_VOTES_LAST_RESULT = 'Dernier résultat : %x';
+    STR_VOTES_AMOUNT = 'Combien de points ?';
+    STR_VOTES_CONFIRM = 'Confirmer ?';
+    STR_VOTES_AMOUNT_TOTAL = '{points} points';
+    STR_VOTES_AMOUNT_RANGE = 'De {min} à {max} points';
+    STR_VOTES_AMOUNT_MIN = 'La mise minimale est de {points} points.';
+    STR_VOTES_AMOUNT_HELP = '{left}{right} Chiffre    {up}{down} Modifier    {ok} Suivant    {back} Retour';
+    STR_VOTES_AMOUNT_DETAIL = 'Rapporte environ {won} en cas de gain · Il vous restera {left}';
+    STR_VOTES_BET_ON = 'Miser sur « {choice} »';
+    STR_VOTES_BET_POINTS_ON = 'Miser {points} points sur « {choice} »';
+    STR_VOTES_VOTE_FOR = 'Voter pour « {choice} »';
+    STR_VOTES_BALANCE_AFTER = 'Vos points : {points} ({left} après cette mise)';
+    STR_VOTES_SEND_BET = 'Miser';
+    STR_VOTES_SEND_VOTE = 'Voter';
+    STR_VOTES_NO_UNDO = 'Une mise ne peut pas être annulée';
+    STR_VOTES_SENDING = 'Envoi…';
+    STR_VOTES_BET_SENT = 'Votre mise est enregistrée.';
+    STR_VOTES_VOTE_SENT = 'Votre vote est enregistré.';
+    STR_VOTES_NO_ANSWER_BET = 'Pas de réponse de Twitch. Cherchez « Votre mise » ci-dessous avant de réessayer.';
+    STR_VOTES_NO_ANSWER_VOTE = 'Pas de réponse de Twitch. Cherchez « Votre vote » ci-dessous avant de réessayer.';
+    STR_VOTES_REFUSED = 'Refusé par Twitch : {reason}';
+    STR_VOTES_TOO_LATE = "Trop tard, c'est fermé.";
+    STR_VOTES_SIGN_IN_FIRST = 'Connectez-vous pour participer.';
+    STR_VOTES_ALREADY_VOTED = 'Vous avez déjà voté.';
+    STR_VOTES_OTHER_CHOICE = 'Vous avez déjà misé sur « {choice} ».';
+    STR_VOTES_POINTS_LOADING = 'Vos points sont en cours de chargement, réessayez dans un instant.';
+    STR_VOTES_NOT_ENOUGH = "Vous n'avez pas assez de points pour miser.";
+    STR_VOTES_WON = 'Vous avez gagné %x points';
+    STR_VOTES_LOST = 'Vous avez perdu votre mise';
+    STR_VOTES_REFUNDED = 'Vos points ont été remboursés';
+    STR_STYLES = 'Styles';
+    STR_CHAT_AUTO_SWAP = 'Changer le chat de côté automatiquement';
+    STR_CHAT_AUTO_SWAP_SUMMARY =
+        "Aide à éviter le marquage des écrans OLED : déplace le chat de l'autre côté de l'écran après ce délai. En mode côte à côte, la vidéo se déplace aussi. Un chat centré ne bouge pas.";
+    STR_FAVORITE_CHANNEL = 'Ajouter la chaîne aux favoris';
+    STR_UNFAVORITE_CHANNEL = 'Retirer la chaîne des favoris';
+    STR_FAVORITE_NO_USER = 'Connectez-vous pour ajouter des favoris';
+    STR_FAVORITE = 'Favori';
+    STR_FAVORITED = 'En favori';
+    STR_SIGN_IN_TO_FAVORITE = 'Connexion pour les favoris';
+    STR_FAVORITE_ADDED = '%x est épinglé en haut de Suivis › En direct';
+    STR_FAVORITE_REMOVED = '%x est retiré des favoris';
+    STR_SAVE_POSITION_NO_USER = 'Connectez-vous pour enregistrer des positions';
+    STR_SAVED = 'Enregistrés';
+    STR_SAVE_POSITION = 'Enregistrer la position';
+    STR_SAVE_POSITION_SUMMARY = 'Reprenez ce live plus tard depuis Bibliothèque › Enregistrés';
+    STR_SAVED_POSITION_CONFIRM = 'Position enregistrée. Reprenez depuis Bibliothèque › Enregistrés';
+    STR_SAVED_VOD_NOT_YET = "La VOD de ce live n'est pas encore disponible, réessayez plus tard";
+    STR_HISTORY_SAVED_DIS = 'Activer la liste des lives enregistrés';
+    STR_PHONE_CHAT_OPEN = 'Chat sur téléphone';
+    STR_PHONE_CHAT_NO_CHANNEL = 'Aucune chaîne valide pour ouvrir le chat sur un téléphone';
+    STR_PHONE_CHAT_INSTRUCTION = 'Connectez votre téléphone au même Wi-Fi, puis scannez pour ouvrir le chat et vous connecter à Twitch.';
+    STR_PHONE_CHAT_RESCAN = 'Après un changement de live, scannez à nouveau.';
+    STR_PHONE_CHAT_CLOSE = 'Fermer';
+    STR_PHONE_CHAT_FAIL = 'Impossible de générer le QR code';
+    STR_PHONE_CHAT_LOCAL_FAIL =
+        "Le chat local sur téléphone nécessite l'APK 386 ou plus récent et une connexion Wi-Fi ou Ethernet. Mettez l'app TV à jour ou vérifiez sa connexion réseau.";
+    STR_PHONE_CHAT_FOLLOWS = 'Votre téléphone suit automatiquement les changements de live. Gardez SPTV ouvert sur la TV.';
+    STR_PHONE_CHAT_SHORTCUT = "QR code du chat : appuyez sur 6 pendant un live pour l'afficher ou le masquer.";
+    STR_EDIT_SEARCH = 'Modifier la recherche';
+    STR_REMOTE_CONTROLS = 'Navigation à la télécommande';
+    STR_REMOTE_CONTROLS_SUMMARY =
+        'Appuyez sur OK pour regarder ; maintenez OK pour ouvrir les options de la carte. Le mode classique ouvre aussi les options en maintenant Gauche. Le mode direct se déplace à chaque appui.';
+    STR_REMOTE_CONTROLS_LEGACY = 'Classique';
+    STR_REMOTE_CONTROLS_DIRECT = 'Direct (immédiat)';
+    STR_LIBRARY_WELCOME_TITLE = 'Reprenez là où vous en étiez';
+    STR_LIBRARY_WELCOME_COPY = 'Ajoutez un compte pour garder votre historique, ou parcourez les lives sans compte.';
+    STR_SIGN_IN_TO_FOLLOW = 'Se connecter pour suivre';
+    STR_SEARCH_TYPE_FIRST = "Saisissez d'abord une recherche";
+    STR_SEARCH_RESULTS_FOR = 'Résultats pour « %x »';
+    STR_ADD_USER_TITLE = 'Connectez-vous avec votre téléphone';
+    STR_ADD_USER_STEP_SCAN = 'Scannez le QR code, ou allez sur %site';
+    STR_ADD_USER_STEP_CODE = 'Entrez ce code';
+    STR_ADD_USER_WAITING = 'En attente de votre connexion…';
+    STR_ADD_USER_NEW_CODE = 'Ce code a expiré, en voici un nouveau. En attente de votre connexion…';
+    STR_ADD_USER_RETRY = 'Impossible de joindre Twitch pour le moment. Nouvel essai…';
+    STR_ABOUT_UPSTREAM = 'Soutenir fgl27, auteur de SmartTwitchTV, le projet original';
+    STR_ADD_USER_HELP = '{left} Navigation    {back} Retour';
+    STR_REMOTE_BASICS = 'Les bases de la télécommande';
+    STR_REMOTE_BROWSING = 'Navigation';
+    STR_REMOTE_WATCHING = 'Lecture';
+    STR_REMOTE_HOLD_OK = 'Maintenir {ok}';
+    STR_REMOTE_MOVE = 'Passer de carte en carte';
+    STR_REMOTE_OPEN = 'Regarder ou ouvrir';
+    STR_REMOTE_OPTIONS = 'Options de la carte';
+    STR_REMOTE_TABS = 'Onglets, depuis la première rangée';
+    STR_REMOTE_MENU = 'Menu, depuis la première carte';
+    STR_REMOTE_BACK = 'Revenir en arrière';
+    STR_REMOTE_PLAYER_BAR = 'Afficher la barre du lecteur';
+    STR_REMOTE_PLAYER_FEED = 'Rangée des lives';
+    STR_REMOTE_PLAYER_CHAT = 'Afficher ou masquer le chat';
+    STR_REMOTE_PLAYER_CLOSE = 'Fermer la vidéo (deux appuis)';
+    STR_SETTINGS_GENERAL = 'Général';
+    STR_SETTINGS_PLAYBACK = 'Lecture';
+    STR_SETTINGS_INTERFACE = 'Interface';
+    STR_SETTINGS_APP = 'Synchronisation et mises à jour';
+    STR_SETTINGS_ADVANCED = 'Avancé';
+    STR_SETTINGS_ADVANCED_SUMMARY = 'Codecs, limites de qualité et de débit, avertissements et diagnostic';
+    STR_SETTINGS_SHOW = 'Afficher';
+    STR_SETTINGS_HIDE = 'Masquer';
 }

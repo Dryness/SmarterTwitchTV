@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="apk/app/src/main/res/mipmap-nodpi/app_icon.png" alt="Smarter Purple TV logo" width="320">
+<img src="apk/app/src/main/res/mipmap-nodpi/ic_launcher.png" alt="Smarter Purple TV logo" width="120">
 
 # Smarter Purple TV
 

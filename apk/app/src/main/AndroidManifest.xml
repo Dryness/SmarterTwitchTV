@@ -34,7 +34,7 @@
     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 
     <!-- Required for updates distributed through this fork's GitHub releases. -->
@@ -99,8 +99,12 @@
         <service
             android:enabled="true"
             android:process=":background"
-            android:foregroundServiceType="shortService"
-            android:name=".notification.NotificationService" />
+            android:foregroundServiceType="specialUse"
+            android:name=".notification.NotificationService">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Checks every few minutes if a followed channel went live and notifies the user, only when turned on in the app settings" />
+        </service>
 
         <service
             android:name=".channels.SyncChannelJobService"

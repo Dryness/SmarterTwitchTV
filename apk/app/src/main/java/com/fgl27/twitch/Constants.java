@@ -32,9 +32,6 @@ public final class Constants {
         ? "file:///android_asset/app/Extrapage/index.html"
         : "https://yofardev.github.io/SmarterPurpleTV/release/extrapageindex.html";
 
-    static final String PageUrlBackup = "https://smarttv-client-for-twitch.web.app/index.html";
-    static final String KeyPageUrlBackup = "https://smarttv-client-for-twitch.web.app/extrapageindex.html";
-
     //Keep all public constant on same place
     public static final String PREF_APP_RUNNING = "app_running";
     public static final String PREF_NOTIFY_OLD_STREAM_LIST = "stream_list";

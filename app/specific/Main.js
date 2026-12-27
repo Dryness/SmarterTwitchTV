@@ -2705,6 +2705,17 @@ function Main_SavedSetDefaultObj() {
     }
 }
 
+//Limit size to 200, drop the oldest like Main_Set_history
+var Main_savedLimit = 200;
+function Main_saved_Trim(saved, limit) {
+    if (saved.length <= limit) return;
+
+    saved.sort(function (a, b) {
+        return a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
+    });
+    saved.splice(0, saved.length - limit);
+}
+
 //Issue #48: save the current live position, entries keep the live history shape so
 //Main_OPenAsVod resumes the broadcast's VOD from date - created_at
 function Main_saved_Add(Data) {
@@ -2723,21 +2734,18 @@ function Main_saved_Add(Data) {
     if (entry) {
         entry.data = Main_Slice(Data);
         entry.date = now;
+        entry.updated = now;
         entry.game = Data[3];
         entry.views = Data[13];
         if (!entry.vodid && Play_RewindId[Data[7]]) entry.vodid = Play_RewindId[Data[7]];
     } else {
-        //Limit size to 200, drop the oldest like Main_Set_history
-        if (saved.length > 199) {
-            saved.sort(function (a, b) {
-                return a.date < b.date ? -1 : 1;
-            });
-            saved.shift();
-        }
+        //Room for the new one
+        Main_saved_Trim(saved, Main_savedLimit - 1);
 
         saved.push({
             data: Main_Slice(Data),
             date: now,
+            updated: now,
             name: Data[6] ? Data[6].toLowerCase() : '',
             game: Data[3],
             id: Data[7],
@@ -2764,6 +2772,7 @@ function Main_saved_UpdateLive(Data) {
 
     if (entry && createdAt && now > createdAt) {
         entry.date = now;
+        entry.updated = now;
         entry.data = Main_Slice(Data);
         Main_setHistoryItem();
     }
@@ -2778,6 +2787,7 @@ function Main_saved_UpdateVod(BroadcastID, vodId) {
 
     if (entry && !entry.vodid) {
         entry.vodid = vodId;
+        entry.updated = new Date().getTime();
         Main_setHistoryItem();
     }
 }
@@ -2804,11 +2814,15 @@ function Main_saved_UpdateVodProgress(vodId, time) {
 
         if (duration && time > 0 && duration - 300 < time) {
             saved.splice(i, 1);
+            //Mark it as deleted, or the next sync brings it back from the backup
+            Screens_checkDeleteObj();
+            Screens_addToDelete(entry, 'saved');
             i--;
             len--;
             changed = true;
         } else if (time > 0) {
             entry.date = new Date(entry.data[12]).getTime() + time * 1000;
+            entry.updated = new Date().getTime();
             changed = true;
         }
     }

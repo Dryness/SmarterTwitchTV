@@ -8,8 +8,8 @@ const fs = require('fs'),
 const built = process.argv.includes('--built');
 
 const wanted =
-    /^(Main_SavedSetDefaultObj|Main_saved_Add|Main_saved_UpdateLive|Main_saved_UpdateVod|Main_saved_UpdateVodProgress|Main_saved_VodDuration|Main_OPenSavedVod|Main_OPenSavedVodEnd|Main_OPenSavedVodFail|Main_OPenSavedVodRestoreKeys|Main_history_GetById|Main_history_Exist|Main_history_Exist_By_VOD_Id|Main_history_UpdateVodClip|Main_history_UpdateLiveVodDate|Main_Slice|Main_A_includes_B)$/;
-const sources = built ? ['release/githubio/js/main_uncompressed.js'] : ['app/specific/Main.js'];
+    /^(Main_SavedSetDefaultObj|Main_saved_Trim|Main_saved_Add|Main_saved_UpdateLive|Main_saved_UpdateVod|Main_saved_UpdateVodProgress|Main_saved_VodDuration|Main_OPenSavedVod|Main_OPenSavedVodEnd|Main_OPenSavedVodFail|Main_OPenSavedVodRestoreKeys|Main_history_GetById|Main_history_Exist|Main_history_Exist_By_VOD_Id|Main_history_UpdateVodClip|Main_history_UpdateLiveVodDate|Main_Slice|Main_A_includes_B|Screens_checkDeleteObj|Screens_addToDelete)$/;
+const sources = built ? ['release/githubio/js/main_uncompressed.js'] : ['app/specific/Main.js', 'app/specific/Screens.js'];
 const definitions = [];
 for (const file of sources) {
     UglifyJS.parse(fs.readFileSync(file, 'utf8')).walk(
@@ -48,6 +48,7 @@ s.AddUser_UserIsSet = () => userSet;
 s.AddUser_UsernameArray = [{id: '1', name: 'user'}];
 s.Main_values_History_data = {'1': {live: [], vod: [], clip: [], saved: [], deleted: {}}};
 s.Main_setHistoryItem = () => saves++;
+s.Main_savedLimit = 200;
 s.Main_helix_api = 'https://api.twitch.tv/helix/';
 s.Play_RewindId = {'broadcast-1': 'v111'};
 s.Main_values = {Play_isHost: false};
@@ -159,6 +160,7 @@ check(savedEntry.date === new Date(startedAt).getTime() + 900000, 'resume point 
 
 s.Main_saved_UpdateVodProgress('v111', 7000); // > 7200 - 300
 check(s.Main_values_History_data['1'].saved.length === 0, 'a nearly finished entry is dropped');
+check(!!s.Main_values_History_data['1'].deleted.saved[savedEntry.id], 'and marked as deleted for the sync');
 
 s.Main_values_History_data['1'].saved = [];
 s.Main_saved_Add(liveData);

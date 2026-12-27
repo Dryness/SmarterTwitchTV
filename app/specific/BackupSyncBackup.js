@@ -51,7 +51,7 @@ function GDriveBackupStart() {
 function GDriveDownloadBackupFileSuccess(obj) {
     //if has backup sync first
     if (obj.status === 200) {
-        GDriveDownloadBackupFileSuccessSync(obj);
+        if (!GDriveDownloadBackupFileSuccessSync(obj)) return;
     } else if (obj.status === 404) {
         var data = Main_SafeJsonParse(obj.responseText, null);
 
@@ -66,19 +66,23 @@ function GDriveDownloadBackupFileSuccess(obj) {
 
         return;
     } else {
-        console.log('GDriveDownloadBackupFileSuccess fail', obj);
+        //What is in the backup is unknown, uploading now could overwrite the changes of another device.
+        //GDriveBackupTimeout tries again later
+        console.log('GDriveDownloadBackupFileSuccess fail', obj.status);
+
+        return;
     }
 
     GDriveUpdateFile();
 }
 
 function GDriveUpdateFile() {
-    GDriveUpdateFileRequest(GDriveUpFileSuccess, noop_fun, 0, 0);
+    GDriveUpdateFileRequest(GDriveUpFileSuccess, noop_fun);
 }
 
-function GDriveUpFileSuccess(obj) {
+function GDriveUpFileSuccess(obj, date) {
     if (obj.status === 200) {
-        GDriveUpFileSuccessSave(obj);
+        GDriveUpFileSuccessSave(obj, date);
     } else if (obj.status === 404) {
         var data = Main_SafeJsonParse(obj.responseText, null);
 
@@ -98,28 +102,32 @@ function GDriveUpFileSuccess(obj) {
 }
 
 function GDriveDownloadBackupFileSuccessSync(obj) {
-    var backupObj;
+    //An HTTP 200 can still contain an unreadable backup. Check the serialized storage
+    //items before merging, since the restore helpers fall back to empty collections.
+    var backupObj = Main_SafeJsonParse(obj.responseText, null),
+        config = backupObj && Main_SafeJsonParse(backupObj[GDriveConfigItemName], null),
+        date = config && config.lastBackupDate,
+        keys = [Main_values_History_data_ItemName, AddUser_UserArrayItemName, AddUser_UsernameArrayRemovedItemName],
+        item,
+        i;
 
-    try {
-        //The file can be empty or the user change it and/or bricked it
-        backupObj = JSON.parse(obj.responseText);
-    } catch (error) {
-        console.log('GDriveGetBackupFileSuccess try json', error);
-        return null;
+    if (typeof date !== 'number' || !isFinite(date) || date <= 0) return false;
+
+    for (i = 0; i < keys.length; i++) {
+        if (backupObj[keys[i]] === undefined) continue;
+        item = Main_SafeJsonParse(backupObj[keys[i]], null);
+        if (!item || typeof item !== 'object' || Array.isArray(item) !== (keys[i] === AddUser_UserArrayItemName)) return false;
     }
 
-    var date = JSON.parse(backupObj[GDriveConfigItemName] || '{}').lastBackupDate || new Date().getTime(),
-        syncEnabled = Settings_value.sync_enabled.defaultValue,
+    //A readable backup that was already merged is safe to update.
+    if (!GDriveNeedsSync(date)) return true;
+
+    var syncEnabled = Settings_value.sync_enabled.defaultValue,
         doUser = syncEnabled && Settings_value.sync_users.defaultValue,
         doHistory = syncEnabled && Settings_value.sync_history.defaultValue,
         //do not sync settings as it will overwrite the changes
         //we only sync setting on first app start at GDriveGetBackupFileSuccess()
         doSetting = false;
-
-    //skip sync if date is the same or smaller
-    if (!GDriveNeedsSync(date)) {
-        return;
-    }
 
     if (AddUser_UserIsSet()) {
         GDriveSyncFromBackup(backupObj, doUser, doHistory, doSetting);
@@ -130,6 +138,8 @@ function GDriveDownloadBackupFileSuccessSync(obj) {
         AddUser_RestoreUsers(true);
         Play_SetUserHeader();
     }
+
+    return true;
 }
 
 function GDriveBackupGetFileInfo() {
@@ -137,22 +147,23 @@ function GDriveBackupGetFileInfo() {
 }
 
 function GDriveBackupGetFileInfoSuccess(obj) {
-    if (obj.status === 200) {
-        GDriveSaveFileInfo(obj);
-    } else {
+    if (!GDriveSaveFileInfo(obj)) {
+        //GDriveBackupTimeout tries again later
         console.log('GDriveBackupGetFileInfoSuccess fail', obj.responseText);
+
+        return;
     }
 
     if (GDriveConfig.fileID) {
         GDriveBackup();
     } else {
-        GDriveUploadFile(GDriveBackupFileSuccess, noop_fun, 0, 0);
+        GDriveUploadFile(GDriveBackupFileSuccess, noop_fun);
     }
 }
 
-function GDriveBackupFileSuccess(obj) {
+function GDriveBackupFileSuccess(obj, date) {
     if (obj.status === 200) {
-        GDriveUpFileSuccessSave(obj);
+        GDriveUpFileSuccessSave(obj, date);
     } else {
         console.log('GDriveBackupFileSuccess fail', obj.responseText);
     }

@@ -33,6 +33,7 @@
     <string name="notification_text">Sin este fondo las notificaciones no se mostrarán</string>
 
     <!--Warnings-->
+    <string name="page_load_failed">No se pudo cargar la aplicación, reintentando…\n\nMantén pulsada la tecla de retorno para cerrar la aplicación.</string>
     <string name="no_network">¡No hay conexión a Internet disponible\n\nConéctate a una red para que la aplicación termine de cargarse\n\no\n\n mantén pulsada la tecla de retorno para cerrar la aplicación..</string>
     <string name="no_internet">¡El ping a Twitch falla durante los últimos 30 segundos!\n\nSi la aplicación no funciona correctamente, revise su conexión a Internet local\n\nMantenga la tecla de retorno para cerrar la aplicación en caso de que se congele o deje de funcionar.\n\n Esto se ocultará automáticamente en 30 segundos o si la conexión regresa\n\nEsta advertencia se puede desactivar en la configuración</string>
     <string name="external_player_fail">No hay aplicación de reproducción de vídeo externa disponible</string>

@@ -166,6 +166,11 @@ public class PlayerActivity extends Activity {
     private WebView mWebView;
     private WebView mWebViewKey;
     private boolean isAppUrlPageUrl = true;
+    //The app page failed to load and did not load since (read by the ping thread too)
+    private volatile boolean pageLoadFailed = false;
+    private boolean pageRetryPending = false;
+    private boolean keyPageRetryPending = false;
+    private int pageRetryCount = 0;
 
     private boolean PicturePicture;
     private boolean deviceIsTV;
@@ -1441,6 +1446,62 @@ public class PlayerActivity extends Activity {
         );
     }
 
+    //The app page didn't load (GitHub Pages or the connection is down): say so and try the same page
+    //again until it does, there is no other host to load the app from
+    private void RetryPage() {
+        //One failure can be reported more than once
+        if (pageRetryPending) return;
+
+        pageLoadFailed = true;
+        pageRetryPending = true;
+        pageRetryCount++;
+
+        //In place of the WebView own error page
+        mWebView.loadUrl("about:blank");
+        ShowWarningText(getString(R.string.page_load_failed));
+        PostPageRetry();
+    }
+
+    private void PostPageRetry() {
+        MainThreadHandler.postDelayed(
+            () -> {
+                if (mWebView == null) return;
+
+                if (IsStopped) {
+                    PostPageRetry();
+                    return;
+                }
+
+                pageRetryPending = false;
+                mWebView.loadUrl(AppUrl);
+            },
+            Math.min(pageRetryCount * 5000L, 30000L)
+        );
+    }
+
+    private void PageLoaded() {
+        if (!pageLoadFailed || pageRetryPending) return;
+
+        pageLoadFailed = false;
+        pageRetryCount = 0;
+        HideWarningText();
+    }
+
+    //Same for the on screen keys page, the main page already tells the user
+    private void RetryKeyPage() {
+        if (keyPageRetryPending) return;
+
+        keyPageRetryPending = true;
+        mWebViewKey.loadUrl("about:blank");
+        MainThreadHandler.postDelayed(
+            () -> {
+                keyPageRetryPending = false;
+                if (mWebViewKey != null) mWebViewKey.loadUrl(Constants.KeyPageUrl);
+            },
+            10000
+        );
+    }
+
     private void ShowWarningText(String text) {
         TextView warning = findViewById(R.id.warning);
         warning.setText(text);
@@ -1485,7 +1546,7 @@ public class PlayerActivity extends Activity {
             //Reset error check
             PingErrorCounter = 0L;
             //Prevent clear ShowNoNetworkWarning
-            if (warningShowing) runOnUiThread(this::HideWarningText);
+            if (warningShowing && !pageLoadFailed) runOnUiThread(this::HideWarningText);
         } else if (!warningShowing && PingWarning && PlayerObj[0].player == null) { //Prevent showing if playing or disabled by user
             PingErrorCounter++;
             if (PingErrorCounter > 3) { //> 0 1 2 3 = 32s... 5 seconds of postDelayed plus 3 seconds of waitFor/postDelayed times 4 = 32s
@@ -1867,28 +1928,29 @@ public class PlayerActivity extends Activity {
         appPreferences.put(Constants.PREF_NOTIFICATION_WILL_END, 0);
     }
 
+    private final Runnable StopNotificationServiceRunnable = () -> Tools.SendNotificationIntent(Constants.ACTION_NOTIFY_STOP, this);
+
     public void StartNotificationService(Boolean fromBackGround) {
         //closeThisCalled... If the user force close the app using closeThis() the service can't run
-        if (appPreferences != null && !closeThisCalled && NotificationUtils.StartNotificationService(appPreferences)) Tools.SendNotificationIntent(
-            fromBackGround ? Constants.ACTION_NOTIFY_BACKGROUND_START : Constants.ACTION_NOTIFY_START,
-            this
-        );
+        if (appPreferences != null && !closeThisCalled && NotificationUtils.StartNotificationService(appPreferences)) {
+            //The app is closing again before the stop of when it opened was sent, it must not end the service started now
+            ChannelHandler.removeCallbacks(StopNotificationServiceRunnable);
+
+            Tools.SendNotificationIntent(fromBackGround ? Constants.ACTION_NOTIFY_BACKGROUND_START : Constants.ACTION_NOTIFY_START, this);
+        }
     }
 
     public void StopNotificationService() {
-        long delay = Tools.getLong(Constants.PREF_NOTIFICATION_WILL_END, 0, appPreferences);
-
         if (appPreferences != null && NotificationUtils.StartNotificationService(appPreferences)) {
-            ChannelHandler.postDelayed(() -> Tools.SendNotificationIntent(Constants.ACTION_NOTIFY_STOP, this), delay > 0 ? delay : 0);
+            ChannelHandler.removeCallbacks(StopNotificationServiceRunnable);
+            //Let the notifications now showing end first
+            ChannelHandler.postDelayed(StopNotificationServiceRunnable, NotificationUtils.NotificationsEndDelay(appPreferences));
         }
     }
 
     private void InitNotifications(int timeout, Context context) {
         try {
             NotificationHandler.removeCallbacksAndMessages(null);
-
-            long delay = Tools.getLong(Constants.PREF_NOTIFICATION_WILL_END, 0, appPreferences);
-            if (delay > 0) delay = delay - System.currentTimeMillis();
 
             NotificationHandler.postDelayed(
                 () -> {
@@ -1897,7 +1959,7 @@ public class PlayerActivity extends Activity {
                         InitNotifications(Constants.NOTIFICATION_CHECK_INTERVAL, context);
                     }
                 },
-                timeout + (delay > 0 ? delay : 0)
+                timeout + NotificationUtils.NotificationsEndDelay(appPreferences)
             );
         } catch (Exception e) {
             Tools.recordException(TAG, "InitNotifications e ", e);
@@ -2177,6 +2239,11 @@ public class PlayerActivity extends Activity {
                 }
 
                 @Override
+                public void onPageFinished(WebView view, String url) {
+                    if (Objects.equals(url, Constants.PageUrl)) PageLoaded();
+                }
+
+                @Override
                 public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
                     CheckURL(failingUrl);
                 }
@@ -2200,10 +2267,7 @@ public class PlayerActivity extends Activity {
                 }
 
                 void CheckURL(String url) {
-                    if (Objects.equals(url, Constants.PageUrl)) {
-                        AppUrl = Constants.PageUrlBackup;
-                        mWebView.loadUrl(AppUrl);
-                    }
+                    if (Objects.equals(url, Constants.PageUrl)) RetryPage();
                 }
             }
         );
@@ -2325,9 +2389,7 @@ public class PlayerActivity extends Activity {
                 }
 
                 void CheckURL(String url) {
-                    if (Objects.equals(url, Constants.KeyPageUrl)) {
-                        mWebViewKey.loadUrl(Constants.KeyPageUrlBackup);
-                    }
+                    if (Objects.equals(url, Constants.KeyPageUrl)) RetryKeyPage();
                 }
             }
         );

@@ -20,7 +20,7 @@
 
 package com.fgl27.twitch.notification;
 
-import static android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE;
+import static android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE;
 
 import android.app.Service;
 import android.content.BroadcastReceiver;
@@ -52,6 +52,7 @@ public class NotificationService extends Service {
     private AppPreferences appPreferences;
 
     private boolean isRunning;
+    private volatile int LastStartId;
     private boolean screenOn = true;
 
     private Context context;
@@ -65,7 +66,14 @@ public class NotificationService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        startNotification();
+        LastStartId = startId;
+
+        if (!startNotification()) {
+            PauseService();
+            stopSelf(startId);
+
+            return START_NOT_STICKY;
+        }
 
         if (intent == null) {
             startService();
@@ -138,12 +146,28 @@ public class NotificationService extends Service {
     }
 
     private void StopService() {
+        //False when a newer start is already on its way (the app was opened and closed quickly), that one decides. The
+        //service must stay in the foreground for it, from the background Android refuses to bring it back there
+        if (!stopSelfResult(LastStartId)) return;
+
         PauseService();
         stopForeground(true);
-        stopSelf();
     }
 
-    private void startNotification() {
+    //False when Android doesn't allow the service to run now (Android 12 and up, started from the background)
+    private boolean startNotification() {
+        try {
+            StartForegroundNotification();
+
+            return true;
+        } catch (Exception e) {
+            Tools.recordException(TAG, "startNotification e ", e);
+        }
+
+        return false;
+    }
+
+    private void StartForegroundNotification() {
         context = getApplicationContext();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -154,10 +178,12 @@ public class NotificationService extends Service {
                 context
             );
 
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 startForeground(100, builder.build());
             } else {
-                startForeground(100, builder.build(), FOREGROUND_SERVICE_TYPE_SHORT_SERVICE);
+                //Not a short service, Android 14 and up ends those after about 3 minutes and this one checks every
+                //NOTIFICATION_CHECK_INTERVAL for as long as the app is closed
+                startForeground(100, builder.build(), FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
             }
         }
     }
@@ -195,9 +221,6 @@ public class NotificationService extends Service {
             if (NotificationHandler != null) {
                 NotificationHandler.removeCallbacksAndMessages(null);
 
-                long delay = Tools.getLong(Constants.PREF_NOTIFICATION_WILL_END, 0, appPreferences);
-                if (delay > 0) delay = delay - System.currentTimeMillis();
-
                 NotificationHandler.postDelayed(
                     () -> {
                         if (screenOn && isRunning) {
@@ -205,7 +228,7 @@ public class NotificationService extends Service {
                             InitNotifications(Constants.NOTIFICATION_CHECK_INTERVAL); //it 3 min refresh
                         }
                     },
-                    timeout + (delay > 0 ? delay : 0)
+                    timeout + NotificationUtils.NotificationsEndDelay(appPreferences)
                 );
             }
         } catch (Exception e) {

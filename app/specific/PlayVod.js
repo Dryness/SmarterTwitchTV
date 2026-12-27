@@ -525,8 +525,7 @@ function PlayVod_NotSub() {
 function PlayVod_loadDataResultSub(response) {
     if (!PlayVod_isOn) return;
 
-    //A null response comes from a failed token request, which carries no checkResult to
-    //validate, so still try the fallback for the current VOD
+    //Without a checkResult to validate still try the fallback for the current VOD
     if (!response) {
         PlayVodNoSub_Try(PlayVod_NotSub);
         return;

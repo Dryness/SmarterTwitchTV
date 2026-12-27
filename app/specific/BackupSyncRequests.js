@@ -76,7 +76,9 @@ function GDriveGetFileByName(callbackSuccess, callbackError, key_1, key_2) {
     );
 }
 
-function GDriveUploadFile(callbackSuccess, callbackError, key_1, key_2) {
+//callbackSuccess gets the date of the uploaded content as second parameter
+function GDriveUploadFile(callbackSuccess, callbackError) {
+    var date = new Date().getTime();
     var header = JSON.parse(JSON.stringify(GDriveConfig.header));
     header.push(['Content-Type', 'multipart/related; boundary=' + GDriveBoundary]);
 
@@ -91,25 +93,28 @@ function GDriveUploadFile(callbackSuccess, callbackError, key_1, key_2) {
         GDriveBoundary +
         '\r\n' +
         'Content-Type: application/json\r\n\r\n' +
-        GDriveGetBackupFileContent() +
+        GDriveGetBackupFileContent(date) +
         '\r\n' +
         '--' +
         GDriveBoundary +
         '--';
 
-    FullxmlHttpGet(GDriveUploadNewUrl, header, callbackSuccess, callbackError, key_1, key_2, 'POST', body);
+    FullxmlHttpGet(GDriveUploadNewUrl, header, callbackSuccess, callbackError, date, 0, 'POST', body);
 }
 
-function GDriveUpdateFileRequest(callbackSuccess, callbackError, key_1, key_2) {
+//callbackSuccess gets the date of the uploaded content as second parameter
+function GDriveUpdateFileRequest(callbackSuccess, callbackError) {
+    var date = new Date().getTime();
+
     FullxmlHttpGet(
         GDriveUpdateUrl.replace('%x', encodeURIComponent(GDriveConfig.fileID)),
         GDriveConfig.header,
         callbackSuccess,
         callbackError,
-        key_1,
-        key_2,
+        date,
+        0,
         'PATCH',
-        GDriveGetBackupFileContent()
+        GDriveGetBackupFileContent(date)
     );
 }
 

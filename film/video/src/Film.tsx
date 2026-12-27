@@ -1,6 +1,7 @@
 import React from "react";
 import { AbsoluteFill, Easing, interpolate, interpolateColors, Sequence, useCurrentFrame } from "remotion";
 import { Backdrop, Grain } from "./lib/Backdrop";
+import { ReadClock, ReadSettled } from "./lib/readable";
 import { ACCENT } from "./lib/theme";
 import { Cold, Finale, Rail, Search, Tabs, Theme, Title } from "./scenes/Showcase";
 import { sections, total } from "./sections";
@@ -39,7 +40,7 @@ const AccentBackdrop: React.FC = () => {
 export const Film: React.FC = () => {
   const s = sections();
   return (
-    <AbsoluteFill>
+    <ReadClock>
       <AccentBackdrop />
       {s.map((x, i) => {
         const C = SCENES[x.id];
@@ -52,7 +53,7 @@ export const Film: React.FC = () => {
         );
       })}
       <Grain opacity={0.06} />
-    </AbsoluteFill>
+    </ReadClock>
   );
 };
 
@@ -76,7 +77,7 @@ const Push: React.FC<{ dur: number; first: boolean; last: boolean; children: Rea
         filter: blur > 0.05 ? `blur(${blur}px)` : undefined,
       }}
     >
-      {children}
+      <ReadSettled settled={blur <= 0.05}>{children}</ReadSettled>
     </AbsoluteFill>
   );
 };

@@ -443,6 +443,12 @@ function ChatLiveControls_SetEmoteDiv(url, id, code, name, srcset, pos) {
     div.setAttribute(Main_DataAttribute, code);
     div.classList.add('chat_emotes_img_holder');
 
+    //The name is chosen by who uploads the emote, and is part of the id
+    url = Screens_AriaEscape(url);
+    id = Screens_AriaEscape(id);
+    name = Screens_AriaEscape(name);
+    srcset = Screens_AriaEscape(srcset);
+
     div.innerHTML =
         '<div id="chat_emotes_img' +
         id +
@@ -460,9 +466,8 @@ function ChatLiveControls_SetEmoteDiv(url, id, code, name, srcset, pos) {
         ' data-src="' +
         url +
         '"' +
-        ' onerror="this.onerror=null;this.src=\'' +
-        url +
-        '\';"></div></div><div class="chat_emotes_name_holder"><div id="chat_emotes_name' +
+        ' onerror="this.onerror=null;this.src=this.getAttribute(\'data-src\');"></div></div>' +
+        '<div class="chat_emotes_name_holder"><div id="chat_emotes_name' +
         id +
         '" class="chat_emotes_name opacity_zero">' +
         name +

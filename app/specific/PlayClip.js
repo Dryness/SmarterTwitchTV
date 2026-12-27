@@ -167,7 +167,8 @@ function PlayClip_updateVodInfoSuccess(response, vodId) {
     if (response && response.data && response.data.length) {
         response = response.data[0];
 
-        ChannelVod_title = Main_ReplaceLargeFont(response.title);
+        //twemoji.parse escapes the html of the title, it is set by the streamer
+        ChannelVod_title = Main_ReplaceLargeFont(twemoji.parse(response.title));
         Main_innerHTML('end_vod_title_text_2', ChannelVod_title);
         Play_controls[Play_controlsOpenVod].setLabel(ChannelVod_title, Main_values.Main_selectedChannelDisplayname);
         PlayClip_NextImg(Play_BottonIcons_End_Vod_Img, response.thumbnail_url.replace('%{width}x%{height}', Main_VideoSize) + Main_randomImg);

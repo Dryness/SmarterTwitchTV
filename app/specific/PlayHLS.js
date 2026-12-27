@@ -427,9 +427,15 @@ function PlayHLS_GetTokenResult(result, checkResult, check_1, check_2, check_3, 
         return;
     }
 
+    if (isLive && PlayHLS_AdReloadFailed(checkResult)) return;
+
+    //Same answer as a playlist request that failed: with the id, or who asked can't tell that its load is
+    //over (and waits forever), nor that it is an older load that was already replaced
     // prettier-ignore
     eval(callBackSuccess)(// jshint ignore:line
-        null
+        JSON.stringify({status: 0, responseText: '', checkResult: checkResult}),
+        parseInt(CheckId_x),
+        parseInt(checkResult)
     );
 }
 
@@ -554,6 +560,13 @@ function PlayHLS_PlayListUrlResult(result, checkResult, check_1, check_2, check_
         if (isLive && PlayHLS_AdRetryFinishOriginal(checkResult, CheckId_x, CheckId_y, callBackSuccess)) {
             return;
         }
+
+        if (isLive && PlayHLS_AdKeepsCurrent(checkResult) && response.status === 403 && PlayHLS_AnonByCheck[CheckId_y]) {
+            //Refused signed-out: the next rounds skip those sessions, as in PlayHLS_AnonRungRefused
+            PlayHLS_AnonRefuse(String(Channel_or_VOD_Id).toLowerCase(), new Date().getTime());
+        }
+
+        if (isLive && PlayHLS_AdReloadFailed(checkResult)) return;
 
         result = JSON.stringify({
             status: Checked_Token === '1' ? 1 : response.status,
@@ -1202,6 +1215,16 @@ function PlayHLS_AdKeepCurrent(checkResult, message) {
     }
 
     Play_AdReloadKept();
+}
+
+//A reload of the stream already playing failed before it had any playlist: the picture is still
+//there, only the reload is dropped. A stream that really ended is reported by the player itself
+function PlayHLS_AdReloadFailed(checkResult) {
+    if (!PlayHLS_AdKeepsCurrent(checkResult)) return false;
+
+    PlayHLS_AdKeepCurrent(checkResult, 'the reload failed, keeping the current playback');
+
+    return true;
 }
 
 function PlayHLS_AdLog(message) {

@@ -61,7 +61,7 @@ try {
         '',
         '        // WebView URL allowlist',
         '        check(isAllowedWebViewUrl("https://yofardev.github.io/SmarterPurpleTV/release/index.html", false, true), "release page allowed");',
-        '        check(isAllowedWebViewUrl("https://smarttv-client-for-twitch.web.app/index.html", false, false), "backup page allowed");',
+        '        check(!isAllowedWebViewUrl("https://smarttv-client-for-twitch.web.app/index.html", false, true), "upstream backup page rejected");',
         '        check(isAllowedWebViewUrl("https://id.twitch.tv/oauth2/authorize?client_id=x", false, true), "twitch oauth allowed on main");',
         '        check(!isAllowedWebViewUrl("https://id.twitch.tv/oauth2/authorize?client_id=x", false, false), "twitch oauth blocked on key webview");',
         '        check(!isAllowedWebViewUrl("https://evil-twitch.tv/phish", false, true), "lookalike suffix domain rejected");',
@@ -481,7 +481,16 @@ try {
         /newUrl\.openConnection\(\);\s*Tools\.applyLegacyTrust\(connection\);/.test(notifyUtilsSrc),
         'Notification GetBitmap (LOGO_404 fallback) applies the legacy roots'
     );
-    check(/mWebViewKey\.loadUrl\(Constants\.KeyPageUrlBackup\)/.test(playerSrc), 'mWebViewKey CheckURL loads backup into mWebViewKey');
+    const pageRetry = extractSlice(playerSrc, '    private void RetryPage()', '    private void PageLoaded()');
+    const keyPageRetry = extractSlice(playerSrc, '    private void RetryKeyPage()', '    private void ShowWarningText(');
+    check(/Objects\.equals\(url, Constants\.PageUrl\)\) RetryPage\(\);/.test(playerSrc), 'a failed app page is retried');
+    check(/Objects\.equals\(url, Constants\.KeyPageUrl\)\) RetryKeyPage\(\);/.test(playerSrc), 'a failed key page is retried');
+    check(/mWebView\.loadUrl\(AppUrl\)/.test(pageRetry) && !/AppUrl = /.test(pageRetry), 'the retry loads the same app page');
+    check(/mWebViewKey\.loadUrl\(Constants\.KeyPageUrl\)/.test(keyPageRetry), 'the key page retry stays in mWebViewKey');
+    check(
+        !/web\.app|PageUrlBackup/.test(playerSrc + toolsSrc + fs.readFileSync('apk/app/src/main/java/com/fgl27/twitch/Constants.java', 'utf8')),
+        'no page of another project is loaded with the native bridge'
+    );
     check(
         /setAllowFileAccessFromFileURLs\(allowLocalAssets\)/.test(playerSrc) &&
             /setAllowUniversalAccessFromFileURLs\(allowLocalAssets\)/.test(playerSrc) &&
@@ -495,6 +504,29 @@ try {
     );
     check(/GetDebugLogToken\(\)/.test(playerSrc), 'PlayerActivity exposes DebugLogServer token');
     check(/if\s*\(\s*intent\s*==\s*null\s*\)/.test(notifySrc), 'NotificationService guards null START_STICKY intent');
+    const manifest = fs.readFileSync('apk/app/src/main/AndroidManifest.xml', 'utf8');
+    check(
+        /foregroundServiceType="specialUse"/.test(manifest) &&
+            /permission\.FOREGROUND_SERVICE_SPECIAL_USE"/.test(manifest) &&
+            /PROPERTY_SPECIAL_USE_FGS_SUBTYPE/.test(manifest) &&
+            /FOREGROUND_SERVICE_TYPE_SPECIAL_USE\)/.test(notifySrc) &&
+            !/shortService|SHORT_SERVICE/.test(manifest + notifySrc),
+        'the notification service is not a short service, it runs for longer than those may'
+    );
+    check(
+        /if \(!stopSelfResult\(LastStartId\)\) return;\s*PauseService\(\);\s*stopForeground\(true\);/.test(notifySrc) &&
+            !/stopSelf\(\)/.test(notifySrc),
+        'stopping the service does not drop a newer start'
+    );
+    check(
+        (notifySrc.match(/StartForegroundNotification\(\);/g) || []).length === 1 && /if \(!startNotification\(\)\) \{/.test(notifySrc),
+        'a refused foreground start does not crash the service'
+    );
+    check(
+        !/getLong\(Constants\.PREF_NOTIFICATION_WILL_END/.test(playerSrc + notifySrc) &&
+            /Math\.max\(willEnd - System\.currentTimeMillis\(\), 0\)/.test(notifyUtilsSrc),
+        'the end time of the notifications is only used as a delay from now'
+    );
     check(
         !/private\s+void\s+startService\(\)\s*\{\s*super\.onCreate\(\)/.test(notifySrc),
         'NotificationService startService does not call super.onCreate()'

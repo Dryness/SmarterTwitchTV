@@ -29,6 +29,7 @@ npm test                           # all CI-runnable test harnesses (list in rel
 Focused fixture harnesses (not complete end-to-end coverage):
 
 ```bash
+node release/scripts/account-backup-tests.js     # expired token check, kept history, Drive merge of favorites and saved streams
 node release/scripts/phonechat-tests.js          # phone logic and mock DOM; add --built for generated bundle
 node release/scripts/update-tests.js
 node release/scripts/phonechat-collector-tests.js

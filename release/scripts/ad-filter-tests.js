@@ -391,6 +391,55 @@ function startMainProbe(s, result) {
     checkEqual(f.keptClean, 0, 'nothing is kept for a stream on 360p');
 })();
 
+//A reload of the stream already playing that fails before it has any playlist (no retry state yet)
+//keeps the playback; the same failure of a new open is still reported
+(function () {
+    const token = (s, id, status) =>
+        s.PlayHLS_GetTokenResult(JSON.stringify({status: status, responseText: ''}), id, '1', '0', 'chan', null, null, 'Play_loadDataResult');
+    const playlist = (s, id, status) =>
+        s.PlayHLS_PlayListUrlResult(JSON.stringify({status: status, responseText: '', checkResult: id}), id, '1', '0', 'chan', '0', null, 'Play_loadDataResult');
+
+    for (const fail of [s => token(s, 1000, 0), s => token(s, 1000, 503), s => playlist(s, 1000, 0), s => playlist(s, 1000, 403), s => playlist(s, 1000, 404)]) {
+        const s = makeSandbox();
+        s.Play_loadData(false, true);
+        fail(s);
+        checkEqual(s.finished, undefined, 'a failed reload is not handed to playback');
+        checkEqual(s.kept, 1, 'a failed reload keeps the current playback');
+        checkEqual(s.PlayHLS_AdKeepCurrentId, 0, 'and is over');
+        checkEqual(s.timeouts.length, 0, 'a failed escape schedules nothing');
+
+        const open = makeSandbox();
+        open.Play_loadData(false, false);
+        fail(open);
+        checkEqual(open.finished !== undefined, true, 'a failed open is reported');
+        checkEqual(open.kept, 0, 'a failed open keeps nothing');
+    }
+
+    //The quality restore is tried again
+    const r = makeSandbox();
+    r.PlayHLS_AdMainAnon = true;
+    r.Play_loadData(false, true);
+    r.PlayHLS_AdRestoreLoadId = 1000;
+    token(r, 1000, 0);
+    checkEqual(r.kept, 1, 'a failed restore keeps the current playback');
+    checkEqual(r.timeouts.length, 1, 'a failed restore is scheduled again');
+
+    //Refused signed-out: remembered for the next rounds
+    const a = makeSandbox();
+    a.Play_loadData(false, true);
+    a.PlayHLS_AnonByCheck[1000] = true;
+    playlist(a, 1000, 403);
+    checkEqual(a.PlayHLS_AnonRefusedChannel('chan', Date.now()), true, 'a refused signed-out session is remembered');
+
+    //A token request slower than the next round answers for a load that was replaced
+    const late = makeSandbox();
+    late.Play_loadData(false, true);
+    late.Play_loadData(false, true);
+    token(late, 1000, 0);
+    checkEqual(JSON.parse(late.finished).checkResult, 1000, 'a late failure carries the id of its replaced load, Play_loadDataResult drops it');
+    checkEqual(late.PlayHLS_AdKeepCurrentId, 1001, 'the newer reload goes on');
+})();
+
 //The escape rounds reload as keep reloads (Play.js)
 (function () {
     const play = fs.readFileSync('app/specific/Play.js', 'utf8');

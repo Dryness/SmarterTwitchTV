@@ -779,6 +779,13 @@ public final class NotificationUtils {
         );
     }
 
+    //PREF_NOTIFICATION_WILL_END is a point in time, this is how long until the notifications now showing end
+    public static long NotificationsEndDelay(AppPreferences appPreferences) {
+        long willEnd = Tools.getLong(Constants.PREF_NOTIFICATION_WILL_END, 0, appPreferences);
+
+        return Math.max(willEnd - System.currentTimeMillis(), 0);
+    }
+
     @TargetApi(26)
     static NotificationCompat.Builder NotificationBuilder(
         String title,

@@ -474,13 +474,17 @@ function AddUser_SaveNewUserRefreshTokens(position) {
     if (Settings_notification_check_any_enable()) OSInterface_RunNotificationService();
 }
 
-function AddUser_removeUser(position, skipInitUser) {
+//tokenExpired: the user did not ask for the removal, the history is kept for when the account is added again
+function AddUser_removeUser(position, skipInitUser, tokenExpired) {
     // remove the user
     var index = AddUser_UsernameArray.indexOf(AddUser_UsernameArray[position]);
 
     if (index > -1) {
         AddUser_UsernameArrayRemoved[AddUser_UsernameArray[index].id] = JSON.parse(JSON.stringify(AddUser_UsernameArray[index]));
-        AddUser_UsernameArrayRemoved[AddUser_UsernameArray[index].id].date = new Date().getTime();
+        //An expired login keeps its own date: a sync then doesn't bring this login back, nor removes a newer one of
+        //another device
+        if (tokenExpired) AddUser_UsernameArrayRemoved[AddUser_UsernameArray[index].id].tokenExpired = true;
+        else AddUser_UsernameArrayRemoved[AddUser_UsernameArray[index].id].date = new Date().getTime();
 
         Main_clearTimeout(AddUser_UsernameArray[position].timeout_id);
         AddUser_UsernameArray.splice(index, 1);
@@ -509,6 +513,9 @@ function AddUser_removeUser(position, skipInitUser) {
 
         OSInterface_UpdateUserId(null);
     }
+
+    //The headers hold the token of the main user
+    if (!position) HttpGetSetUserHeader();
 
     Main_UpdateBlockedHomeScreen();
 }
@@ -539,7 +546,13 @@ function AddUser_SaveUserArray() {
 }
 
 function AddUser_CleanUserData() {
-    Main_removeMissingProps(Main_values_History_data, AddUser_UsernameArray);
+    var keep = AddUser_UsernameArray.slice();
+
+    for (var id in AddUser_UsernameArrayRemoved) {
+        if (AddUser_UsernameArrayRemoved[id].tokenExpired) keep.push({id: id});
+    }
+
+    Main_removeMissingProps(Main_values_History_data, keep);
     Main_SaveHistoryItem();
     GDriveBackup();
 }

@@ -161,16 +161,21 @@ function GDriveBackupAndSyncGetFileInfo() {
 }
 
 function GDriveBackupAndSyncGetFileInfoSuccess(obj) {
-    if (obj.status === 200) {
-        GDriveSaveFileInfo(obj);
-    } else {
+    if (!GDriveSaveFileInfo(obj)) {
         console.log('GDriveGetFileInfoSuccess fail', obj.responseText);
+
+        Main_textContent('backup_body', STR_BACKUP_RESTORE_FAIL);
+        Main_textContent('backup_body_checking', '');
+        Main_textContent('backup_end_info', STR_CLOSE_THIS);
+        GDrivePreventClose = false;
+
+        return;
     }
 
     if (GDriveConfig.fileID) {
         GDriveBackupAndSync();
     } else {
-        GDriveUploadFile(GDriveBackupFileSuccess, noop_fun, 0, 0);
+        GDriveUploadFile(GDriveBackupFileSuccess, noop_fun);
 
         var extraSummary = !Settings_Dialog_isVisible() ? STR_BR + STR_BR + STR_BACKUP_NO_BACKUP_FOUND_SUMMARY : '';
 

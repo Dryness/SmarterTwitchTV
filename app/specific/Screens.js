@@ -3006,13 +3006,19 @@ function Screens_checkDeleteObj() {
             live: {},
             vod: {},
             clip: {},
-            saved: {}
+            saved: {},
+            favorites: {}
         };
     }
 
     //saved came later, existing stored history lacks the key
     if (!Main_values_History_data[AddUser_UsernameArray[0].id].deleted.saved) {
         Main_values_History_data[AddUser_UsernameArray[0].id].deleted.saved = {};
+    }
+
+    //Same for favorites
+    if (!Main_values_History_data[AddUser_UsernameArray[0].id].deleted.favorites) {
+        Main_values_History_data[AddUser_UsernameArray[0].id].deleted.favorites = {};
     }
 }
 
@@ -3856,15 +3862,20 @@ function Screens_isFavorite(channelId) {
 //Shared by the card Options panel, the channel page and the player menu. Returns true when the
 //channel is a favorite after the call
 function Screens_FavoriteToggle(channelId, channelName) {
-    var favorites;
+    var favorites, deleted;
 
     Screens_FavoritesSetDefaultObj();
+    Screens_checkDeleteObj();
     channelId = channelId.toString();
     favorites = Main_values_History_data[AddUser_UsernameArray[0].id].favorites;
+    deleted = Main_values_History_data[AddUser_UsernameArray[0].id].deleted.favorites;
 
     if (favorites[channelId]) {
         delete favorites[channelId];
+        //So a sync removes it from the other devices, and doesn't bring it back from the backup
+        deleted[channelId] = {date: new Date().getTime()};
     } else {
+        delete deleted[channelId];
         favorites[channelId] = {};
         favorites[channelId].date = new Date().getTime();
         favorites[channelId].data = [];

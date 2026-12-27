@@ -2,7 +2,7 @@
 // web app (app/index.html) in Chrome and logs what the edit needs.
 //
 //   node film/harness/capture.mjs --run <name> --out <dir> [--video <file.mp4>]
-//        [--mode replay|record] [--shots]
+//        [--mode replay|record] [--shots] [--locale fr-FR]
 //
 // Chrome runs headless at exactly 1920x1080; the footage is Chrome's own
 // compositor output (CDP screencast, ~60 fps), so no display is needed: a
@@ -45,7 +45,11 @@ const OUT = arg('out');
 const MODE = arg('mode', 'replay');
 const SHOTS = !!arg('shots', false);
 const VIDEO = arg('video');
-const HAR = path.join(REPO, 'film/work/fixtures', RUN + '.har');
+const LOCALE = arg('locale', 'en-US'); // the app picks its language from the browser's
+const CONTENT_FRENCH = 14; // 'Français' in Settings_value.content_lang, stored from 1
+const FRENCH = LOCALE.startsWith('fr');
+// French takes list French-speaking channels, from their own fixtures
+const HAR = path.join(REPO, 'film/work/fixtures', RUN + (FRENCH ? '.fr' : '') + '.har');
 
 // ---------------------------------------------------------------- run scripts
 // A step: {k: key, t: ms to wait after, ev: event logged on the press, shot: name}
@@ -94,9 +98,8 @@ const RUNS = {
         {k: 'ArrowDown', t: 450, ev: 'railMove'},
         {k: 'Enter', t: 1300, ev: 'searchOpen', shot: 'search'},
         {type: 'minecraft', every: 140, t: 700, shot: 'typed'},
-        {k: 'Enter', t: 500, ev: 'typeChoice'},
-        {k: 'ArrowRight', t: 350, ev: 'typeMove'},
-        {k: 'ArrowRight', t: 450, ev: 'typeMove'},
+        {k: 'ArrowDown', t: 500, ev: 'typeChoice'},
+        {k: 'ArrowLeft', t: 450, ev: 'typeMove'},
         {k: 'Enter', t: 2000, ev: 'results', shot: 'results'},
         {k: 'ArrowRight', t: 750, ev: 'focus'},
         {k: 'ArrowRight', t: 750, ev: 'focus'},
@@ -111,11 +114,9 @@ const RUNS = {
         {k: 'ArrowDown', t: 220},
         {k: 'ArrowDown', t: 300},
         {k: 'Enter', t: 1100, ev: 'settings', shot: 'settings'},
-        {k: 'ArrowDown', t: 180},
-        {k: 'ArrowDown', t: 180},
-        {k: 'ArrowDown', t: 180},
-        {k: 'ArrowDown', t: 180},
-        {k: 'ArrowDown', t: 400},
+        // Interface options is the 22nd row (Settings_SetSettings)
+        ...Array.from({length: 21}, () => ({k: 'ArrowDown', t: 90})),
+        {wait: 400},
         {k: 'Enter', t: 900, ev: 'uiOptions'},
         {k: 'Enter', t: 1200, ev: 'colorDialog', shot: 'color'},
         {k: 'ArrowRight', t: 600, ev: 'style'},
@@ -189,7 +190,7 @@ async function main() {
     const origin = 'http://127.0.0.1:' + srv.address().port;
     const browser = await chromium.launch({channel: 'chrome', headless: true, args: ['--window-size=' + W + ',' + H, '--hide-scrollbars']});
     const context = await browser.newContext({
-        locale: 'en-US',
+        locale: LOCALE,
         timezoneId: 'Europe/Paris',
         viewport: {width: W, height: H},
         recordHar: MODE === 'record' ? {path: HAR, content: 'embed', urlFilter: /^https?:\/\/(?!127\.0\.0\.1)/} : undefined
@@ -215,6 +216,24 @@ async function main() {
         // websockets (chat) never leave the machine either
         await context.routeWebSocket(/.*/, ws => ws.close());
     }
+    if (MODE === 'replay') {
+        // the fixture's live channels started before it was recorded: keep its day, or
+        // every card says 'Live for 800h'
+        const recorded = Date.parse(JSON.parse(fs.readFileSync(HAR, 'utf8')).log.entries[0].startedDateTime);
+        await context.addInitScript(shift => {
+            const Real = Date;
+            const Shifted = function (...a) {
+                if (!new.target) return new Real(Real.now() + shift).toString();
+                return a.length ? new Real(...a) : new Real(Real.now() + shift);
+            };
+            Shifted.prototype = Real.prototype;
+            Shifted.UTC = Real.UTC;
+            Shifted.parse = Real.parse;
+            Shifted.now = () => Real.now() + shift;
+            window.Date = Shifted;
+        }, recorded - Date.now());
+    }
+    if (FRENCH) await context.addInitScript(i => localStorage.setItem('content_lang', i), CONTENT_FRENCH);
     const page = await context.newPage();
     page.on('requestfailed', q => {
         if (external.test(q.url())) misses.push(q.url().slice(0, 160));
@@ -326,8 +345,10 @@ async function main() {
         clockStartEpochMs: t0
     };
     await context.close(); // flushes the HAR in record mode
-    await browser.close();
+    // Chrome can hang on close after a recording: the HAR is already on disk
+    await Promise.race([browser.close(), sleep(5000)]);
     srv.close();
+    srv.closeAllConnections();
 
     if (vdir && shots.length) {
         // variable-rate frames → 60 fps CFR, each frame held until the next one
@@ -366,6 +387,7 @@ async function main() {
         misses.slice(0, 10).forEach(u => console.log('  ' + u));
     }
     console.log('All tests passed');
+    process.exit(0);
 }
 
 main().catch(e => {

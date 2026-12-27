@@ -100,9 +100,9 @@ function GDriveValidateTokenRefreshAccessToken() {
 }
 
 function GDriveRefreshSuccess(obj) {
-    if (obj.status === 200) {
-        var data = Main_SafeJsonParse(obj.responseText, null);
-        if (!data || !data.access_token) return;
+    var data = obj.status === 200 ? Main_SafeJsonParse(obj.responseText, null) : null;
+
+    if (data && data.access_token) {
         GDriveConfig.accessToken = data.access_token;
 
         GDriveSetHeader();
@@ -114,6 +114,7 @@ function GDriveRefreshSuccess(obj) {
         Main_PlayMainShowWarning(STR_BACKUP_ACCOUNT_REFRESH_ERROR, 7500, true);
         GDriveErase();
     } else {
+        GDriveRefreshFail(obj);
         GDriveCheckMainStarted();
     }
 }
@@ -137,37 +138,45 @@ function GDriveGetFileInfo() {
     GDriveGetFileByName(GDriveGetFileInfoSuccess, noop_fun, 0, 0);
 }
 
+//False when the lookup failed, which says nothing about there being a backup: uploading a new one then
+//would leave the existing one behind. fileID stays empty when the answer is that there is none
 function GDriveSaveFileInfo(obj) {
-    var data = Main_SafeJsonParse(obj.responseText, null);
+    var data = obj.status === 200 ? Main_SafeJsonParse(obj.responseText, null) : null;
 
-    if (!data || !data.files || !data.files.length) {
-        return;
+    if (!data || !data.files) {
+        return false;
+    }
+
+    if (!data.files.length) {
+        return true;
     }
 
     GDriveConfig.backupSize = formatFileSize(data.files[0].size);
     GDriveConfig.fileID = data.files[0].id;
 
     GDriveSaveConfig();
+
+    return true;
 }
 
 function GDriveGetFileInfoSuccess(obj) {
-    if (obj.status === 200) {
-        GDriveSaveFileInfo(obj);
-    } else {
+    if (!GDriveSaveFileInfo(obj)) {
         console.log('GDriveGetFileInfoSuccess fail', obj.responseText);
         GDriveCheckMainStarted();
+
+        return;
     }
 
     if (GDriveConfig.fileID) {
         GDriveGetBackupFile();
     } else {
-        GDriveUploadFile(GDriveBackupFileFromRestore, noop_fun, 0, 0);
+        GDriveUploadFile(GDriveBackupFileFromRestore, noop_fun);
     }
 }
 
-function GDriveBackupFileFromRestore(obj) {
+function GDriveBackupFileFromRestore(obj, date) {
     if (obj.status === 200) {
-        GDriveUpFileSuccessSave(obj);
+        GDriveUpFileSuccessSave(obj, date);
     } else {
         console.log('GDriveUpFileSuccess fail', obj.responseText);
     }
@@ -193,7 +202,7 @@ function GDriveGetBackupFileSuccess(obj) {
 
         return;
     } else if (obj.status === 404) {
-        var data = JSON.parse(obj.responseText);
+        var data = Main_SafeJsonParse(obj.responseText, null);
 
         if (data && data.error && data.error.message && Main_A_includes_B(data.error.message, 'File not found')) {
             GDriveConfig.fileID = null;
@@ -202,9 +211,9 @@ function GDriveGetBackupFileSuccess(obj) {
             GDriveGetFileInfo();
 
             console.log('GDriveGetBackupFileSuccess', data.error.message);
-        }
 
-        return;
+            return;
+        }
     }
 
     GDriveCheckMainStarted();

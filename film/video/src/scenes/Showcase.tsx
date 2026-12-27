@@ -1,7 +1,9 @@
 import React from "react";
 import { AbsoluteFill, Easing, Img, interpolate, staticFile, useCurrentFrame } from "remotion";
 import { captured } from "../data/events";
+import { T } from "../copy";
 import { Segments } from "../lib/Clip";
+import { useReadable } from "../lib/readable";
 import { ACCENT, DISPLAY, MUTED, PAPER } from "../lib/theme";
 import { coldPlan, railPlan, searchPlan, tabsPlan, themePlan, titlePlan, type Plan } from "../plans";
 
@@ -49,6 +51,7 @@ const Caption: React.FC<{ text: string; dur: number }> = ({ text, dur }) => {
   const frame = useCurrentFrame();
   const p = interpolate(frame, [8, 34], [0, 1], { ...clamp, easing: EASE });
   const out = interpolate(frame, [dur - 18, dur - 4], [1, 0], clamp);
+  useReadable(text.replace(/\*/g, ""), 24, dur - 16);
   return (
     <div
       style={{
@@ -86,11 +89,11 @@ const Shot: React.FC<{ dur: number; plan: Plan; caption: string }> = ({ dur, pla
   </AbsoluteFill>
 );
 
-export const Cold: React.FC<{ dur: number }> = ({ dur }) => <Shot dur={dur} plan={coldPlan()} caption="Live streams, *built for the remote*" />;
-export const Rail: React.FC<{ dur: number }> = ({ dur }) => <Shot dur={dur} plan={railPlan()} caption="Every screen *one press away*" />;
-export const Tabs: React.FC<{ dur: number }> = ({ dur }) => <Shot dur={dur} plan={tabsPlan()} caption="Live, *categories*, VODs and clips" />;
-export const Search: React.FC<{ dur: number }> = ({ dur }) => <Shot dur={dur} plan={searchPlan()} caption="Search that *keeps up*" />;
-export const Theme: React.FC<{ dur: number }> = ({ dur }) => <Shot dur={dur} plan={themePlan()} caption="Your theme, *your TV*" />;
+export const Cold: React.FC<{ dur: number }> = ({ dur }) => <Shot dur={dur} plan={coldPlan()} caption={T.cold} />;
+export const Rail: React.FC<{ dur: number }> = ({ dur }) => <Shot dur={dur} plan={railPlan()} caption={T.rail} />;
+export const Tabs: React.FC<{ dur: number }> = ({ dur }) => <Shot dur={dur} plan={tabsPlan()} caption={T.tabs} />;
+export const Search: React.FC<{ dur: number }> = ({ dur }) => <Shot dur={dur} plan={searchPlan()} caption={T.search} />;
+export const Theme: React.FC<{ dur: number }> = ({ dur }) => <Shot dur={dur} plan={themePlan()} caption={T.theme} />;
 
 /** Logo + two-tone wordmark, as on the TV banner. */
 const Mark: React.FC<{ size: number; start?: number }> = ({ size, start = 0 }) => {
@@ -98,6 +101,7 @@ const Mark: React.FC<{ size: number; start?: number }> = ({ size, start = 0 }) =
   const logo = interpolate(frame, [0, 30], [0, 1], { ...clamp, easing: EASE });
   const a = interpolate(frame, [6, 36], [0, 1], { ...clamp, easing: EASE });
   const b = interpolate(frame, [12, 42], [0, 1], { ...clamp, easing: EASE });
+  useReadable("Smarter Purple TV", start + 28);
   return (
     <div style={{ display: "flex", alignItems: "center", gap: size * 0.32 }}>
       <Img
@@ -118,25 +122,31 @@ const Mark: React.FC<{ size: number; start?: number }> = ({ size, start = 0 }) =
   );
 };
 
-export const Title: React.FC<{ dur: number }> = () => (
+/** A slow push for the logo cards: nothing else moves once their lines are in,
+ * and a card held for two bars reads as a frozen picture. */
+const usePush = (dur: number): string => `scale(${1 + 0.06 * (useCurrentFrame() / dur)})`;
+
+export const Title: React.FC<{ dur: number }> = ({ dur }) => (
   <AbsoluteFill>
     <Screen plan={titlePlan()} blur={16} dim={0.55} />
-    <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", paddingBottom: 40 }}>
+    <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", paddingBottom: 40, transform: usePush(dur) }}>
       <Mark size={200} start={4} />
     </AbsoluteFill>
   </AbsoluteFill>
 );
 
-export const Finale: React.FC<{ dur: number }> = () => {
+export const Finale: React.FC<{ dur: number }> = ({ dur }) => {
+  const push = usePush(dur);
   const frame = useCurrentFrame();
-  const sub = interpolate(frame, [34, 64], [0, 1], { ...clamp, easing: EASE });
+  const sub = interpolate(frame, [2, 22], [0, 1], { ...clamp, easing: EASE });
   const url = interpolate(frame, [50, 80], [0, 1], { ...clamp, easing: EASE });
+  useReadable(T.end, 22);
   return (
-    <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", flexDirection: "column", gap: 56 }}>
+    <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", flexDirection: "column", gap: 56, transform: push }}>
       <Mark size={170} start={6} />
       <div style={{ textAlign: "center", fontFamily: DISPLAY }}>
         <div style={{ fontSize: 46, fontWeight: 500, color: PAPER, opacity: sub, transform: `translateY(${(1 - sub) * 16}px)` }}>
-          Unofficial Twitch client for Android TV &amp; Google TV
+          {T.end}
         </div>
         <div style={{ marginTop: 18, fontSize: 36, fontWeight: 400, color: MUTED, opacity: url }}>github.com/YofarDev/SmarterPurpleTV</div>
       </div>

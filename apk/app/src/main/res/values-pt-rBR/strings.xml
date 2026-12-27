@@ -33,6 +33,7 @@
     <string name="notification_text">Sem esta, as notificações não serão exibidas quando o app estiver em segundo plano</string>
 
     <!--Warnings-->
+    <string name="page_load_failed">Não foi possível carregar o aplicativo, tentando novamente…\n\nSegure a tecla Retornar para fechar o aplicativo.</string>
     <string name="no_network">Sem conexão com a Internet!\n\nConecte-se a uma rede para que o aplicativo possa carregar \n\n ou \n \nSegure a tecla Retornar para fechar o aplicativo.</string>
     <string name="no_internet">Ping ao Twitch falhou nos últimos 30 segundos! \n \nSe o aplicativo não estiver funcionando corretamente, revise sua conexão de internet \n \nSegure a tecla Retornar para fechar o aplicativo caso ele congele ou pare de funcionar.\n\nEsta mensagem será ocultada automaticamente em 30 segundos ou se a conexão retornar \n \nEste aviso pode ser desativado nas configurações</string>
     <string name="external_player_fail">Nenhum aplicativo de player de vídeo externo disponível</string>

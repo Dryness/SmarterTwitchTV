@@ -384,8 +384,7 @@ public final class Tools {
             host = host.toLowerCase(Locale.ROOT);
             if (
                 host.equals("yofardev.github.io") ||
-                host.equals("fgl27.github.io") ||
-                host.equals("smarttv-client-for-twitch.web.app")
+                host.equals("fgl27.github.io")
             ) {
                 return true;
             }
