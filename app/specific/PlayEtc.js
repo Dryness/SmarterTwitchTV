@@ -1462,12 +1462,12 @@ function Play_CheckPreviewLive(SkipSidepanelFocus) {
                 ScreenObj[Main_values.Main_Go].ids[0]
             )
         ) {
-            restorePreview = Main_A_equals_B(
-                ScreenObj[Main_values.Main_Go].DataObj[
-                    ScreenObj[Main_values.Main_Go].posY + '_' + ScreenObj[Main_values.Main_Go].posX
-                ][14].toString(),
-                Play_data.data[14].toString()
-            );
+            var focusedData = ScreenObj[Main_values.Main_Go].DataObj[ScreenObj[Main_values.Main_Go].posY + '_' + ScreenObj[Main_values.Main_Go].posX];
+
+            //The placeholder of an empty screen and the banners have no channel id to compare
+            if (focusedData && focusedData[14]) {
+                restorePreview = Main_A_equals_B(focusedData[14].toString(), Play_data.data[14].toString());
+            }
         }
     }
 

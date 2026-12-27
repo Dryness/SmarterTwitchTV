@@ -188,6 +188,87 @@ function extract(files, wantedSet) {
     check(warned === 2, 'Sidepannel_KeyEnterUser warns safely when no user is configured on pos 3..7');
 }
 
+/* 3b. Leaving a live stream, or its end dialog, over a screen that only holds the empty content placeholder */
+{
+    const stream = id => {
+        const data = [];
+        data[14] = id;
+        return data;
+    };
+    let shutdowns = 0,
+        endDialogShown = false;
+    const noop = () => {};
+    const s = {
+        Main_values: {Main_Go: 7},
+        Main_ChannelContent: 13,
+        ScreenObj: {7: {screenType: 0, posY: 0, posX: 0, ids: ['thumb'], DataObj: {}}},
+        Play_data: {data: stream('23257020'), AutoUrl: 'auto', playlist: 'list'},
+        Play_isOn: true,
+        Play_MultiEnable: false,
+        PlayExtra_PicturePicture: false,
+        Play_PreviewVideoEnded: false,
+        Play_PreviewId: null,
+        Main_IsOn_OSInterface: true,
+        Play_HasLive: false,
+        UserLiveFeed_FeedPosX: 0,
+        UserLiveFeed_FeedHolderDocId: {style: {}},
+        Play_EndDialogElem: 'end',
+        Settings_Obj_default: key => (key === 'show_live_player' ? 1 : 0),
+        Sidepannel_isShowingUserLiveSide: () => false,
+        Sidepannel_isShowingUserLive: () => false,
+        Main_ThumbOpenIsNull: () => false,
+        Main_Set_history: noop,
+        OSInterface_getPlaybackState: () => false,
+        Play_isVodDialogVisible: () => false,
+        Play_ExitDialogVisible: () => true,
+        Play_isEndDialogVisible: () => false,
+        Play_StayDialogVisible: () => false,
+        Play_CleanHideExit: noop,
+        Play_hideChat: noop,
+        Play_shutdownStream: () => shutdowns++,
+        UserLiveFeed_SetHoldUp: noop,
+        UserLiveFeed_clearHideFeed: noop,
+        UserLiveFeed_FeedRemoveFocus: noop,
+        UserLiveFeed_ShowFeed: noop,
+        Main_ShowElementWithEle: ele => (endDialogShown = ele === 'end'),
+        Main_SaveValues: noop
+    };
+    vm.createContext(s);
+    vm.runInContext(
+        extract(
+            ['app/specific/Main.js', 'app/specific/PlayEtc.js'],
+            new Set([
+                'Main_A_equals_B',
+                'Play_CheckPreviewLive',
+                'Play_CheckPreview',
+                'Play_KeyReturnExit',
+                'Play_EndCheckPreview',
+                'Play_showEndDialog'
+            ])
+        ),
+        s
+    );
+    const cells = s.ScreenObj[7].DataObj;
+
+    cells['0_0'] = {image: 'splash.png', text: 'No content', empty: true};
+    s.Play_KeyReturnExit(false);
+    check(shutdowns === 1 && s.Play_PreviewId === null, 'Back leaves the player over an empty screen');
+    s.Play_showEndDialog(1);
+    check(endDialogShown && s.Play_PreviewVideoEnded === false, 'the end dialog shows over an empty screen');
+
+    delete cells['0_0'];
+    s.Play_KeyReturnExit(false);
+    check(shutdowns === 2, 'Back leaves the player when the focused cell has no data');
+
+    cells['0_0'] = stream('999');
+    s.Play_KeyReturnExit(false);
+    check(shutdowns === 3 && s.Play_PreviewId === null, 'another focused channel does not keep the player as its preview');
+
+    cells['0_0'] = stream(23257020);
+    s.Play_KeyReturnExit(false);
+    check(shutdowns === 4 && s.Play_PreviewId === '23257020', 'the focused channel keeps the player as its preview');
+}
+
 /* 4. Play_StayGetStreamerInfoSucess empty-data / corrupt-JSON guard */
 {
     const backgrounds = [];
