@@ -23,16 +23,18 @@ var version = {
     VersionBase: '3.0',
     publishVersionCode: 412, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
     ApkUrl: 'https://github.com/YofarDev/SmarterPurpleTV/releases/download/412/SmarterPurpleTV_3_0_412.apk',
-    WebVersion: 'December 22 2026',
+    WebVersion: 'December 27 2026',
     WebTag: 832, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
         {
-            title: 'December 22 2026 (Web 832 / APK 412)',
+            title: 'December 27 2026 (Web 832 / APK 412)',
             changes: [
                 'Fixed: a network problem while checking an account no longer removes it, and an account whose login really expired keeps its history',
                 'Fixed: after removing the main account, the app stops using it at once instead of at the next restart',
                 'Fixed: Google Drive backup now also merges favorites and saved streams between devices, instead of leaving out what the other device had',
                 'Fixed: a failed Google Drive backup is no longer recorded as done, which could overwrite newer data from another device, and one failed connection no longer stops the backups until a restart',
+                'Fixed: leaving a live stream works even when the last channel on the page goes offline (#75, thanks Dryness)',
+                'Updated: completed the French translation and shortened labels that were cut off',
                 'Fixed: a VOD that cannot be opened shows an error instead of loading forever, also in picture in picture and multistream',
                 'Fixed: with Block ads, a reload that fails in the background no longer ends the stream being watched',
                 'Security: the VOD title of a clip and the names in the emote picker are always shown as plain text',
